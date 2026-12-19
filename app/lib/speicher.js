@@ -79,6 +79,15 @@ const TABELLEN = [
 		angelegt timestamptz not null default now(),
 		zuletzt timestamptz
 	)`,
+	// Push: je Gerät ein Abo. In den Einstellungen liegt das Schlüsselpaar, mit dem die App ihre Nachrichten signiert.
+	`create table if not exists abos (
+		endpoint text primary key,
+		person text not null,
+		p256dh text not null,
+		auth text not null,
+		angelegt timestamptz not null default now()
+	)`,
+	`create table if not exists einstellungen (name text primary key, wert text not null)`,
 	`create table if not exists proben (
 		probe text primary key,
 		person text,
@@ -203,3 +212,12 @@ export const passkeyLaden = async (id) => (await q(`select id, person, schluesse
 export const passkeysVon = (person) => q(`select id, angelegt, zuletzt from passkeys where person = $1 order by angelegt`, [person]);
 export const passkeyBenutzt = (id, zaehler) => q(`update passkeys set zaehler = $2, zuletzt = now() where id = $1`, [id, zaehler]);
 export const passkeyLoeschen = (id, person) => q(`delete from passkeys where id = $1 and person = $2`, [id, person]);
+
+// Push-Abos und Einstellungen.
+export const einstellung = async (name) => (await q(`select wert from einstellungen where name = $1`, [name]))[0]?.wert ?? null;
+export const einstellungSetzen = (name, wert) => q(`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do nothing`, [name, wert]);
+export const aboAnlegen = (person, {endpoint, p256dh, auth}) => q(
+	`insert into abos (endpoint, person, p256dh, auth) values ($1, $2, $3, $4)
+		on conflict (endpoint) do update set person = excluded.person, p256dh = excluded.p256dh, auth = excluded.auth`, [endpoint, person, p256dh, auth]);
+export const abosVon = (person) => q(`select endpoint, p256dh, auth, angelegt from abos where person = $1 order by angelegt`, [person]);
+export const aboLoeschen = (endpoint, person) => q(`delete from abos where endpoint = $1 and person = $2`, [endpoint, person]);

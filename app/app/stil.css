@@ -131,3 +131,17 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 @keyframes logo-licht { 0%, 45% { opacity: .15; } 60%, 100% { opacity: 1; } }
 @keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }
+
+/* Zwischenhalte eines Zugs, aufklappbar */
+.strecke summary { color: var(--akzent); padding: .35rem 0; min-height: 36px; display: flex; align-items: center; }
+.strecke summary::before { content: '▸'; margin-right: .4rem; }
+.strecke[open] summary::before { content: '▾'; }
+.strecke[open] summary { margin-bottom: .2rem; }
+.strecke ol { list-style: none; margin: 0; padding: 0 0 .3rem; border-left: 2px solid var(--linie); }
+.strecke li { display: grid; grid-template-columns: 9.5rem 1fr; gap: .5rem; padding: .22rem 0 .22rem .7rem; position: relative; color: var(--text); font-variant-numeric: tabular-nums; }
+.strecke li::before { content: ''; position: absolute; left: -5px; top: .75rem; width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); }
+.strecke li:first-child::before, .strecke li:last-child::before { width: 10px; height: 10px; left: -6px; }
+.strecke li.vorbei { color: var(--leise); }
+.strecke li.vorbei::before { background: var(--linie); }
+.strecke li.entfaellt { color: var(--unw); text-decoration: line-through; }
+.strecke .uhr .leise { font-size: .8rem; }

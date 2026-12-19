@@ -1,5 +1,7 @@
 // Eine Runde für eine Reise: Zugläufe holen, Alternativen ab den kommenden Halten suchen,
 // die Prognose der Bahn holen, die Lage berechnen und alles ablegen.
+import {meldungen} from './melden.js';
+import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
 import {berechne, planLage, SUCHE_ANZAHL} from './lage.js';
 import {fahrtFinden} from './anlegen.js';
@@ -114,6 +116,14 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		await vermerken(reise.id, 'ticket', {von: vorher?.ticket?.zustand ?? null, zu: lage.ticket.zustand, grund: lage.ticket.grund});
 	}
 	if (lage.verpasst && !vorher?.verpasst) await vermerken(reise.id, 'verpasst', lage.verpasst);
+
+	// Push: nur was neu ist. Scheitert der Versand, läuft die Runde trotzdem weiter.
+	const meldung = meldungen(lage, zustand.gemeldet);
+	zustand.gemeldet = meldung.gemeldet;
+	for (const m of meldung.neu) {
+		const r = await senden(reise.person, {titel: m.titel, text: m.text, adresse: `/reise/${reise.id}`, kennung: `${reise.id}:${m.schluessel}`}).catch(() => null);
+		await vermerken(reise.id, 'gemeldet', {titel: m.titel, text: m.text, geraete: r?.gesendet ?? 0});
+	}
 
 	// Ende: Der letzte Zug ist angekommen, und alle verfolgten Optionen auch.
 	const letzter = lage.plan.at(-1);

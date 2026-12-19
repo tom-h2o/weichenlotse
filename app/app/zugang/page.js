@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {verlangt} from '../../lib/zugang.js';
 import {zugaengeVon, passkeysVon} from '../../lib/speicher.js';
 import {PasskeyAnlegen} from '../passkey.js';
+import {Benachrichtigungen} from '../push.js';
 import {passkeyLoeschenAktion} from '../aktionen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
@@ -29,6 +30,11 @@ export default async function Zugang({searchParams}) {
 					</form>
 				))}
 				<PasskeyAnlegen vorhanden={passkeys.length > 0} />
+			</div>
+			<h2>Benachrichtigungen</h2>
+			<div className="karte">
+				<p>Die App meldet sich in vier Fällen: Zug fällt aus, Anschluss kippt, Zugbindung fällt oder steht kurz davor, und wenn eine erlaubte Verbindung mindestens 15 Minuten früher ankommt.</p>
+				<Benachrichtigungen />
 			</div>
 			<h2>Kurzbefehl</h2>
 			<div className="karte">

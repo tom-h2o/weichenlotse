@@ -1,0 +1,67 @@
+'use client';
+// Schaltet Push für dieses Gerät ein oder aus. Auf dem iPhone geht das nur in der App vom Home-Bildschirm.
+import {useEffect, useState} from 'react';
+import {pushSchluesselAktion, pushAnmeldenAktion, pushAbmeldenAktion, pushProbeAktion} from './aktionen.js';
+
+const alsBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+export function Benachrichtigungen() {
+	const [stand, setStand] = useState('prueft');   // prueft | home | fehlt | aus | an | gesperrt
+	const [meldung, setMeldung] = useState(null);
+	const [laeuft, setLaeuft] = useState(false);
+
+	useEffect(() => { (async () => {
+		const alsApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+		const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+		if (iphone && !alsApp) return setStand('home');
+		if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return setStand('fehlt');
+		if (Notification.permission === 'denied') return setStand('gesperrt');
+		const reg = await navigator.serviceWorker.register('/sw.js');
+		setStand(await reg.pushManager.getSubscription() ? 'an' : 'aus');
+	})().catch(() => setStand('fehlt')); }, []);
+
+	const tun = async (was) => { setLaeuft(true); setMeldung(null); try { await was(); } catch { setMeldung('Das hat nicht geklappt. Bitte noch einmal versuchen.'); } setLaeuft(false); };
+
+	const einschalten = () => tun(async () => {
+		if (await Notification.requestPermission() !== 'granted') return setStand('gesperrt');
+		const reg = await navigator.serviceWorker.ready;
+		const abo = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: alsBytes(await pushSchluesselAktion())});
+		if (!(await pushAnmeldenAktion(abo.toJSON())).ok) throw new Error('abgelehnt');
+		setStand('an');
+	});
+	const ausschalten = () => tun(async () => {
+		const abo = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+		if (abo) { await pushAbmeldenAktion(abo.endpoint); await abo.unsubscribe(); }
+		setStand('aus');
+	});
+	const probe = () => tun(async () => {
+		const r = await pushProbeAktion();
+		setMeldung(r.gesendet ? 'Probe ist unterwegs. Sie kommt in wenigen Sekunden.' : 'Die Probe ließ sich nicht zustellen.');
+	});
+
+	if (stand === 'prueft') return <p className="leise">Wird geprüft …</p>;
+	if (stand === 'home') return (
+		<>
+			<p><strong>Erst zum Home-Bildschirm hinzufügen.</strong> Auf dem iPhone gehen Benachrichtigungen nur in der App vom Home-Bildschirm:</p>
+			<ol className="kb-liste">
+				<li>In Safari unten auf <strong>Teilen</strong> tippen.</li>
+				<li><strong>Zum Home-Bildschirm</strong> wählen und hinzufügen.</li>
+				<li>Die App vom Home-Bildschirm öffnen und dort mit dem Passkey anmelden.</li>
+				<li>Wieder hierher: Zugang → Benachrichtigungen.</li>
+			</ol>
+		</>
+	);
+	if (stand === 'fehlt') return <p className="leise">Dieser Browser kann keine Benachrichtigungen.</p>;
+	if (stand === 'gesperrt') return <p className="leise">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts unter Mitteilungen → Weichenlotse.</p>;
+	return (
+		<>
+			{stand === 'an' && <p className="frueh">Auf diesem Gerät eingeschaltet.</p>}
+			{meldung && <p className="leise" role="status">{meldung}</p>}
+			<p style={{display: 'flex', gap: '.5rem', flexWrap: 'wrap'}}>
+				{stand === 'aus' && <button type="button" disabled={laeuft} onClick={einschalten}>Benachrichtigungen einschalten</button>}
+				{stand === 'an' && <button type="button" disabled={laeuft} onClick={probe}>Probe schicken</button>}
+				{stand === 'an' && <button type="button" className="zweit" disabled={laeuft} onClick={ausschalten}>Ausschalten</button>}
+			</p>
+		</>
+	);
+}

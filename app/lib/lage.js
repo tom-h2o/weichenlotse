@@ -38,7 +38,14 @@ function abschnittLage(a, lauf, jetzt) {
 		? halte.slice(iAb + 1, iAn + 1).filter((h) => !h.ausfall && ms(h.an ?? h.planAn) > jetzt)
 			.map((h) => ({id: h.id, name: h.name, an: h.an ?? h.planAn, planAn: h.planAn}))
 		: [];
+	// Alle Halte des Zugs zwischen Ein- und Ausstieg, für die aufklappbare Ansicht.
+	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
+		const letzter = i === alle.length - 1;
+		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
+		return {name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall)};
+	}) : [];
 	return {
+		halte: strecke,
 		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), tripId: a.tripId ?? null,
 		von: a.von, nach: a.nach,
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
