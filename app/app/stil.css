@@ -364,3 +364,53 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .gebucht .nicht-im-plan { opacity: .78; }
 .gebucht .vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
+
+/* Verspätungskurve im Rückblick. Reihenfarben geprüft (Blau/Orange, CVD ΔE ≥ 26) auf heller und dunkler Fläche. */
+:root { --reihe-ziel: #257de0; --reihe-zug: #f47230; }
+@media (prefers-color-scheme: dark) { :root { --reihe-ziel: #338ced; --reihe-zug: #e76624; } }
+.kurve { margin: 0 -.25rem; }
+.kurve-legende { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8rem; color: var(--leise); margin: 0 .25rem .5rem; }
+.kurve-legende span { display: inline-flex; align-items: center; gap: .4rem; }
+.zeichen { flex: none; overflow: visible; }
+.kurve-zeichen-punkt { fill: var(--reihe-zug); }
+.kurve-flaeche { position: relative; }
+.kurve svg { display: block; overflow: visible; touch-action: pan-y; }
+.kurve-raster { stroke: var(--linie); stroke-width: 1; }
+.kurve-null { stroke: var(--leise); stroke-opacity: .45; stroke-width: 1; }
+.kurve-achse { fill: var(--leise); font-size: 11px; font-variant-numeric: tabular-nums; }
+.kurve-schwelle { stroke: var(--leise); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.kurve-linie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.kurve-linie.ziel { stroke: var(--reihe-ziel); }
+.kurve-linie.zug { stroke: var(--reihe-zug); }
+.kurve-punkt.ziel { fill: var(--reihe-ziel); stroke: var(--flaeche); stroke-width: 2; }
+.kurve-halt { fill: var(--reihe-zug); stroke: var(--flaeche); stroke-width: 2; transition: r .15s; }
+.kurve-halt.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-zug); stroke-width: 2; }
+.kurve-halt.aktiv { r: 7; }
+.kurve-marke { fill: var(--leise); font-size: 10.5px; paint-order: stroke; stroke: var(--flaeche); stroke-width: 3px; stroke-linejoin: round; }
+.kurve-ende { fill: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--flaeche); stroke-width: 3px; }
+.kurve-ereignis line { stroke: var(--leise); stroke-opacity: .35; stroke-width: 1; }
+.kurve-ereignis circle { fill: var(--flaeche); stroke: var(--leise); stroke-width: 1; }
+.kurve-ereignis text { fill: var(--leise); font-size: 10px; font-weight: 600; }
+.kurve-zeiger line { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
+.kurve-fang { cursor: crosshair; outline: none; }
+.kurve-fang:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.kurve-tip { position: absolute; top: 18px; pointer-events: none; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; box-shadow: var(--schatten); padding: .45rem .6rem; font-size: .8rem; line-height: 1.35; max-width: 15rem; }
+.kurve-tip-zeit { color: var(--leise); font-variant-numeric: tabular-nums; margin-bottom: .15rem; }
+.kurve-tip-zeile { display: flex; align-items: baseline; gap: .35rem; flex-wrap: wrap; white-space: nowrap; }
+.kurve-tip-zeile + .kurve-tip-zeile { margin-top: .2rem; }
+.kurve-tip-neben { flex-basis: 100%; padding-left: calc(16px + .35rem); color: var(--leise); font-size: .75rem; }
+.kurve-halo { paint-order: stroke; stroke: var(--flaeche); stroke-width: 3px; stroke-linejoin: round; }
+.kurve-tip-zeile .zeichen { align-self: center; }
+.kurve-tip-zeile strong { font-size: .95rem; }
+.kurve-ereignisse { list-style: none; margin: .6rem .25rem 0; padding: 0; font-size: .8rem; color: var(--leise); display: grid; gap: .2rem; }
+.kurve-ereignisse .nummer { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border: 1px solid var(--leise); border-radius: 50%; font-size: .68rem; font-weight: 600; margin-right: .4rem; }
+@media (prefers-reduced-motion: no-preference) {
+	.kurve-linie { stroke-dasharray: 1; stroke-dashoffset: 1; animation: kurve-zeichnen 1.1s cubic-bezier(.3, .7, .2, 1) forwards; }
+	.kurve-linie.zug { animation-delay: .25s; }
+	.kurve-halt, .kurve-punkt { opacity: 0; animation: kurve-ein .3s ease-out .9s forwards; }
+}
+@keyframes kurve-zeichnen { to { stroke-dashoffset: 0; } }
+@keyframes kurve-ein { to { opacity: 1; } }
+.kurve-zeiger .kurve-punkt { animation: none; opacity: 1; }
+.zeichen .kurve-linie { animation: none; stroke-dasharray: none; }
+.kurve-tabelle { margin-top: .75rem; font-size: .9rem; } .kurve-tabelle summary { color: var(--leise); cursor: pointer; }

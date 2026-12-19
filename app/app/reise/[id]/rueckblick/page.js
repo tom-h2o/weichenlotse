@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, verlauf, protokollVon} from '../../../../lib/speicher.js';
+import {reiseLaden, verlauf, protokollVon, halteVerlauf} from '../../../../lib/speicher.js';
+import {verspaetungsKurve} from '../../../../lib/kurve.js';
+import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {Ampel, spaeterText} from '../../../teile.js';
 import {loeschenAktion} from '../../../aktionen.js';
@@ -20,6 +22,8 @@ const ART = {
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
 	angekommen: (d) => `Angekommen um ${uhr(d.ankunft)}`,
+	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
+	gemeldet: () => 'Push-Meldung verschickt',
 };
 
 export default async function Rueckblick({params}) {
@@ -27,12 +31,13 @@ export default async function Rueckblick({params}) {
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	const [lagen, protokoll] = [await verlauf(id), await protokollVon(id)];
+	const [lagen, protokoll, zuege] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id)]);
+	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte});
 
 	// Nur die Zeilen, in denen sich die Anzeige geändert hat.
 	const wechsel = lagen.filter((l, i) => {
 		const v = lagen[i - 1];
-		return !v || uhr(v.ankunft?.erwartet) !== uhr(l.ankunft?.erwartet) || v.ankunft?.ampel !== l.ankunft?.ampel || v.ticket?.zustand !== l.ticket?.zustand;
+		return !v || uhr(v.ankunft?.erwartet) !== uhr(l.ankunft?.erwartet) || v.ankunft?.ampel !== l.ankunft?.ampel || v.ticket?.zustand !== l.ticket?.zustand || v.zugVersp !== l.zugVersp;
 	});
 	const ankunft = reise.zustand.ankunft ?? null;
 	const verfolgt = reise.zustand.verfolgt ?? [];
@@ -45,6 +50,29 @@ export default async function Rueckblick({params}) {
 				{ankunft
 					? <><div className="gross">Angekommen um {uhr(ankunft)}</div><div>{spaeterText(minuten(ankunft, reise.ankunft))}</div></>
 					: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
+			</div>
+
+			<h2>Verspätung im Verlauf</h2>
+			<div className="karte">
+				{kurve.leer
+					? <span className="leise">Noch keine Werte. Die Kurve entsteht, sobald die App die Reise beobachtet.</span>
+					: <>
+						<Kurve kurve={kurve} />
+						{kurve.halte.length > 0 && (
+							<details className="kurve-tabelle">
+								<summary>Halte als Tabelle</summary>
+								<table>
+									<thead><tr><th>Zeit</th><th>Halt</th><th>Verspätung</th></tr></thead>
+									<tbody>
+										{kurve.halte.map((h, i) => (
+											<tr key={i}><td>{uhr(h.zeit)}</td><td>{h.name}<br /><span className="leise">{h.zug}{h.geschaetzt ? ', geschätzt' : h.quelle === 'db' ? ', laut DB' : ''}</span></td>
+												<td>{h.wert > 0 ? '+' : ''}{h.wert} min</td></tr>
+										))}
+									</tbody>
+								</table>
+							</details>
+						)}
+					</>}
 			</div>
 
 			<h2>Andere Optionen</h2>
@@ -83,12 +111,13 @@ export default async function Rueckblick({params}) {
 				{!wechsel.length && <span className="leise">Noch keine Runde gerechnet.</span>}
 				{wechsel.length > 0 && (
 					<table>
-						<thead><tr><th>Uhrzeit</th><th>Ankunft</th><th>Ampel</th><th>Zugbindung</th></tr></thead>
+						<thead><tr><th>Uhrzeit</th><th>Ankunft</th><th>Zug</th><th>Ampel</th><th>Zugbindung</th></tr></thead>
 						<tbody>
 							{wechsel.map((l, i) => (
 								<tr key={i}>
 									<td>{uhr(l.zeit)}</td>
 									<td>{l.ankunft?.erwartet ? <>{uhr(l.ankunft.erwartet)} <span className="leise">({l.ankunft.abweichungMin >= 0 ? '+' : ''}{l.ankunft.abweichungMin})</span></> : 'offen'}</td>
+									<td>{l.zugVersp != null ? <>{l.zugVersp >= 0 ? '+' : ''}{l.zugVersp}<br /><span className="leise">{l.zug}</span></> : ''}</td>
 									<td><Ampel farbe={l.ankunft?.ampel ?? 'unbekannt'} /></td>
 									<td>{TICKET[l.ticket?.zustand] ?? ''}</td>
 								</tr>

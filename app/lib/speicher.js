@@ -151,9 +151,19 @@ export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
 
 // Der Verlauf für den Rückblick, ohne die großen Rohdaten.
 export const verlauf = async (reiseId) => (await q(
-	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen
+	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen,
+		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug
 		from lagen where reise = $1 order by zeit`, [reiseId]))
-	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen}));
+	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen,
+		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet)}));
+
+// Je Zug die Halte aus der letzten Runde, die ihn kannte: Zeiten an den Halten, für die Kurve im Rückblick.
+export const halteVerlauf = async (reiseId) => (await q(
+	`select distinct on (p->>'tripId') p->>'tripId' as trip, p->>'zug' as zug, p->'halte' as halte, zeit
+		from lagen, jsonb_array_elements(lage->'plan') p
+		where reise = $1 and p->>'tripId' is not null and jsonb_array_length(coalesce(p->'halte', '[]'::jsonb)) > 0
+		order by p->>'tripId', zeit desc`, [reiseId]))
+	.map((z) => ({trip: z.trip, zug: z.zug, halte: z.halte, zeit: iso(z.zeit)}));
 
 export const vermerken = (reiseId, art, daten) => q(
 	`insert into protokoll (reise, art, daten) values ($1, $2, $3::jsonb)`, [reiseId, art, JSON.stringify(daten ?? null)]);
