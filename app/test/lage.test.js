@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -352,6 +352,26 @@ test('kommendeHalte: im laufenden Zug alle Zwischenhalte vor dem Ausstieg, die n
 	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, new Date(z(160)).getTime()), [2]);
 	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, new Date(z(120)).getTime()), [], 'noch nicht abgefahren');
 	assert.deepEqual(kommendeHalte(r.abschnitte[1], null, new Date(z(140)).getTime()), []);
+});
+
+test('kommendeHalte: mit bekannter Verspätung gilt ein Halt ohne Echtzeit noch als kommend', () => {
+	// ICE 552, 19.12.2026: +48 laut Bahn ab Hannover, Transitous ohne Echtzeit; Bielefeld plan längst vorbei.
+	const r = reise();
+	const l = laufMitD();
+	l.halte.splice(2, 0, {...halt('D2', 168), echtzeit: false});
+	const jetzt = new Date(z(165)).getTime();
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, jetzt), [2]);
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, jetzt, 15 * 60000), [1, 2]);
+});
+
+test('letzteBahnVersp: Verspätung am spätesten Halt mit Wert der Bahn', () => {
+	const l = laufMitD();
+	assert.equal(letzteBahnVersp(l), null);
+	l.halte[0] = {...l.halte[0], ab: z(161), quelle: 'bahn'};
+	assert.equal(letzteBahnVersp(l), 26 * 60000);
+	l.halte[1] = {...l.halte[1], an: z(170), quelle: 'bahn'};
+	assert.equal(letzteBahnVersp(l), 14 * 60000);
+	assert.equal(letzteBahnVersp(null), null);
 });
 
 test('Zwischenhalte laut Bahn: mehrere Halte auf einmal', () => {

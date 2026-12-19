@@ -193,19 +193,34 @@ function zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit) {
 
 // Im laufenden Zug die Zwischenhalte vor dem Ausstieg, die noch kommen (Indizes im Zuglauf).
 // Für sie fragt die Runde die Ankunftstafel der Bahn. Vor der Abfahrt: keine.
-export function kommendeHalte(abschnitt, lauf, jetzt = Date.now()) {
+// verspMs: Verspätung laut Bahn am Einstieg. Ohne Echtzeit bei Transitous stehen dort nur Planzeiten,
+// und ein verspäteter Zug schiene an seinen Halten schon vorbei.
+export function kommendeHalte(abschnitt, lauf, jetzt = Date.now(), verspMs = 0) {
 	if (!lauf) return [];
 	const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitt.von));
 	const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitt.nach));
 	if (iAb < 0 || iAn < 0) return [];
+	const erwartet = (ist, plan) => Math.max(ms(ist ?? plan), ms(plan) + verspMs);
 	const abH = lauf.halte[iAb];
-	if (ms(abH.ab ?? abH.planAb ?? abschnitt.planAb) > jetzt) return [];
+	if (erwartet(abH.ab, abH.planAb ?? abschnitt.planAb) > jetzt) return [];
 	const kommend = [];
 	for (let j = iAb + 1; j < iAn; j++) {
 		const h = lauf.halte[j];
-		if (!h.ausfall && ms(h.an ?? h.planAn) > jetzt) kommend.push(j);
+		if (!h.ausfall && erwartet(h.an, h.planAn ?? h.planAb) > jetzt) kommend.push(j);
 	}
 	return kommend;
+}
+
+// Die zuletzt von der Bahn bestätigte Verspätung eines Zugs in ms: am spätesten Halt mit einem Wert der
+// Bahn (quelle 'bahn'), sonst null. Die nächste Runde verschiebt damit ihre Tafeln.
+export function letzteBahnVersp(lauf) {
+	const halte = (lauf?.halte ?? []).filter((h) => h.quelle === 'bahn' && !h.ausfall);
+	// Am Einstieg setzt die Bahn nur die Abfahrt, am Ausstieg nur die Ankunft: die größere zählt.
+	for (const h of halte.reverse()) {
+		const d = [h.an && h.planAn ? ms(h.an) - ms(h.planAn) : null, h.ab && h.planAb ? ms(h.ab) - ms(h.planAb) : null].filter((x) => x != null);
+		if (d.length) return Math.max(...d);
+	}
+	return null;
 }
 
 export const naechsterHalt = (abschnitt, lauf, jetzt = Date.now()) => kommendeHalte(abschnitt, lauf, jetzt)[0] ?? -1;

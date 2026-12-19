@@ -3,7 +3,7 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, bahnEinarbeiten, kommendeHalte, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
+import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fahrtFinden} from './anlegen.js';
 import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
 
@@ -117,30 +117,42 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		}
 		console.log('tafel', art, a.zug, ort, `ohne Treffer unter ${gesehen}`);
 	};
-	// Abfahrt am Einstieg und Ankunft am Ausstieg, solange der Zug im Fenster liegt.
-	const fenster = (a, i, ablegenAb, ablegenAn) => {
+	// Erst die Abfahrt am Einstieg, dann die Ankunft am Ausstieg, solange der Zug im Fenster liegt.
+	// Die Verspätung laut Bahn an der Abfahrt verschiebt die Ankunftstafel: Sie reicht nur eine halbe Stunde.
+	// zwischenAuch(versp): danach noch die kommenden Halte. Gibt die Verspätung in ms zurück.
+	// Zuletzt bestätigte Verspätung je Zug aus der Runde davor: Liegt die Abfahrt schon länger zurück,
+	// fragt die Runde sie nicht mehr, und ohne Echtzeit bei Transitous wüsste sie sonst nichts.
+	const gemerkt = zustand.bahnVersp ?? {};
+	const fenster = async (a, i, ablegenAb, ablegenAn, zwischenAuch = null) => {
 		const ab = new Date(a.planAb).getTime(), an = new Date(a.planAn).getTime();
 		const vorne = jetzt + ABFAHRT_VORSCHAU_MIN * 60000, hinten = jetzt - TAFEL_RUECKBLICK_MIN * 60000;
-		const auftraege = [];
 		const ortAb = dhid(a.von?.id), ortAn = dhid(a.nach?.id);
-		if (ortAb && ab >= hinten && ab <= vorne) auftraege.push(fragen('departures', a, i, ortAb, ab, ablegenAb));
-		if (ortAn && an >= hinten && an <= vorne) auftraege.push(fragen('arrivals', a, i, ortAn, an, ablegenAn));
-		return auftraege;
+		let abfahrt = null;
+		if (ortAb && ab >= hinten && ab <= vorne) await fragen('departures', a, i, ortAb, ab, (e) => { abfahrt = e; ablegenAb(e); });
+		const ausAbfahrt = abfahrt && !abfahrt.ausfall && abfahrt.zeit && abfahrt.plan && abfahrt.zeitArt !== 'SCHEDULE'
+			? new Date(abfahrt.zeit) - new Date(abfahrt.plan) : null;
+		const versp = Math.max(0, (a.tripId && gemerkt[a.tripId]) ?? ausAbfahrt ?? 0);
+		const auftraege = zwischenAuch ? zwischenAuch(versp) : [];
+		if (ortAn && an + versp >= hinten && an <= vorne) auftraege.push(fragen('arrivals', a, i, ortAn, an + versp, ablegenAn));
+		await Promise.all(auftraege);
+		return versp;
 	};
 	if (hatBahnZugang()) {
-		await Promise.all(reise.abschnitte.flatMap((a, i) => {
-			const auftraege = fenster(a, i, (e) => { abfahrten[i] = e; }, (e) => { ankuenfte[i] = e; });
+		await Promise.all(reise.abschnitte.map((a, i) => fenster(a, i, (e) => { abfahrten[i] = e; }, (e) => { ankuenfte[i] = e; },
 			// Im laufenden Zug alle kommenden Halte: Dort entscheidet sich, ob man aussteigt, und von dort wird gesucht.
-			for (const j of kommendeHalte(a, zuglaeufe[i], jetzt)) {
+			(versp) => kommendeHalte(a, zuglaeufe[i], jetzt, versp).flatMap((j) => {
 				const h = zuglaeufe[i].halte[j];
 				const ort = dhid(h.id);
-				if (!ort || !h.planAn) continue;
-				auftraege.push(fragen('arrivals', a, i, ort, new Date(h.planAn).getTime(), (e) => { (zwischen[i] ??= []).push({index: j, eintrag: e}); }));
-			}
-			return auftraege;
-		}));
+				if (!ort || !h.planAn) return [];
+				return [fragen('arrivals', a, i, ort, new Date(h.planAn).getTime() + versp, (e) => { (zwischen[i] ??= []).push({index: j, eintrag: e}); })];
+			}))));
 	}
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte, zwischen});
+	zustand.bahnVersp = {};
+	reise.abschnitte.forEach((a, i) => {
+		const v = letzteBahnVersp(laeufe[i]) ?? gemerkt[a.tripId];
+		if (a.tripId && v != null) zustand.bahnVersp[a.tripId] = v;
+	});
 
 	// Nach einer gewählten Alternative: die gebuchte Verbindung mit Live-Daten, zum Vergleich und für den Weg zurück.
 	// Züge, die noch im Plan sind, haben ihren Zuglauf schon; die anderen werden eigens gefragt.
@@ -152,7 +164,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 			const i = reise.abschnitte.findIndex((b) => gleicheFahrt(a, b));
 			if (i >= 0) return laeufe[i];
 			if (!a.tripId) return null;
-			const tafeln = hatBahnZugang() ? fenster(a, k, (e) => { gAb[k] = e; }, (e) => { gAn[k] = e; }) : [];
+			const tafeln = hatBahnZugang() ? [fenster(a, k, (e) => { gAb[k] = e; }, (e) => { gAn[k] = e; })] : [];
 			const [r] = await Promise.all([messen((signal) => zuglauf(a.tripId, signal)), ...tafeln]);
 			if (!r.ok) return null;
 			// Fährt derselbe Zug auch im Plan, kennt die Runde schon Werte der Bahn: Ankunft am Ausstieg
