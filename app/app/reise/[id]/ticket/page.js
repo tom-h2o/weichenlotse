@@ -1,6 +1,7 @@
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden} from '../../../../lib/speicher.js';
+import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
+import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {ticketAktion, loeschenAktion} from '../../../aktionen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
@@ -12,6 +13,7 @@ export default async function Ticket({params}) {
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
+	const dticket = await hatDeutschlandticket(person);
 	return (
 		<>
 			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
@@ -21,7 +23,15 @@ export default async function Ticket({params}) {
 			<form action={ticketAktion.bind(null, id)}>
 				<h2>Welche Züge stehen auf dem Ticket?</h2>
 				<div className="karte">
-					{reise.abschnitte.map((a, i) => (
+					{reise.abschnitte.map((a, i) => a.angehaengt ? (
+						<div className="wahl" key={i}>
+							<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
+							<span>
+								<strong>{a.zug}</strong><Angehaengt dticket={dticket} ticketseite /><br />
+								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
+							</span>
+						</div>
+					) : (
 						<label className="wahl" key={i}>
 							<input type="checkbox" name="zug" value={i} defaultChecked={a.aufTicket} />
 							<span>
@@ -38,6 +48,9 @@ export default async function Ticket({params}) {
 				</div>
 				<p><button>Speichern und beobachten</button></p>
 			</form>
+			<h2>Fehlt ein Stück?</h2>
+			<p className="leise">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
+			<Einstiege reise={reise} />
 			<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
 			<Leiste aktiv="reisen" />
 		</>

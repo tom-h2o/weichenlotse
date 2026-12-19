@@ -13,6 +13,8 @@ import {uebernehmen} from '../lib/lage.js';
 import {einstellungSchreiben, einstellungLoeschen, einladungLoeschen} from '../lib/speicher.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf} from '../lib/anhaengen.js';
+import {deutschlandticketSetzen} from '../lib/speicher.js';
 
 export async function anmeldenAktion(formular) {
 	redirect(await anmelden(formular.get('code')) ? '/' : '/anmelden?fehler=1');
@@ -184,4 +186,50 @@ export async function einladungLoeschenAktion(fuer) {
 	await verlangtAdmin();
 	await einladungLoeschen(String(fuer || ''));
 	revalidatePath('/admin');
+}
+
+// Anhängen und Entfernen: neue Daten und Spalten ablegen, alte Suchen verwerfen (sie zielten aufs
+// alte Ziel) und, wenn die Beobachtung schon läuft, sofort neu rechnen.
+const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
+async function umbauen(id, reise, r, art, mehr) {
+	const zustand = {...reise.zustand, suchen: {}};
+	await reiseAendern(id, {daten: r.daten, spalten: r.spalten, zustand});
+	await vermerken(id, art, mehr);
+	if (reise.status === 'bereit' && Date.now() >= new Date(r.spalten.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS) {
+		await runde({...reise, ...r.daten, ...r.spalten, zustand}).catch(() => null);
+	}
+	redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
+}
+
+// formular.verbindung: die gewählte Verbindung als JSON, so wie die Suche sie geliefert hat.
+export async function anhaengenAktion(id, seite, formular) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	let abschnitte = null;
+	try {
+		const roh = JSON.parse(String(formular.get('verbindung') || ''));
+		if (Array.isArray(roh)) abschnitte = roh.slice(0, 8).map(ausSuche);
+	} catch { /* unten als Fehler gemeldet */ }
+	const erlaubt = seite === 'davor' ? darf(reise).davor : seite === 'danach' && darf(reise).danach;
+	const fehler = !erlaubt ? 'Das geht an dieser Stelle der Reise nicht mehr.'
+		: abschnitte ? pruefeVerbindung(reise, seite, abschnitte) : 'Die Verbindung ließ sich nicht lesen.';
+	if (fehler) redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}&fehler=${encodeURIComponent(fehler)}`);
+	await umbauen(id, reise, anhaengen(reise, seite, abschnitte), 'angehaengt', {seite, zuege: abschnitte.map((a) => a.zug)});
+}
+
+export async function entfernenAktion(id, seite) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	const d = darf(reise);
+	const r = (seite === 'davor' ? d.entfernenDavor : d.entfernenDanach) ? entfernen(reise, seite) : null;
+	if (!r) redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
+	await umbauen(id, reise, r, 'entfernt', {seite});
+}
+
+export async function deutschlandticketAktion(an) {
+	const person = await verlangt();
+	await deutschlandticketSetzen(person, Boolean(an));
+	revalidatePath('/zugang');
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf} from '../lib/anhaengen.js';
 import {ticketZuordnen} from '../lib/anlegen.js';
 
 // Zeiten als Minuten nach 12:00 UTC, Halte wie in lage.test.js.
@@ -118,4 +118,16 @@ test('ticketZuordnen ohne Haken: Ticketziel ist der letzte nicht angehängte Zug
 	const d = ticketZuordnen(reise, [], 'sparpreis');
 	assert.equal(d.ticket.ziel.id, H('C').id);
 	assert.equal(d.ticket.start, null);
+});
+
+test('darf: davor nur vor der ersten Abfahrt, entfernen nur vor dem angehängten Zug, nichts nach dem Ende', () => {
+	const t = (min) => new Date(z(min)).getTime();
+	let reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	assert.deepEqual(darf(reise, t(0)), {davor: true, danach: true, entfernenDavor: false, entfernenDanach: true});
+	assert.deepEqual(darf(reise, t(10)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: true});
+	assert.deepEqual(darf(reise, t(131)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: false});
+	assert.deepEqual(darf({...reise, status: 'beendet'}, t(0)), {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false});
+	reise = mit(reise, anhaengen(reise, 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]));
+	assert.equal(darf(reise, t(-50)).entfernenDavor, true);
+	assert.equal(darf(reise, t(-39)).entfernenDavor, false);
 });

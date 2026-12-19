@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {verlangt} from '../../lib/zugang.js';
-import {zugaengeVon, passkeysVon} from '../../lib/speicher.js';
+import {zugaengeVon, passkeysVon, hatDeutschlandticket} from '../../lib/speicher.js';
+import {DeutschlandticketSchalter} from './dticket.js';
 import {PasskeyAnlegen} from '../passkey.js';
 import {Benachrichtigungen} from '../push.js';
 import {passkeyLoeschenAktion, abmeldenAktion} from '../aktionen.js';
@@ -39,6 +40,10 @@ export default async function Zugang({searchParams}) {
 			<div className="karte">
 				<p>Die App meldet sich in vier Fällen: Zug fällt aus, Anschluss kippt, Zugbindung fällt oder steht kurz davor, und wenn eine erlaubte Verbindung mindestens 15 Minuten früher ankommt.</p>
 				<Benachrichtigungen />
+			</div>
+			<h2>Deutschland-Ticket</h2>
+			<div className="karte">
+				<DeutschlandticketSchalter an={await hatDeutschlandticket(person)} />
 			</div>
 			<h2>Kurzbefehl</h2>
 			<div className="karte">

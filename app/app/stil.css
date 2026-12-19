@@ -303,3 +303,18 @@ a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px
 .strecke li.vorbei::before { background: var(--linie); }
 .strecke li.entfaellt { color: var(--unw); text-decoration: line-through; }
 .strecke .uhr .leise { font-size: .8rem; }
+
+/* Anhängen: Einstiege unter dem Plan, Bahnhofsvorschläge, Ergebnisse */
+.einstiege { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0 1.2rem; }
+.knopf.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
+.knopf.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
+.knopf svg { width: 16px; height: 16px; }
+.wahl:has(> input:disabled) { opacity: 1; }
+div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
+.haltfeld { display: grid; gap: .35rem; }
+.vorschlaege { list-style: none; margin: 0; padding: .3rem; border-radius: 16px; background: var(--flaeche); box-shadow: var(--schatten); }
+.vorschlaege button { width: 100%; justify-content: flex-start; min-height: 44px; padding: .5rem .8rem; border: 0; border-radius: 12px; background: transparent; color: var(--text); box-shadow: none; font-weight: 500; }
+.vorschlaege button:hover, .vorschlaege button:focus-visible { background: color-mix(in srgb, var(--akzent) 11%, transparent); }
+.suche .wahl { border-top: 0; }
+.ergebnis { display: grid; gap: .3rem; }
+.ergebnis .zeile { align-items: center; }

@@ -87,3 +87,17 @@ export function entfernen(reise, seite) {
 	const planUrsprung = seite === 'davor' ? ursprung.slice(nU) : ursprung.slice(0, ursprung.length - nU);
 	return ergebnis(reise, abschnitte, planUrsprung, seite);
 }
+
+// Was an der Reise gerade erlaubt ist: vorn nur vor der ersten Abfahrt, Entfernen nur,
+// solange das angehängte Stück noch nicht fährt, nach dem Ende gar nichts mehr.
+export function darf(reise, jetzt = Date.now()) {
+	if (reise.status === 'beendet') return {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false};
+	const a = reise.abschnitte;
+	const nDavor = angehaengtAmEnde(a, 'davor'), nDanach = angehaengtAmEnde(a, 'danach');
+	return {
+		davor: jetzt < ms(a[0].planAb),
+		danach: true,
+		entfernenDavor: nDavor > 0 && jetzt < ms(a[0].planAb),
+		entfernenDanach: nDanach > 0 && jetzt < ms(a[a.length - nDanach].planAb),
+	};
+}
