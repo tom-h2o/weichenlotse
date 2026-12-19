@@ -129,9 +129,10 @@ function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTic
 	return {erlaubt: true, vermerk};
 }
 
-// Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, oder eine
-// Prognose, wo Transitous am Halt keine Echtzeit hat (NO_RT_DATA). abfahrten/ankuenfte: {Index des
-// Abschnitts: Eintrag der Tafel} am Einstieg bzw. Ausstieg. Echtzeit von Transitous am Halt hat Vorrang.
+// Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, und ihre
+// eigene Prognose (PREVIEW/REAL). abfahrten/ankuenfte: {Index des Abschnitts: Eintrag der Tafel} am
+// Einstieg bzw. Ausstieg. Eine Prognose der Bahn hat Vorrang vor Transitous: Nach ihr richten sich der
+// DB Navigator und die Zugbindung. Steht auf der Tafel nur der Fahrplan, bleibt Transitous.
 // zwischen: {Index des Abschnitts: {index: Halt im Zuglauf, eintrag}} – Ankunft am nächsten Halt des laufenden Zugs.
 export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}, zwischen = {}} = {}) {
 	return laeufe.map((lauf, i) => {
@@ -145,11 +146,11 @@ export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte =
 		const halte = lauf.halte.map((h, j) => {
 			if (j === iAb && ab?.ausfall) return {...h, ausfall: true};
 			if (j === iAn && an?.ausfall) return {...h, ausfall: true};
-			if (j === iAb && prognose(ab) && !hatEchtzeit(h)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
-			if (j === iAn && prognose(an) && !hatEchtzeit(h)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
+			if (j === iAb && prognose(ab)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
+			if (j === iAn && prognose(an)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
 			if (zw && j === zw.index && j > iAb && j < iAn) {
 				if (zw.eintrag.ausfall) return {...h, ausfall: true};
-				if (prognose(zw.eintrag) && !hatEchtzeit(h) && h.planAn) {
+				if (prognose(zw.eintrag) && h.planAn) {
 					const d = ms(zw.eintrag.zeit) - ms(h.planAn);
 					return {...h, an: zw.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
 				}

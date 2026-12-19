@@ -37,7 +37,10 @@ export const gleicherZug = (a, b) => zugnummern(a).some((n) => zugnummern(b).inc
 // "…_de:08111:6115:1:1" → "de:08111:6115". Damit fragt OpenBoards denselben Bahnhof ab.
 export function dhid(haltId) {
 	const teile = String(haltId || '').replace(/^[^_]*_/, '').split(':');
-	return teile.length >= 3 && /^[a-z]{2}$/.test(teile[0]) ? teile.slice(0, 3).join(':') : null;
+	if (teile.length < 3 || !/^[a-z]{2}$/.test(teile[0])) return null;
+	// Transitous hängt manchmal etwas an (Frankfurt Hbf: "de:06412:10_G"); die Bahn kennt ihn nicht.
+	const nummer = teile[2].replace(/_.*$/, '');
+	return nummer ? [teile[0], teile[1], nummer].join(':') : null;
 }
 
 const glatt = (name) => String(name || '').toLowerCase().replace(/hauptbahnhof/g, 'hbf').replace(/[^a-z0-9äöüß]/g, '');

@@ -264,11 +264,28 @@ test('bahnEinarbeiten: Ankunft am Ausstieg laut Bahn, wenn Transitous dort nicht
 	assert.equal(lage.plan[0].umstieg.ampel, 'unwahrscheinlich', 'RE 2 fährt 135, ICE kommt 140');
 });
 
-test('bahnEinarbeiten: Echtzeit von Transitous am Halt hat Vorrang', () => {
+test('bahnEinarbeiten: Prognose der Bahn hat Vorrang vor der Echtzeit von Transitous', () => {
 	const r = reise();
 	const l = laeufe(0, 5);
-	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {plan: z(135), zeit: z(161), zeitArt: 'PREVIEW', ausfall: false}}});
+	assert.equal(mit[1].halte[0].ab, z(161));
+	assert.equal(mit[1].halte[0].quelle, 'bahn');
+});
+
+test('bahnEinarbeiten: nur Fahrplan der Bahn (SCHEDULE) ändert nichts an Transitous', () => {
+	const r = reise();
+	const l = laeufe(0, 5);
+	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {plan: z(135), zeit: z(135), zeitArt: 'SCHEDULE', ausfall: false}}});
 	assert.equal(mit[1].halte[0].ab, l[1].halte[0].ab);
+	assert.notEqual(mit[1].halte[0].quelle, 'bahn');
+});
+
+test('bahnEinarbeiten: nächster Halt laut Bahn auch dann, wenn Transitous dort Echtzeit hat', () => {
+	const r = reise();
+	const lauf = {...laufMitD(), halte: laufMitD().halte.map((h) => ({...h, echtzeit: true}))};
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], lauf], {zwischen: {1: {index: 1, eintrag: {plan: z(156), zeit: z(166), zeitArt: 'PREVIEW', ausfall: false}}}});
+	assert.equal(mit[1].halte[1].an, z(166));
+	assert.equal(mit[1].halte[1].quelle, 'bahn');
 });
 
 test('Echtzeit je Halt: Zug mit Echtzeit, aber nicht am Einstieg, gilt dort als ohne Echtzeit', () => {
