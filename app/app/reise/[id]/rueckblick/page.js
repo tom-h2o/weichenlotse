@@ -7,6 +7,7 @@ import {reiseLaden, verlauf, protokollVon} from '../../../../lib/speicher.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {Ampel, spaeterText} from '../../../teile.js';
 import {loeschenAktion} from '../../../aktionen.js';
+import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export default async function Rueckblick({params}) {
 	const verfolgt = reise.zustand.verfolgt ?? [];
 	return (
 		<>
-			<div className="kopf"><h1>{reise.start} → {reise.ziel}</h1><Link href="/">Reisen</Link></div>
+			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, geplant {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}{reise.status !== 'beendet' && <> · <Link href={`/reise/${id}`}>zur laufenden Reise</Link></>}</p>
 
 			<div className="karte">
@@ -97,6 +98,7 @@ export default async function Rueckblick({params}) {
 				<p className="leise">{lagen.length} Runden gerechnet, gezeigt sind nur die Wechsel.</p>
 			</div>
 			<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+			<Leiste aktiv="reisen" />
 		</>
 	);
 }

@@ -2,7 +2,8 @@ import Link from 'next/link';
 import {verlangt} from '../../lib/zugang.js';
 import {zugaengeVon, passkeysVon} from '../../lib/speicher.js';
 import {PasskeyAnlegen} from '../passkey.js';
-import {passkeyLoeschenAktion} from '../aktionen.js';
+import {passkeyLoeschenAktion, abmeldenAktion} from '../aktionen.js';
+import {Kopf, Leiste} from '../rahmen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
 
@@ -15,7 +16,7 @@ export default async function Zugang({searchParams}) {
 	const kurz = (await zugaengeVon(person)).find((z) => z.zweck === 'kurzbefehl');
 	return (
 		<>
-			<div className="kopf"><h1>Zugang</h1><Link href="/">Reisen</Link></div>
+			<Kopf titel="Einstellungen" gross />
 			{neu && <p className="karte">Dieses Gerät ist jetzt als <strong>{person}</strong> angemeldet.</p>}
 			<h2>Passkey</h2>
 			<div className="karte">
@@ -41,6 +42,9 @@ export default async function Zugang({searchParams}) {
 				<p>Der Link gilt einmal und sieben Tage. Die Person sieht nur ihre eigenen Reisen.</p>
 				<Einladen />
 			</div>
+			<h2>Angemeldet als {person}</h2>
+			<form action={abmeldenAktion}><button className="zweit">Abmelden</button></form>
+			<Leiste aktiv="einstellungen" />
 		</>
 	);
 }
