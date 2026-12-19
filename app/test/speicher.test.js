@@ -1,0 +1,39 @@
+// Läuft gegen eine Datenbank im Arbeitsspeicher (PGlite).
+process.env.PGLITE = 'speicher';
+delete process.env.DATABASE_URL;
+const {test} = await import('node:test');
+const assert = (await import('node:assert/strict')).default;
+const s = await import('../lib/speicher.js');
+
+const daten = {abschnitte: [{zug: 'ICE 1'}], ticket: {art: 'sparpreis'}};
+const reise = (person) => s.reiseAnlegen({person, gelesenVon: 'parser', rohText: 'x', start: 'A', ziel: 'B',
+	abfahrt: '2027-01-01T10:00:00Z', ankunft: '2027-01-01T12:00:00Z', daten});
+
+test('Übersicht über Personen, Reisen und Einladungen', async () => {
+	const eins = await reise('thomas');
+	await reise('charlotte');
+	await s.lageSpeichern(eins, 900, {ankunft: {}}, null);
+	await s.zugangAnlegen('h1', 'charlotte', 'app');
+	await s.einladungAnlegen('t1', 'peter', 'thomas', 7);
+
+	const personen = await s.personenUebersicht();
+	assert.deepEqual(personen.map((p) => [p.person, p.reisen]).sort(), [['charlotte', 1], ['peter', 0], ['thomas', 1]]);
+
+	const reisen = await s.alleReisen();
+	assert.equal(reisen.length, 2);
+	assert.equal(reisen.find((r) => r.person === 'thomas').runden, 1);
+	assert.equal(reisen.find((r) => r.person === 'charlotte').runden, 0);
+
+	assert.deepEqual((await s.offeneEinladungen()).map((e) => [e.person, e.von]), [['peter', 'thomas']]);
+	await s.einladungLoeschen('peter');
+	assert.deepEqual(await s.offeneEinladungen(), []);
+	assert.equal(await s.claudeGelesen(), 0);
+});
+
+test('Einstellung schreiben überschreibt und lässt sich löschen', async () => {
+	await s.einstellungSchreiben('kurzbefehl', 'a');
+	await s.einstellungSchreiben('kurzbefehl', 'b');
+	assert.equal(await s.einstellung('kurzbefehl'), 'b');
+	await s.einstellungLoeschen('kurzbefehl');
+	assert.equal(await s.einstellung('kurzbefehl'), null);
+});

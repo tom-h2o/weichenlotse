@@ -225,3 +225,40 @@ export const aboAnlegen = (person, {endpoint, p256dh, auth}) => q(
 		on conflict (endpoint) do update set person = excluded.person, p256dh = excluded.p256dh, auth = excluded.auth`, [endpoint, person, p256dh, auth]);
 export const abosVon = (person) => q(`select endpoint, p256dh, auth, angelegt from abos where person = $1 order by angelegt`, [person]);
 export const aboLoeschen = (endpoint, person) => q(`delete from abos where endpoint = $1 and person = $2`, [endpoint, person]);
+
+// Für die Admin-Seite: alle Personen, die irgendwo vorkommen, mit dem, was zu ihnen gehört.
+export const personenUebersicht = async () => (await q(`
+	with alle as (
+		select person from reisen union select person from zugaenge union select person from passkeys
+		union select person from abos union select person from einladungen
+	)
+	select a.person,
+		(select count(*) from reisen r where r.person = a.person)::int as reisen,
+		(select count(*) from passkeys p where p.person = a.person)::int as passkeys,
+		(select count(*) from abos b where b.person = a.person)::int as geraete,
+		greatest((select max(angelegt) from reisen r where r.person = a.person),
+			(select max(zuletzt) from passkeys p where p.person = a.person),
+			(select max(angelegt) from zugaenge z where z.person = a.person)) as zuletzt
+	from alle a order by zuletzt desc nulls last, a.person`))
+	.map((z) => ({...z, zuletzt: iso(z.zuletzt)}));
+
+// Alle Reisen aller Personen, mit Runden und Lücken im Takt (Abstand über 7 Minuten).
+export const alleReisen = async (limit = 30) => (await q(`
+	with l as (
+		select reise, zeit, extract(epoch from zeit - lag(zeit) over (partition by reise order by zeit)) / 60 as abstand
+		from lagen
+	), j as (
+		select reise, count(*)::int as runden, max(zeit) as letzte, count(*) filter (where abstand > 7)::int as luecken
+		from l group by reise
+	)
+	select r.id, r.person, r.start_name as start, r.ziel_name as ziel, r.abfahrt, r.status, r.gelesen_von,
+		coalesce(j.runden, 0) as runden, j.letzte, coalesce(j.luecken, 0) as luecken
+	from reisen r left join j on j.reise = r.id order by r.abfahrt desc limit $1`, [limit]))
+	.map((z) => ({id: z.id, person: z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), status: z.status,
+		gelesenVon: z.gelesen_von, runden: z.runden, letzte: iso(z.letzte), luecken: z.luecken}));
+
+export const offeneEinladungen = async () => (await q(
+	`select person, von, gueltig_bis from einladungen where eingeloest is null and gueltig_bis > now() order by gueltig_bis`))
+	.map((z) => ({person: z.person, von: z.von, gueltigBis: iso(z.gueltig_bis)}));
+export const einladungLoeschen = (person) => q(`delete from einladungen where person = $1 and eingeloest is null`, [person]);
+export const claudeGelesen = async () => (await q(`select count(*)::int as n from reisen where gelesen_von = 'claude'`))[0].n;
