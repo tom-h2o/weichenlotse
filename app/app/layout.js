@@ -4,6 +4,7 @@ export const metadata = {
 	title: 'Weichenlotse',
 	appleWebApp: {capable: true, title: 'Weichenlotse', statusBarStyle: 'default'},
 	robots: {index: false, follow: false},
+	icons: {icon: '/icon.svg', apple: '/apple-icon.png'},
 };
 export const viewport = {width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: [{media: '(prefers-color-scheme: dark)', color: '#14171a'}, {color: '#f6f5f1'}]};
 

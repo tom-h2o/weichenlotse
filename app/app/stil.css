@@ -118,3 +118,16 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 	.kb-schalter.an { animation: none; background: #34c759; }
 	.kb-schalter.an::after { animation: none; left: .9rem; }
 }
+
+/* Logo und Ladebildschirm */
+.logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
+.logo.gross { width: 7rem; height: 7rem; margin: 0; filter: drop-shadow(0 .6rem 1.2rem rgb(0 0 0 / .18)); }
+.laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; }
+.laden p:first-of-type { font-weight: 700; font-size: 1.25rem; margin-top: 1rem; }
+.logo.bewegt .logo-weg { stroke-dasharray: 1; animation: logo-weg 1.6s cubic-bezier(.6, 0, .2, 1) infinite; }
+.logo.bewegt .logo-licht { animation: logo-licht 1.6s ease-out infinite; }
+.logo.bewegt .logo-hof { transform-box: fill-box; transform-origin: center; animation: logo-hof 1.6s ease-out infinite; }
+@keyframes logo-weg { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
+@keyframes logo-licht { 0%, 45% { opacity: .15; } 60%, 100% { opacity: 1; } }
+@keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }

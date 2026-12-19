@@ -3,6 +3,7 @@ import {verlangt} from '../lib/zugang.js';
 import {reisenVon} from '../lib/speicher.js';
 import {uhr, tag} from '../lib/zeit.js';
 import {abmeldenAktion} from './aktionen.js';
+import {Logo} from './logo.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export default async function Start() {
 	);
 	return (
 		<>
-			<div className="kopf"><h1>Weichenlotse</h1><Link href="/neu">Neue Reise</Link></div>
+			<div className="kopf"><h1><Logo />Weichenlotse</h1><Link href="/neu">Neue Reise</Link></div>
 			{!reisen.length && <p className="karte">Noch keine Reise. Teile im DB Navigator eine Verbindung und füge den Text unter „Neue Reise“ ein.</p>}
 			{offen.length > 0 && <h2>Reisen</h2>}
 			{offen.map(karte)}
