@@ -1,6 +1,7 @@
 // Rahmen der Bildschirme: Kopfleiste oben und Glasleiste unten.
 import Link from 'next/link';
 import {Wartet} from './wartet.js';
+import Festhalten from './festhalten.js';
 
 const Symbol = ({children, dick = 1.8}) => (
 	<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth={dick} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
@@ -35,6 +36,7 @@ export function Leiste({aktiv}) {
 				{tab('einstellungen', '/zugang', ReglerSymbol, 'Einstellungen')}
 			</div>
 			<Link href="/neu" className="plus" aria-current={aktiv === 'neu' ? 'page' : undefined}><PlusSymbol /><span>Neue Reise</span><Wartet /></Link>
+			<Festhalten />
 		</nav>
 	);
 }

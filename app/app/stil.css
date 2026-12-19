@@ -64,6 +64,8 @@ p { margin: .4rem 0; }
 	position: fixed; z-index: 20; left: 0; right: 0; bottom: max(.9rem, env(safe-area-inset-bottom));
 	max-width: 36rem; margin: 0 auto; padding: 0 1rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem;
 	pointer-events: none;
+	/* Eigene Ebene: Safari setzt die Leiste so beim Scrollen und Neuladen zuverlässiger an den Rand. */
+	transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden;
 }
 .leiste > * { pointer-events: auto; }
 .tabs { display: flex; gap: .15rem; padding: .3rem; border-radius: 999px; }
