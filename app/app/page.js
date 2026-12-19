@@ -31,7 +31,7 @@ export default async function Start() {
 			{offen.map(karte)}
 			{vorbei.length > 0 && <h2>Rückblick</h2>}
 			{vorbei.map(karte)}
-			<p style={{marginTop: '2rem'}}><Link href="/zugang">Zugang und Kurzbefehl</Link></p>
+			<p style={{marginTop: '2rem'}}><Link href="/kurzbefehl">Kurzbefehl einrichten</Link> · <Link href="/zugang">Zugang</Link></p>
 			<form action={abmeldenAktion}><button className="zweit klein">Abmelden ({person})</button></form>
 		</>
 	);

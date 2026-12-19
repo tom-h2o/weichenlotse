@@ -16,7 +16,8 @@ export default async function Zugang({searchParams}) {
 			{neu && <p className="karte">Dieses Gerät ist jetzt als <strong>{person}</strong> angemeldet.</p>}
 			<h2>Kurzbefehl</h2>
 			<div className="karte">
-				<p>Der Kurzbefehl im Teilen-Menü braucht einen eigenen Code.{kurz ? ` Es gibt einen vom ${tag(kurz.angelegt)}; ein neuer ersetzt ihn.` : ''}</p>
+				<p>Der einfache Kurzbefehl braucht keinen Code: <Link href="/kurzbefehl">Anleitung in sieben Schritten</Link>.</p>
+				<p className="leise">Nur wer die Reise ohne Safari direkt anlegen lassen will (Schnittstelle <code>/api/reise</code>), braucht einen eigenen Code.{kurz ? ` Es gibt einen vom ${tag(kurz.angelegt)}; ein neuer ersetzt ihn.` : ''}</p>
 				<Kurzbefehl />
 			</div>
 			<h2>Weitere Person einladen</h2>

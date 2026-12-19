@@ -70,3 +70,51 @@ table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-n
 th, td { text-align: left; padding: .35rem .4rem .35rem 0; border-top: 1px solid var(--linie); vertical-align: top; }
 th { color: var(--leise); font-weight: 600; border-top: 0; }
 .code { display: block; padding: .6rem; border: 1px solid var(--linie, #ccc); border-radius: 8px; overflow-wrap: anywhere; font-size: .85rem; user-select: all; }
+
+/* Anleitung zum Kurzbefehl: nachgebautes Gerät mit Bildfolge */
+.kb-punkte { display: flex; gap: .15rem; justify-content: center; }
+.kb-punkte button { min-height: 44px; width: 2rem; padding: 0; border: 0; background: transparent; position: relative; }
+.kb-punkte button::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: .6rem; height: .6rem; margin: -.3rem; border-radius: 50%; background: var(--linie); }
+.kb-punkte button.da::after { background: var(--akzent); }
+.kb-geraet { width: 15.5rem; margin: .25rem auto .5rem; padding: .55rem; border-radius: 2rem; background: var(--text); }
+.kb-schirm { height: 17rem; overflow: hidden; border-radius: 1.5rem; background: var(--grund); padding: 1rem .6rem .6rem; font-size: .78rem; display: flex; flex-direction: column; gap: .4rem; animation: kb-ein .35s ease-out; }
+.kb-leiste { display: flex; justify-content: space-between; align-items: center; font-weight: 700; padding: 0 .2rem .2rem; }
+.kb-leiste span:last-child { color: var(--akzent); font-weight: 600; }
+.kb-rund { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--flaeche); display: grid; place-items: center; font-size: 1.1rem; }
+.kb-name { padding: .1rem .4rem; border-radius: .5rem; }
+.kb-kacheln, .kb-apps { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.kb-kacheln i { height: 4.2rem; border-radius: .9rem; background: var(--linie); }
+.kb-apps { grid-template-columns: repeat(4, 1fr); padding: .2rem 0 .4rem; }
+.kb-apps i { aspect-ratio: 1; border-radius: .7rem; background: var(--linie); }
+.kb-zeile, .kb-aktion, .kb-suche, .kb-variablen { background: var(--flaeche); border-radius: .75rem; padding: .55rem .65rem; }
+.kb-zeile { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.kb-schalter { width: 2rem; height: 1.2rem; border-radius: 1rem; background: var(--linie); position: relative; flex: none; }
+.kb-schalter::after { content: ''; position: absolute; top: .1rem; left: .1rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; }
+.kb-schalter.an { animation: kb-an .5s .9s both; }
+.kb-schalter.an::after { animation: kb-schieben .5s .9s both; }
+.kb-haken { color: var(--akzent); margin-left: .4rem; animation: kb-ein .4s .9s both; }
+.kb-aktion { display: flex; gap: .5rem; align-items: flex-start; }
+.kb-aktion > b { width: 1.3rem; height: 1.3rem; border-radius: .35rem; flex: none; }
+.kb-aktion div { display: flex; flex-wrap: wrap; gap: .25rem .35rem; align-items: center; min-width: 0; }
+.kb-aktion strong { width: 100%; }
+.kb-url { overflow-wrap: anywhere; color: var(--leise); }
+.kb-marke { font-style: normal; background: color-mix(in srgb, var(--akzent) 16%, transparent); color: var(--akzent); border-radius: .4rem; padding: .05rem .35rem; white-space: nowrap; }
+.kb-suche { margin-top: auto; color: var(--leise); }
+.kb-tippen { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; color: var(--text); animation: kb-schreiben 1.2s steps(8) .5s both; }
+.kb-variablen { margin-top: auto; display: flex; gap: .35rem; overflow: hidden; }
+.kb-tipp { outline: 2px solid var(--akzent); outline-offset: 2px; animation: kb-puls 1.4s ease-in-out infinite; }
+.kb-lauf { height: 3px; border-radius: 2px; background: var(--akzent); transform-origin: left; animation: kb-balken linear both; }
+.kb-knoepfe { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
+.kb-liste { padding-left: 1.3rem; }
+.kb-liste li { margin: .5rem 0; }
+@keyframes kb-ein { from { opacity: 0; transform: translateY(6px); } }
+@keyframes kb-puls { 50% { outline-offset: 6px; outline-color: transparent; } }
+@keyframes kb-an { from { background: var(--linie); } to { background: #34c759; } }
+@keyframes kb-schieben { to { left: .9rem; } }
+@keyframes kb-schreiben { from { width: 0; } to { width: 8ch; } }
+@keyframes kb-balken { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+	.kb-schirm, .kb-tipp, .kb-haken, .kb-tippen { animation: none; }
+	.kb-schalter.an { animation: none; background: #34c759; }
+	.kb-schalter.an::after { animation: none; left: .9rem; }
+}
