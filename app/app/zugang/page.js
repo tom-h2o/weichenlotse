@@ -7,6 +7,7 @@ import {passkeyLoeschenAktion, abmeldenAktion} from '../aktionen.js';
 import {Kopf, Leiste} from '../rahmen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
+import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,7 @@ export default async function Zugang({searchParams}) {
 			</div>
 			<h2>Kurzbefehl</h2>
 			<div className="karte">
-				<p>Der einfache Kurzbefehl braucht keinen Code: <Link href="/kurzbefehl">Anleitung in sieben Schritten</Link>.</p>
+				<p>Der einfache Kurzbefehl braucht keinen Code: <Link href="/kurzbefehl">{kurzbefehlLink() ? 'fertig hinzufügen oder selbst bauen' : 'Anleitung in sieben Schritten'}</Link>.</p>
 				<p className="leise">Nur wer die Reise ohne Safari direkt anlegen lassen will (Schnittstelle <code>/api/reise</code>), braucht einen eigenen Code.{kurz ? ` Es gibt einen vom ${tag(kurz.angelegt)}; ein neuer ersetzt ihn.` : ''}</p>
 				<Kurzbefehl />
 			</div>
