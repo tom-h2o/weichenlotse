@@ -3,10 +3,10 @@ import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket, suchenZaehlen} from '../../../../lib/speicher.js';
 import {messen, verbindungen, halteSuchen} from '../../../../lib/quellen.js';
-import {ausSuche, pruefeVerbindung, darf} from '../../../../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, darf, ohneEnde, angehaengtAmEnde} from '../../../../lib/anhaengen.js';
 import {istFlix} from '../../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
-import {anhaengenAktion} from '../../../aktionen.js';
+import {anhaengenAktion, entfernenAktion} from '../../../aktionen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 import {HaltFeld} from './haltfeld.js';
 
@@ -29,7 +29,7 @@ async function suchen(reise, seite, halt, nurNah) {
 	return {fehler: null, liste};
 }
 
-function Ergebnis({v, reise, seite, name}) {
+function Ergebnis({v, reise, seite, name, aendern, gewaehlt}) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
 	const umstieg = seite === 'danach'
 		? {min: minuten(erster.planAb, reise.abschnitte.at(-1).planAn), ort: reise.zielHalt.name}
@@ -39,9 +39,10 @@ function Ergebnis({v, reise, seite, name}) {
 		<form className="karte ergebnis" action={anhaengenAktion.bind(null, reise.id, seite)}>
 			<input type="hidden" name="verbindung" value={JSON.stringify(v.abschnitte)} />
 			<input type="hidden" name="name" value={name} />
+			{aendern && <input type="hidden" name="aendern" value="1" />}
 			<div className="zeile">
 				<span><span className="gross">{uhr(erster.planAb)} → {uhr(letzter.planAn)}</span></span>
-				<button className="klein">Anhängen</button>
+				{gewaehlt ? <span className="plakette live">gewählt</span> : <button className="klein">{aendern ? 'Nehmen' : 'Anhängen'}</button>}
 			</div>
 			<div>{v.abschnitte.map((a) => a.zug).join(', dann ')}{v.abschnitte.some((a) => a.fern) && <span className="leise"> · mit Fernzug</span>}</div>
 			<div className="leise">
@@ -60,34 +61,47 @@ export default async function Anhaengen({params, searchParams}) {
 	const p = await searchParams;
 	const seite = p.seite === 'davor' ? 'davor' : 'danach';
 	const zurueck = reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`;
-	const erlaubt = darf(reise)[seite];
+	const aendern = p.aendern === '1';
+	const d = darf(reise);
+	const erlaubt = aendern ? d[seite === 'davor' ? 'aendernDavor' : 'aendernDanach'] : d[seite];
+	// Beim Ändern wird ab der Reise ohne das angehängte Stück gesucht.
+	const basis = aendern && erlaubt ? ohneEnde(reise, seite) : reise;
+	const n = aendern && erlaubt ? angehaengtAmEnde(reise.abschnitte, seite) : 0;
+	const stueck = seite === 'danach' ? reise.abschnitte.slice(reise.abschnitte.length - n) : reise.abschnitte.slice(0, n);
+	const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 	const nurNah = p.s ? p.nah === '1' : await hatDeutschlandticket(person);
 
 	// Getippt, aber keinen Vorschlag gewählt: der erste Treffer zählt.
 	let halt = p.halt ? {id: String(p.halt), name: String(p.name || p.text || ''), ort: String(p.ort || '')} : null;
+	// Ändern ohne eigene Eingabe: das bisherige Ende ist vorbelegt, gesucht wird sofort.
+	if (aendern && erlaubt && !halt && !p.s) {
+		const ende = seite === 'danach' ? reise.zielHalt : reise.startHalt;
+		halt = {id: ende.id, name: ende.name, ort: ende.ort ?? ''};
+	}
 	const text = String(p.text || '').trim().slice(0, 80);
 	if (!halt && p.s && text.length >= 2) {
 		const r = await messen((signal) => halteSuchen(text, signal));
 		if (r.ok && r.daten[0]) halt = r.daten[0];
 	}
-	const ergebnis = erlaubt && halt ? await suchen(reise, seite, halt.id, nurNah) : null;
+	const ergebnis = erlaubt && halt ? await suchen(basis, seite, halt.id, nurNah) : null;
 
-	const titel = seite === 'davor' ? 'Davor anhängen' : 'Danach anhängen';
+	const titel = aendern ? (seite === 'davor' ? 'Vorn ändern' : 'Hinten ändern') : seite === 'davor' ? 'Davor anhängen' : 'Danach anhängen';
 	return (
 		<>
 			<Kopf titel={titel} zurueck={{href: zurueck, label: 'Zurück zur Reise'}} />
 			<p className="leise">
 				{seite === 'danach'
-					? <>Ab <strong>{reise.zielHalt.name}</strong>, frühestens {uhr(reise.abschnitte.at(-1).planAn)} am {tag(reise.abschnitte.at(-1).planAn)}</>
-					: <>Bis <strong>{reise.startHalt.name}</strong>, spätestens {uhr(reise.abschnitte[0].planAb)} am {tag(reise.abschnitte[0].planAb)}</>}
+					? <>Ab <strong>{basis.zielHalt.name}</strong>, frühestens {uhr(basis.abschnitte.at(-1).planAn)} am {tag(basis.abschnitte.at(-1).planAn)}</>
+					: <>Bis <strong>{basis.startHalt.name}</strong>, spätestens {uhr(basis.abschnitte[0].planAb)} am {tag(basis.abschnitte[0].planAb)}</>}
 			</p>
 			{p.fehler && <p className="karte fehler">{String(p.fehler).slice(0, 200)}</p>}
 			{!erlaubt
-				? <p className="karte">{seite === 'davor' ? 'Der erste Zug ist schon abgefahren. Vorn lässt sich nichts mehr anhängen.' : 'Die Reise ist beendet.'}</p>
+				? <p className="karte">{aendern ? 'Der angehängte Zug ist schon abgefahren.' : seite === 'davor' ? 'Der erste Zug ist schon abgefahren. Vorn lässt sich nichts mehr anhängen.' : 'Die Reise ist beendet.'}</p>
 				: (
 					<form className="karte suche" method="get">
 						<input type="hidden" name="seite" value={seite} />
 						<input type="hidden" name="s" value="1" />
+						{aendern && <input type="hidden" name="aendern" value="1" />}
 						<HaltFeld key={halt?.id ?? 'leer'} name={halt?.name ?? text} halt={halt?.id ?? ''} ort={halt?.ort ?? ''}
 							beschriftung={seite === 'danach' ? 'Neues Ziel' : 'Neuer Start'} />
 						<label className="wahl"><input type="checkbox" name="nah" value="1" defaultChecked={nurNah} /><span>Nur Nahverkehr (Deutschlandticket)</span></label>
@@ -100,8 +114,12 @@ export default async function Anhaengen({params, searchParams}) {
 					<h2>Verbindungen{halt.name ? ` ${seite === 'danach' ? 'nach' : 'ab'} ${halt.name}` : ''}</h2>
 					{ergebnis.fehler && <p className="karte fehler">{ergebnis.fehler}</p>}
 					{!ergebnis.fehler && !ergebnis.liste.length && <p className="karte leise">Keine passende Verbindung gefunden.</p>}
-					{ergebnis.liste.map((v, i) => <Ergebnis key={i} v={v} reise={reise} seite={seite} name={halt.name} />)}
+					{ergebnis.liste.map((v, i) => <Ergebnis key={i} v={v} reise={basis} seite={seite} name={halt.name} aendern={aendern}
+						gewaehlt={aendern && folge(v.abschnitte) === folge(stueck)} />)}
 				</>
+			)}
+			{aendern && erlaubt && (
+				<form action={entfernenAktion.bind(null, id, seite)}><p><button className="zweit klein">Angehängtes Stück entfernen</button></p></form>
 			)}
 			<Leiste aktiv="reisen" />
 		</>

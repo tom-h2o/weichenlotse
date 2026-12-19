@@ -13,7 +13,7 @@ import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js
 import {einstellungSchreiben, einstellungLoeschen, einladungLoeschen} from '../lib/speicher.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 import {deutschlandticketSetzen} from '../lib/speicher.js';
 
 export async function anmeldenAktion(formular) {
@@ -210,11 +210,21 @@ export async function anhaengenAktion(id, seite, formular) {
 		const roh = JSON.parse(String(formular.get('verbindung') || ''));
 		if (Array.isArray(roh)) abschnitte = roh.slice(0, 8).map(ausSuche);
 	} catch { /* unten als Fehler gemeldet */ }
-	const erlaubt = seite === 'davor' ? darf(reise).davor : seite === 'danach' && darf(reise).danach;
+	// Ändern: das angehängte Stück dieses Endes wird gegen die gewählte Verbindung getauscht.
+	const aendern = formular.get('aendern') === '1';
+	const d = darf(reise);
+	const erlaubt = seite !== 'davor' && seite !== 'danach' ? false
+		: aendern ? d[seite === 'davor' ? 'aendernDavor' : 'aendernDanach'] : d[seite];
+	const basis = aendern && erlaubt ? ohneEnde(reise, seite) : reise;
 	const fehler = !erlaubt ? 'Das geht an dieser Stelle der Reise nicht mehr.'
-		: abschnitte ? pruefeVerbindung(reise, seite, abschnitte) : 'Die Verbindung ließ sich nicht lesen.';
-	if (fehler) redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}&fehler=${encodeURIComponent(fehler)}`);
-	await umbauen(id, reise, anhaengen(reise, seite, abschnitte, String(formular.get('name') || '') || null), 'angehaengt', {seite, zuege: abschnitte.map((a) => a.zug)});
+		: abschnitte ? pruefeVerbindung(basis, seite, abschnitte) : 'Die Verbindung ließ sich nicht lesen.';
+	if (fehler) {
+		redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}${aendern ? '&aendern=1' : ''}&fehler=${encodeURIComponent(fehler)}`);
+	}
+	const name = String(formular.get('name') || '') || null;
+	const zuege = abschnitte.map((a) => a.zug);
+	if (aendern) await umbauen(id, reise, ersetzen(reise, seite, abschnitte, name), 'geaendert', {seite, zuege});
+	else await umbauen(id, reise, anhaengen(reise, seite, abschnitte, name), 'angehaengt', {seite, zuege});
 }
 
 export async function entfernenAktion(id, seite) {
