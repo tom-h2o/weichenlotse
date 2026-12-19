@@ -184,7 +184,7 @@ button, .knopf {
 button:active, .knopf:active { transform: scale(.97); }
 button.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
 button.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
-textarea, input:not([type]), input[type=password], input[type=text] { width: 100%; font: inherit; padding: .8rem .9rem; border-radius: 16px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
+textarea, input:not([type]), input[type=password], input[type=text], input[type=url] { width: 100%; font: inherit; padding: .8rem .9rem; border-radius: 16px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
 textarea { min-height: 13rem; }
 label.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
 label.wahl:first-of-type { border-top: 0; }
@@ -246,6 +246,26 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 details.selbst > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
 details.selbst > summary::before { content: '▸'; }
 details.selbst[open] > summary::before { content: '▾'; }
+
+/* Admin und Status */
+.kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; }
+.kacheln .karte { margin: 0; padding: .8rem; display: flex; flex-direction: column; }
+.kacheln .gross { font-size: 1.6rem; line-height: 1.1; }
+.kacheln .leise { font-size: .78rem; }
+.eintrag { padding: .6rem 0; border-top: 1px solid var(--linie); }
+.eintrag:first-child { border-top: 0; padding-top: 0; }
+.eintrag:last-child { padding-bottom: 0; }
+.eintrag .plakette { margin-left: .5rem; vertical-align: .1rem; }
+.eintrag.zeile { align-items: center; }
+.pruefung { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: start; }
+.pruefung strong, .pruefung .leise, .pruefung .fehlertext { display: block; }
+.pruefung .ms { font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fehlertext { color: var(--unw); font-size: .9rem; }
+.punkt { flex: none; width: .75rem; height: .75rem; margin-top: .35rem; border-radius: 50%; background: var(--leise); }
+.punkt.an { background: var(--live); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--live) 22%, transparent); }
+.punkt.aus { background: var(--unw); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--unw) 22%, transparent); }
+.hinweis .punkt { margin-top: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }

@@ -8,6 +8,8 @@ import {Kopf, Leiste} from '../rahmen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
+import {istAdmin} from '../../lib/admin.js';
+import {WeiterSymbol} from '../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,13 @@ export default async function Zugang({searchParams}) {
 				<p>Der Link gilt einmal und sieben Tage. Die Person sieht nur ihre eigenen Reisen.</p>
 				<Einladen />
 			</div>
+			{istAdmin(person) && (
+				<>
+					<h2>Verwaltung</h2>
+					<Link className="hinweis" href="/admin"><span><strong>Admin</strong><span className="leise">Kurzbefehl-Link, Personen, alle Reisen</span></span><WeiterSymbol /></Link>
+					<Link className="hinweis" href="/status"><span><strong>Status</strong><span className="leise">Quellen, Zeitgeber und Push live prüfen</span></span><WeiterSymbol /></Link>
+				</>
+			)}
 			<h2>Angemeldet als {person}</h2>
 			<form action={abmeldenAktion}><button className="zweit">Abmelden</button></form>
 			<Leiste aktiv="einstellungen" />

@@ -2,7 +2,7 @@
 // Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
-import {verlangt, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
+import {verlangt, verlangtAdmin, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import * as passkey from '../lib/passkey.js';
 import * as push from '../lib/push.js';
 import {aboAnlegen, aboLoeschen} from '../lib/speicher.js';
@@ -10,6 +10,8 @@ import {passkeyLoeschen} from '../lib/speicher.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
 import {uebernehmen} from '../lib/lage.js';
+import {einstellungSchreiben, einstellungLoeschen, einladungLoeschen} from '../lib/speicher.js';
+import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 
 export async function anmeldenAktion(formular) {
@@ -164,4 +166,22 @@ export async function pushAbmeldenAktion(endpoint) {
 export async function pushProbeAktion() {
 	const wer = await verlangt();
 	return push.senden(wer, {titel: 'Weichenlotse', text: 'Probe: So meldet sich die App, wenn auf deiner Reise etwas kippt.', adresse: '/', kennung: 'probe'});
+}
+
+// Nur für Admins: Link zum fertigen Kurzbefehl hinterlegen oder mit leerem Feld entfernen.
+export async function kurzbefehlLinkAktion(_vorher, formular) {
+	await verlangtAdmin();
+	const link = pruefeLink(formular.get('link'));
+	if (link === false) return {fehler: 'Das ist kein iCloud-Link zu einem Kurzbefehl. Er beginnt mit https://www.icloud.com/shortcuts/'};
+	if (link) await einstellungSchreiben('kurzbefehl', link);
+	else await einstellungLoeschen('kurzbefehl');
+	revalidatePath('/admin');
+	revalidatePath('/kurzbefehl');
+	return {ok: link ? 'Gespeichert. Alle sehen jetzt den Knopf „Kurzbefehl hinzufügen“.' : 'Entfernt. Es gibt wieder nur die Anleitung.'};
+}
+
+export async function einladungLoeschenAktion(fuer) {
+	await verlangtAdmin();
+	await einladungLoeschen(String(fuer || ''));
+	revalidatePath('/admin');
 }
