@@ -247,6 +247,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticketstand = 'aufgehoben'; ticketGrund = 'von Hand eingetragen: laut Bahn aufgehoben';
 	} else if (ticketAusfall.length || bahnEintrag?.ausfall) {
 		ticketstand = 'aufgehoben'; ticketGrund = `${ticketAusfall[0] ?? ticketZug.zug} fällt aus`;
+	} else if (verpasst && bruchVorTicketziel) {
+		// Laut Bahn fällt die Zugbindung auch, wenn der Anschluss nicht erreicht wurde.
+		ticketstand = 'aufgehoben'; ticketGrund = `Anschluss in ${verpasst.bahnhof} verpasst`;
 	} else if (bahnVersp != null && bahnVersp >= ZUGBINDUNG_AB_MIN) {
 		ticketstand = 'aufgehoben'; ticketGrund = `Die Bahn erwartet ${ticketZug.zug} mit +${bahnVersp} Minuten in ${ticketZug.nach.name}`;
 	} else if (eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN) {
