@@ -267,6 +267,15 @@ details.selbst[open] > summary::before { content: '▾'; }
 .hinweis .punkt { margin-top: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Strich am unteren Rand des angetippten Links, solange die nächste Ansicht lädt */
+a.karte, .tab, .plus, .rund, .hinweis { position: relative; }
+.wartet { position: absolute; left: 18%; right: 18%; bottom: 4px; height: 3px; border-radius: 3px; overflow: hidden; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.wartet[data-an] { opacity: 1; transition-delay: .1s; }
+.wartet::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: currentColor; animation: wartet 1s ease-in-out infinite; }
+a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px; }
+@keyframes wartet { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .wartet::after { animation: none; width: 100%; opacity: .6; } }
+
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
 .kopf.gross .logo { width: 2.1rem; height: 2.1rem; margin-right: .6rem; }

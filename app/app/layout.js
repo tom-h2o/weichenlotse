@@ -1,4 +1,6 @@
+import {Suspense} from 'react';
 import './stil.css';
+import {Laden} from './laden.js';
 
 export const metadata = {
 	title: 'Weichenlotse',
@@ -12,11 +14,14 @@ export default function Layout({children}) {
 	return (
 		<html lang="de">
 			<body>
-				<main>{children}</main>
-				<footer>
-					Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
-					Alle Angaben ohne Gewähr.
-				</footer>
+				{/* Nur beim ersten Laden sichtbar. Spätere Wechsel laufen als Übergang: Die alte Ansicht bleibt stehen. */}
+				<Suspense fallback={<main><Laden /></main>}>
+					<main>{children}</main>
+					<footer>
+						Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
+						Alle Angaben ohne Gewähr.
+					</footer>
+				</Suspense>
 			</body>
 		</html>
 	);

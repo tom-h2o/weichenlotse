@@ -3,6 +3,7 @@ import {verlangt} from '../lib/zugang.js';
 import {reisenVon, passkeysVon} from '../lib/speicher.js';
 import {uhr, tag} from '../lib/zeit.js';
 import {Logo} from './logo.js';
+import {Wartet} from './wartet.js';
 import {Kopf, Leiste, SchluesselSymbol, WeiterSymbol, PlusSymbol} from './rahmen.js';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +30,7 @@ export default async function Start() {
 			<div className="oben"><span className="route">{r.start} → {r.ziel}</span><Status r={r} jetzt={jetzt} /></div>
 			<div className="wann">{tag(r.abfahrt)} · {uhr(r.abfahrt)} – {uhr(r.ankunft)}</div>
 			<div className="leise">{r.abschnitte.map((a) => a.zug).join(', ')}</div>
+			<Wartet />
 		</Link>
 	);
 	return (

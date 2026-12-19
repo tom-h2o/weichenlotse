@@ -1,5 +1,6 @@
 // Rahmen der Bildschirme: Kopfleiste oben und Glasleiste unten.
 import Link from 'next/link';
+import {Wartet} from './wartet.js';
 
 const Symbol = ({children, dick = 1.8}) => (
 	<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth={dick} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
@@ -15,7 +16,7 @@ export const SchluesselSymbol = () => <Symbol><circle cx="8" cy="15" r="4" /><pa
 export function Kopf({titel, zurueck, gross = false, children}) {
 	return (
 		<header className={`kopf${gross ? ' gross' : ''}`}>
-			{zurueck && <Link className="rund glas" href={zurueck.href} aria-label={zurueck.label}><ZurueckSymbol /></Link>}
+			{zurueck && <Link className="rund glas" href={zurueck.href} aria-label={zurueck.label}><ZurueckSymbol /><Wartet /></Link>}
 			<h1>{titel}</h1>
 			{children}
 		</header>
@@ -25,7 +26,7 @@ export function Kopf({titel, zurueck, gross = false, children}) {
 // Schwebt unten: Reisen und Einstellungen links, die wichtigste Aktion rechts.
 export function Leiste({aktiv}) {
 	const tab = (name, href, Bild, text) => (
-		<Link href={href} className="tab" aria-current={aktiv === name ? 'page' : undefined}><Bild /><span>{text}</span></Link>
+		<Link href={href} className="tab" aria-current={aktiv === name ? 'page' : undefined}><Bild /><span>{text}</span><Wartet /></Link>
 	);
 	return (
 		<nav className="leiste" aria-label="Hauptnavigation">
@@ -33,7 +34,7 @@ export function Leiste({aktiv}) {
 				{tab('reisen', '/', ZugSymbol, 'Reisen')}
 				{tab('einstellungen', '/zugang', ReglerSymbol, 'Einstellungen')}
 			</div>
-			<Link href="/neu" className="plus" aria-current={aktiv === 'neu' ? 'page' : undefined}><PlusSymbol /><span>Neue Reise</span></Link>
+			<Link href="/neu" className="plus" aria-current={aktiv === 'neu' ? 'page' : undefined}><PlusSymbol /><span>Neue Reise</span><Wartet /></Link>
 		</nav>
 	);
 }
