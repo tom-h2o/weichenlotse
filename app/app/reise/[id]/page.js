@@ -166,8 +166,8 @@ export default async function Reise({params}) {
 			{kopf}
 			<div className={`karte ankunft ${lage.ankunft.ampel}`}>
 				<div className="zeile">
-					<div className="zeit"><small>Ankunft</small>{uhr(lage.ankunft.erwartet)}</div>
-					<Ampel farbe={lage.ankunft.ampel} />
+					<div className="zeit"><small>{lage.ankunft.geplatzt ? 'Ankunft mit Alternative' : 'Ankunft'}</small>{uhr(lage.ankunft.erwartet)}</div>
+					{lage.ankunft.geplatzt ? <span className="ampel unwahrscheinlich">Plan geplatzt</span> : <Ampel farbe={lage.ankunft.ampel} />}
 				</div>
 				<div>{spaeterText(lage.ankunft.abweichungMin)}{lage.ankunft.tendenz === 'wächst' ? ', Tendenz steigend' : lage.ankunft.tendenz === 'schrumpft' ? ', Tendenz fallend' : ''}</div>
 				{lage.ankunft.hinweis && <div>{lage.ankunft.hinweis}</div>}

@@ -296,10 +296,12 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		weiter = kandidaten[0] ?? null;
 		const grund = planAusfall ? `${aktuell.zug} fällt aus` : bruch.ausfall ? `Anschluss in ${bahnhof.name} fällt aus`
 			: bruch.verpasst ? `Anschluss in ${bahnhof.name} verpasst` : `Anschluss in ${bahnhof.name} nicht erreichbar`;
+		// Der Plan ist geplatzt: Die Karte zeigt das, auch wenn die schnellste Alternative sicher ist.
+		// Gerechnet wird mit ihr, ausgewählt ist sie nicht.
+		farbe = 'unwahrscheinlich';
 		if (weiter) {
 			erwartet = weiter.ankunft;
-			farbe = weiter.ampel;
-			hinweis = `${grund}, weiter mit ${weiter.abschnitte.map((a) => a.zug).join(', ')}`;
+			hinweis = `${grund}, schnellste Alternative: ${weiter.abschnitte.map((a) => a.zug).join(', ')}`;
 		} else {
 			farbe = 'unwahrscheinlich';
 			hinweis = `${grund}, noch keine Weiterfahrt gefunden`;
@@ -398,6 +400,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		beendet,
 		ankunft: {
 			plan: reise.ankunft, erwartet, abweichungMin: abweichung, ampel: beendet ? 'sicher' : farbe, hinweis,
+			geplatzt: !beendet && (iBruch >= 0 || planAusfall), weiterAmpel: weiter?.ampel ?? null,
 			tendenz: ankunftTendenz.richtung,
 		},
 		abweichungMin: abweichung,

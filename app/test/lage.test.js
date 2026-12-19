@@ -347,3 +347,15 @@ test('Herkunft der Zeiten: DB, Transitous, geschätzt, Fahrplan', () => {
 	assert.equal(lage.plan[1].quelle, 'db', 'kommt: zählt der Einstieg');
 	assert.equal(lage.plan[0].halte[0].quelle, 'transitous');
 });
+
+test('Plan geplatzt: Karte rot, Ankunft mit der schnellsten Alternative, nichts ausgewählt', () => {
+	const r = reise();
+	const mitAusfall = bahnEinarbeiten(r.abschnitte, laeufe(0), {abfahrten: {1: {ausfall: true}}});
+	const l = berechne({reise: r, laeufe: mitAusfall, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.ankunft.geplatzt, true);
+	assert.equal(l.ankunft.ampel, 'unwahrscheinlich');
+	assert.equal(l.ankunft.weiterAmpel, 'sicher');
+	assert.equal(l.ankunft.hinweis, 'Anschluss in Bahnhof C fällt aus, schnellste Alternative: RE 4');
+	const ok = berechne({reise: r, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(ok.ankunft.geplatzt, false);
+});
