@@ -9,7 +9,8 @@ import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste} from '../../rahmen.js';
-import {handschalterAktion, nehmenAktion, loeschenAktion} from '../../aktionen.js';
+import {nehmenAktion, loeschenAktion} from '../../aktionen.js';
+import {Handschalter} from '../../schalter.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -166,9 +167,7 @@ export default async function Reise({params}) {
 					</div>
 				)}
 				{t.art !== 'flexpreis' && (
-					<form action={handschalterAktion.bind(null, id, !t.handschalter)} style={{marginTop: '.6rem'}}>
-						<button className="zweit klein">{t.handschalter ? 'Zurücknehmen: doch nicht aufgehoben' : 'Laut Bahn aufgehoben'}</button>
-					</form>
+					<Handschalter id={id} an={!!t.handschalter} />
 				)}
 			</div>
 

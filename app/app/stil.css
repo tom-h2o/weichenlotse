@@ -114,6 +114,30 @@ a.karte:active { transform: scale(.985); }
 .leer { text-align: center; padding: 2rem 1.25rem; }
 .leer p { margin: .3rem 0 1.1rem; }
 
+/* Schalter wie in iOS: ganze Zeile tippbar */
+button.schalter-zeile {
+	display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem; text-align: left;
+	margin: .8rem 0 -.2rem; padding: .8rem 0 0; min-height: 52px; border: 0; border-top: 1px solid var(--linie); border-radius: 0;
+	background: none; box-shadow: none; color: var(--text); font-weight: 400;
+}
+button.schalter-zeile:active { transform: none; }
+.schalter-zeile strong { display: block; font-weight: 600; }
+.schalter-zeile .leise { display: block; }
+.schalter {
+	flex: none; position: relative; width: 51px; height: 31px; border-radius: 999px;
+	background: color-mix(in srgb, var(--text) 18%, transparent); transition: background .25s;
+}
+.schalter::after {
+	content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+	box-shadow: 0 2px 6px rgb(0 0 0 / .2), 0 0 0 .5px rgb(0 0 0 / .05); transition: transform .25s cubic-bezier(.3, .7, .4, 1.2);
+}
+.schalter-zeile[aria-checked=true] .schalter { background: var(--live); }
+.schalter-zeile[aria-checked=true] .schalter::after { transform: translateX(20px); }
+.schalter-zeile:active .schalter::after { width: 31px; }
+.schalter-zeile[aria-checked=true]:active .schalter::after { transform: translateX(16px); }
+.schalter-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 4px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
+
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
 .ankunft.sicher { --ton: var(--sicher-grund); }
