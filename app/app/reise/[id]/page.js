@@ -7,6 +7,7 @@ import {runde} from '../../../lib/runde.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
+import {Kopf, Leiste} from '../../rahmen.js';
 import {handschalterAktion, nehmenAktion, loeschenAktion} from '../../aktionen.js';
 
 export const dynamic = 'force-dynamic';
@@ -95,7 +96,7 @@ export default async function Reise({params}) {
 		}
 	}
 	const lage = letzte?.lage;
-	const kopf = <div className="kopf"><h1>{reise.start} → {reise.ziel}</h1><Link href="/">Reisen</Link></div>;
+	const kopf = <Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />;
 
 	if (!lage) {
 		return (
@@ -116,6 +117,7 @@ export default async function Reise({params}) {
 				</div>
 				<p><Link href={`/reise/${id}/ticket`}>Ticketzuordnung ändern</Link></p>
 				<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+				<Leiste aktiv="reisen" />
 			</>
 		);
 	}
@@ -178,6 +180,7 @@ export default async function Reise({params}) {
 			<p className="leise" style={{marginTop: '1.5rem'}}>
 				Stand {uhr(lage.zeit)} · <Link href={`/reise/${id}/rueckblick`}>Verlauf</Link> · <Link href={`/reise/${id}/ticket`}>Ticket ändern</Link>
 			</p>
+			<Leiste aktiv="reisen" />
 		</>
 	);
 }

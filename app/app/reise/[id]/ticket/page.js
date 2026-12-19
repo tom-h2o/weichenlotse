@@ -1,9 +1,9 @@
-import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden} from '../../../../lib/speicher.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {ticketAktion, loeschenAktion} from '../../../aktionen.js';
+import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,7 @@ export default async function Ticket({params}) {
 	if (!reise) redirect('/');
 	return (
 		<>
-			<div className="kopf"><h1>{reise.start} → {reise.ziel}</h1><Link href="/">Zurück</Link></div>
+			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}</p>
 			{reise.gelesenVon === 'claude' && <p className="karte warnung">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
 			{reise.abschnitte.some((a) => !a.tripId) && <p className="karte warnung">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
@@ -39,6 +39,7 @@ export default async function Ticket({params}) {
 				<p><button>Speichern und beobachten</button></p>
 			</form>
 			<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+			<Leiste aktiv="reisen" />
 		</>
 	);
 }
