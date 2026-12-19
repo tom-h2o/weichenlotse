@@ -16,6 +16,7 @@ const ART = {
 	'ticket-zugeordnet': () => 'Ticket zugeordnet',
 	ticket: (d) => `Zugbindung: ${TICKET[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
 	handschalter: (d) => d.an ? 'Von Hand eingetragen: laut Bahn aufgehoben' : 'Handschalter zurückgenommen',
+	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
 	angekommen: (d) => `Angekommen um ${uhr(d.ankunft)}`,

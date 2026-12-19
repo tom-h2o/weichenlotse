@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, planLage} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -447,4 +447,50 @@ test('"die nehme ich" ab dem späteren Bruch-Bahnhof: Plan bis dorthin bleibt', 
 	const neu = uebernehmen(r, l, rb);
 	assert.deepEqual(neu.map((a) => [a.zug, a.von.name, a.nach.name]), [['R 0', 'Bahnhof A', 'Bahnhof B'], ['ICE 5', 'Bahnhof B', 'Bahnhof C'], ['RB 8', 'Bahnhof C', 'Bahnhof D']]);
 	assert.equal(neu[2].tripId, 'r8b');
+});
+
+test('gebuchte Verbindung: keine Abweichung, kein Vergleich', () => {
+	const r = {...reise(), planUrsprung: reise().abschnitte};
+	assert.equal(abweichungVomGebuchten(r.abschnitte, r.planUrsprung), -1);
+	assert.equal(gebuchtLage(r, laeufe(0), [], jetzt), null);
+});
+
+test('gebuchte Verbindung nach „die nehme ich“ im Zug: zurück möglich bis zum Ausstieg', () => {
+	const r0 = reise(true, 'flexpreis');
+	const l = berechne({reise: r0, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	const r = {...r0, abschnitte: uebernehmen(r0, l, ice), planUrsprung: r0.abschnitte};
+	assert.equal(abweichungVomGebuchten(r.abschnitte, r.planUrsprung), 0);
+	const neuLaeufe = [laeufe(0)[0], null];
+	const vorher = berechne({reise: r, laeufe: neuLaeufe, suchen: [], bahn: {}, verlauf: [], jetzt});
+	const g = gebuchtLage(r, laeufe(0), vorher.plan, jetzt);
+	assert.equal(g.ab, 0);
+	assert.equal(g.zuege[0].bis, 'Bahnhof B');
+	assert.equal(g.zuege[1].imPlan, false);
+	assert.equal(g.zurueck, true);
+	assert.equal(g.ankunft, z(180));
+	// Nach dem Ausstieg in B fährt der gebuchte Zug ohne einen weiter.
+	const spaeter = new Date(z(65)).getTime();
+	const danach = gebuchtLage(r, laeufe(0), berechne({reise: r, laeufe: neuLaeufe, suchen: [], bahn: {}, verlauf: [], jetzt: spaeter}).plan, spaeter);
+	assert.equal(danach.zurueck, false);
+	assert.equal(danach.grund, 'Du bist in Bahnhof B schon ausgestiegen.');
+});
+
+test('gebuchte Verbindung nach Wahl am Bruch-Bahnhof: zurück nur, wenn der Anschluss wieder klappt', () => {
+	const r0 = reiseDrei();
+	const l = berechne({reise: r0, laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	const rb = l.alternativen.find((o) => o.abschnitte[0].zug === 'RB 8');
+	const r = {...r0, abschnitte: uebernehmen(r0, l, rb), planUrsprung: r0.abschnitte};
+	const plan = berechne({reise: r, laeufe: laeufeDrei(), suchen: [], bahn: {}, verlauf: [], jetzt: jetztDrei}).plan;
+	const g = gebuchtLage(r, laeufeDrei(), plan, jetztDrei);
+	assert.equal(g.ab, 2);
+	assert.deepEqual(g.zuege.map((p) => p.imPlan), [true, true, false]);
+	assert.equal(g.zurueck, false);
+	assert.equal(g.grund, 'Der Anschluss in Bahnhof C ist nicht zu schaffen.');
+	assert.equal(g.fahrbar, false);
+	// Der ICE holt auf: Die gebuchte RB 8 ist wieder erreichbar.
+	const aufgeholt = laeufeDrei();
+	aufgeholt[1].halte[1] = {...halt('C', 200, 5), echtzeit: true, quelle: 'bahn'};
+	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).zurueck, true);
+	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).fahrbar, true);
 });

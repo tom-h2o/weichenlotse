@@ -354,3 +354,11 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 }
 @keyframes ziehen-ein { from { opacity: 0; transform: translate(-50%, -8px); } }
 @media (prefers-reduced-motion: reduce) { .ziehen.laedt svg, .ziehen-meldung { animation: none; } }
+
+/* Gebuchte Verbindung neben dem aktuellen Plan */
+details.gebucht > summary { cursor: pointer; padding: .2rem 0; min-height: 36px; display: flex; align-items: center; }
+details.gebucht > summary .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+details.gebucht[open] > summary { margin-bottom: .5rem; }
+.gebucht .nicht-im-plan { opacity: .78; }
+.gebucht .vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
+.gebucht form { margin-top: .9rem; }

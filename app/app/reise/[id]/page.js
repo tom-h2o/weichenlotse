@@ -12,7 +12,7 @@ import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste} from '../../rahmen.js';
-import {nehmenAktion, loeschenAktion} from '../../aktionen.js';
+import {nehmenAktion, loeschenAktion, zurueckAktion} from '../../aktionen.js';
 import {Handschalter} from '../../schalter.js';
 
 export const dynamic = 'force-dynamic';
@@ -110,6 +110,34 @@ function Alternative({o, reiseId, erwartet}) {
 			))}
 			<p className="leise">Eigene Ankunft in {o.ausstieg.name}: {uhr(o.eigenAn)}</p>
 			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button>Die nehme ich</button></form>
+		</details>
+	);
+}
+
+// Die gebuchte Verbindung, wenn eine Alternative gewählt wurde: zum Vergleich, mit Live-Daten, und der Weg zurück.
+function Gebucht({g, id, jetzt, dticket}) {
+	return (
+		<details className="karte gebucht">
+			<summary>
+				<span><strong>Gebuchte Verbindung</strong> {g.fahrbar
+					? <><span className="leise">an {uhr(g.ankunft)}</span> <Versatz min={g.abweichungMin} /></>
+					: <span className="spaet">nicht mehr fahrbar</span>}</span>
+			</summary>
+			{g.zuege.map((p, i) => (
+				<div key={i} className={p.imPlan ? '' : 'nicht-im-plan'}>
+					{!p.imPlan && <div className="vermerk">{p.bis ? `nur noch bis ${p.bis} im Plan` : 'nicht mehr im Plan'}</div>}
+					<Zug p={p} jetzt={jetzt} dticket={dticket} />
+					{p.umstieg && (
+						<div className="umstieg">
+							Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}
+							<Ampel farbe={p.umstieg.ampel} />
+						</div>
+					)}
+				</div>
+			))}
+			{g.zurueck
+				? <form action={zurueckAktion.bind(null, id)}><button className="zweit">Zurück zur gebuchten Verbindung</button></form>
+				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>}
 		</details>
 	);
 }
@@ -223,6 +251,8 @@ export default async function Reise({params}) {
 					</div>
 				))}
 			</div>
+
+			{lage.gebucht && <Gebucht g={lage.gebucht} id={id} jetzt={new Date(lage.zeit)} dticket={dticket} />}
 
 			<Einstiege reise={reise} />
 

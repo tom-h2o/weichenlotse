@@ -149,6 +149,20 @@ export async function neuBerechnenAktion(id) {
 	return {ok: true};
 }
 
+// Zurück zur gebuchten Verbindung: nur, solange die letzte Lage das erlaubt (gebuchter Weg nicht verlassen, noch fahrbar).
+export async function zurueckAktion(id) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	if (!reise || !reise.planUrsprung?.length || !lage?.gebucht?.zurueck) redirect(`/reise/${id}`);
+	const zustand = {...reise.zustand, suchen: {}, verfolgt: (reise.zustand.verfolgt || []).filter((e) => e.name !== 'bisheriger Plan')};
+	const daten = {...datenVon(reise), abschnitte: reise.planUrsprung};
+	await reiseAendern(id, {daten, zustand});
+	await vermerken(id, 'zurück', {zuege: reise.planUrsprung.slice(lage.gebucht.ab).map((a) => a.zug)});
+	await runde({...reise, ...daten, zustand}).catch(() => null);
+	redirect(`/reise/${id}`);
+}
+
 // Nach unten ziehen auf der Reiseseite: eine echte Runde, aber höchstens alle 20 Sekunden.
 // Häufigeres Ziehen zeigt nur den vorhandenen Stand.
 const ZIEHEN_SPERRE_MS = 20_000;

@@ -3,7 +3,7 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, bahnEinarbeiten, naechsterHalt, SUCHE_ANZAHL} from './lage.js';
+import {berechne, planLage, bahnEinarbeiten, naechsterHalt, SUCHE_ANZAHL, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fahrtFinden} from './anlegen.js';
 import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
 
@@ -69,26 +69,31 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Sie kennen „Halt entfällt“ und haben eine Prognose, wo Transitous am Halt keine Echtzeit hat.
 	const abfahrten = {}, ankuenfte = {}, zwischen = {};
 	const tafelFehler = [];
+	const fragen = async (art, a, i, ort, zeit, ablegen) => {
+		const r = await messen((signal) => tafel(art, ort, zeit - TAFEL_VORLAUF_MIN * 60000, signal, {mitRoh: true}));
+		if (!r.ok) { tafelFehler.push({zug: a.zug, art, fehler: r.fehler, status: r.status}); return; }
+		// Die Tafel kennt die Zugnummer; bei "MEX16 (19149)" ist das die letzte Zahl.
+		const nummern = zugnummern(a.zugLang ?? a.zug).reverse();
+		const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
+		// Zum Prüfen, wie die Tafel Ausfälle und Prognosen meldet. Die Feldnamen sind noch ungeprüft.
+		console.log('tafel', art, a.zug, treffer ? JSON.stringify(treffer.roh).slice(0, 1500) : `ohne Treffer unter ${r.daten.length}`);
+		if (!treffer) return;
+		const {roh, ...eintrag} = treffer;
+		ablegen(eintrag);
+	};
+	// Abfahrt am Einstieg und Ankunft am Ausstieg, solange der Zug im Fenster liegt.
+	const fenster = (a, i, ablegenAb, ablegenAn) => {
+		const ab = new Date(a.planAb).getTime(), an = new Date(a.planAn).getTime();
+		const vorne = jetzt + ABFAHRT_VORSCHAU_MIN * 60000, hinten = jetzt - TAFEL_RUECKBLICK_MIN * 60000;
+		const auftraege = [];
+		const ortAb = dhid(a.von?.id), ortAn = dhid(a.nach?.id);
+		if (ortAb && ab >= hinten && ab <= vorne) auftraege.push(fragen('departures', a, i, ortAb, ab, ablegenAb));
+		if (ortAn && an >= hinten && an <= vorne) auftraege.push(fragen('arrivals', a, i, ortAn, an, ablegenAn));
+		return auftraege;
+	};
 	if (hatBahnZugang()) {
-		const fragen = async (art, a, i, ort, zeit, ablegen) => {
-			const r = await messen((signal) => tafel(art, ort, zeit - TAFEL_VORLAUF_MIN * 60000, signal, {mitRoh: true}));
-			if (!r.ok) { tafelFehler.push({zug: a.zug, art, fehler: r.fehler, status: r.status}); return; }
-			// Die Tafel kennt die Zugnummer; bei "MEX16 (19149)" ist das die letzte Zahl.
-			const nummern = zugnummern(a.zugLang ?? a.zug).reverse();
-			const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
-			// Zum Prüfen, wie die Tafel Ausfälle und Prognosen meldet. Die Feldnamen sind noch ungeprüft.
-			console.log('tafel', art, a.zug, treffer ? JSON.stringify(treffer.roh).slice(0, 1500) : `ohne Treffer unter ${r.daten.length}`);
-			if (!treffer) return;
-			const {roh, ...eintrag} = treffer;
-			ablegen(eintrag);
-		};
 		await Promise.all(reise.abschnitte.flatMap((a, i) => {
-			const ab = new Date(a.planAb).getTime(), an = new Date(a.planAn).getTime();
-			const vorne = jetzt + ABFAHRT_VORSCHAU_MIN * 60000, hinten = jetzt - TAFEL_RUECKBLICK_MIN * 60000;
-			const auftraege = [];
-			const ortAb = dhid(a.von?.id), ortAn = dhid(a.nach?.id);
-			if (ortAb && ab >= hinten && ab <= vorne) auftraege.push(fragen('departures', a, i, ortAb, ab, (e) => { abfahrten[i] = e; }));
-			if (ortAn && an >= hinten && an <= vorne) auftraege.push(fragen('arrivals', a, i, ortAn, an, (e) => { ankuenfte[i] = e; }));
+			const auftraege = fenster(a, i, (e) => { abfahrten[i] = e; }, (e) => { ankuenfte[i] = e; });
 			// Im laufenden Zug auch der nächste Halt: Dort entscheidet sich, ob man aussteigt.
 			const j = naechsterHalt(a, zuglaeufe[i], jetzt);
 			const naechster = j >= 0 ? zuglaeufe[i].halte[j] : null;
@@ -100,6 +105,23 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		}));
 	}
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte, zwischen});
+
+	// Nach einer gewählten Alternative: die gebuchte Verbindung mit Live-Daten, zum Vergleich und für den Weg zurück.
+	// Züge, die noch im Plan sind, haben ihren Zuglauf schon; die anderen werden eigens gefragt.
+	let laeufeGebucht = null;
+	const ursprung = reise.planUrsprung;
+	if (ursprung?.length && abweichungVomGebuchten(reise.abschnitte, ursprung) >= 0) {
+		const gAb = {}, gAn = {};
+		const roh = await Promise.all(ursprung.map(async (a, k) => {
+			const i = reise.abschnitte.findIndex((b) => gleicheFahrt(a, b));
+			if (i >= 0) return laeufe[i];
+			if (!a.tripId) return null;
+			const tafeln = hatBahnZugang() ? fenster(a, k, (e) => { gAb[k] = e; }, (e) => { gAn[k] = e; }) : [];
+			const [r] = await Promise.all([messen((signal) => zuglauf(a.tripId, signal)), ...tafeln]);
+			return r.ok ? {...r.daten, zeit: new Date().toISOString()} : null;
+		}));
+		laeufeGebucht = bahnEinarbeiten(ursprung, roh, {abfahrten: gAb, ankuenfte: gAn});
+	}
 
 	// Von welchen Orten aus diese Runde gesucht wird.
 	const {orte, plan, iAktuell} = planLage(reise, laeufe, jetzt);
@@ -129,6 +151,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const vorher = verlauf[0]?.lage ?? null;
 	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: Object.values(zustand.suchen), bahn, verlauf, jetzt});
 	lage.bahn = bahn;
+	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
 	lage.quellen = {
 		zuglaeufe: zuglaeufe.map((l, i) => ({zug: reise.abschnitte[i].zug, ok: Boolean(l), gefunden: plan[i].gefunden})),
 		gesucht, tafelFehler, suchenHeute: TAGESBUDGET - budget, budget: TAGESBUDGET,

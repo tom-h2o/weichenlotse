@@ -496,3 +496,52 @@ export function nachAusstieg(alternativen) {
 	}
 	return gruppen;
 }
+
+// Dieselbe Fahrt im Plan: gleicher Zug, gleiche Abfahrt am gleichen Halt (tripIds fehlen im gebuchten Plan manchmal).
+export const gleicheFahrt = (a, b) => Boolean(a && b) && a.zug === b.zug && a.planAb === b.planAb && gleicherHalt(a.von, b.von);
+
+// Ab welchem Abschnitt der aktuelle Plan von der gebuchten Verbindung abweicht; -1, wenn gar nicht.
+// Ein gekürzter Zug (man steigt früher aus) zählt als Abweichung an seiner Stelle.
+export function abweichungVomGebuchten(abschnitte, ursprung) {
+	const n = Math.max(abschnitte.length, ursprung.length);
+	for (let d = 0; d < n; d++) {
+		if (!gleicheFahrt(abschnitte[d], ursprung[d]) || !gleicherHalt(abschnitte[d].nach, ursprung[d].nach)) return d;
+	}
+	return -1;
+}
+
+// Die gebuchte Verbindung neben dem aktuellen Plan, nachdem eine Alternative gewählt wurde: mit Live-Daten,
+// und ob man noch zu ihr zurück kann. Das geht, solange man den gebuchten Weg nicht verlassen hat (im
+// gekürzten Zug noch vor dem Ausstieg, oder der erste gewählte Zug ist noch nicht abgefahren) und die
+// gebuchte Verbindung ab dort noch fahrbar ist.
+// laeufe: Zuglauf je Abschnitt der gebuchten Verbindung; plan: der aktuelle Plan aus berechne.
+export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
+	const ursprung = reise.planUrsprung;
+	if (!ursprung?.length) return null;
+	const d = abweichungVomGebuchten(reise.abschnitte, ursprung);
+	if (d < 0) return null;
+	const zuege = ursprung.map((a, i) => abschnittLage(a, laeufe?.[i] ?? null, jetzt));
+	const umstiege = zuege.slice(0, -1).map((p, i) => umstiegLage(p, zuege[i + 1], jetzt, 0));
+	const gekuerzt = gleicheFahrt(reise.abschnitte[d], ursprung[d]);
+	const halte = zuege.map(({kommende, ...p}, i) => ({
+		...p, umstieg: umstiege[i] ?? null,
+		imPlan: i < d, bis: i === d && gekuerzt ? reise.abschnitte[d].nach.name : null,
+	}));
+
+	let zurueck = true, grund = null;
+	// Fahrbar heißt: ab der Abweichung kein Ausfall und kein Anschluss, der nicht zu schaffen ist.
+	const ausfall = zuege.slice(d).find((p) => p.ausfall);
+	// Beim Umstieg in den ersten abweichenden Zug zählt auch der Anschluss dorthin.
+	const bruch = umstiege.findIndex((u, i) => i >= (gekuerzt ? d : d - 1) && u.ampel === 'unwahrscheinlich');
+	const fahrbar = !ausfall && bruch < 0;
+	const hier = plan[d];
+	if (gekuerzt ? hier && ms(hier.an) <= jetzt : ms(zuege[d].ab) <= jetzt || (hier && ms(hier.ab) <= jetzt)) {
+		zurueck = false;
+		grund = gekuerzt ? `Du bist in ${reise.abschnitte[d].nach.name} schon ausgestiegen.` : 'Der Zug ist schon abgefahren.';
+	} else {
+		if (ausfall) { zurueck = false; grund = `${ausfall.zug} fällt aus.`; }
+		else if (bruch >= 0) { zurueck = false; grund = `Der Anschluss in ${umstiege[bruch].bahnhof.name} ist nicht zu schaffen.`; }
+	}
+	const letzter = zuege.at(-1);
+	return {zuege: halte, ab: d, ankunft: letzter.an, planAn: letzter.planAn, abweichungMin: minuten(letzter.an, letzter.planAn), fahrbar, zurueck, grund};
+}
