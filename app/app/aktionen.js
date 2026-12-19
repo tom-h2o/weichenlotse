@@ -215,7 +215,7 @@ export async function anhaengenAktion(id, seite, formular) {
 	const fehler = !erlaubt ? 'Das geht an dieser Stelle der Reise nicht mehr.'
 		: abschnitte ? pruefeVerbindung(reise, seite, abschnitte) : 'Die Verbindung ließ sich nicht lesen.';
 	if (fehler) redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}&fehler=${encodeURIComponent(fehler)}`);
-	await umbauen(id, reise, anhaengen(reise, seite, abschnitte), 'angehaengt', {seite, zuege: abschnitte.map((a) => a.zug)});
+	await umbauen(id, reise, anhaengen(reise, seite, abschnitte, String(formular.get('name') || '') || null), 'angehaengt', {seite, zuege: abschnitte.map((a) => a.zug)});
 }
 
 export async function entfernenAktion(id, seite) {

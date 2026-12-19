@@ -29,7 +29,7 @@ async function suchen(reise, seite, halt, nurNah) {
 	return {fehler: null, liste};
 }
 
-function Ergebnis({v, reise, seite}) {
+function Ergebnis({v, reise, seite, name}) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
 	const umstieg = seite === 'danach'
 		? {min: minuten(erster.planAb, reise.abschnitte.at(-1).planAn), ort: reise.zielHalt.name}
@@ -38,6 +38,7 @@ function Ergebnis({v, reise, seite}) {
 	return (
 		<form className="karte ergebnis" action={anhaengenAktion.bind(null, reise.id, seite)}>
 			<input type="hidden" name="verbindung" value={JSON.stringify(v.abschnitte)} />
+			<input type="hidden" name="name" value={name} />
 			<div className="zeile">
 				<span><span className="gross">{uhr(erster.planAb)} → {uhr(letzter.planAn)}</span></span>
 				<button className="klein">Anhängen</button>
@@ -99,7 +100,7 @@ export default async function Anhaengen({params, searchParams}) {
 					<h2>Verbindungen{halt.name ? ` ${seite === 'danach' ? 'nach' : 'ab'} ${halt.name}` : ''}</h2>
 					{ergebnis.fehler && <p className="karte fehler">{ergebnis.fehler}</p>}
 					{!ergebnis.fehler && !ergebnis.liste.length && <p className="karte leise">Keine passende Verbindung gefunden.</p>}
-					{ergebnis.liste.map((v, i) => <Ergebnis key={i} v={v} reise={reise} seite={seite} />)}
+					{ergebnis.liste.map((v, i) => <Ergebnis key={i} v={v} reise={reise} seite={seite} name={halt.name} />)}
 				</>
 			)}
 			<Leiste aktiv="reisen" />

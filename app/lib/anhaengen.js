@@ -61,9 +61,19 @@ function ergebnis(reise, abschnitte, planUrsprung, seite) {
 	};
 }
 
-// abschnitte: schon im gespeicherten Format (ausSuche).
-export function anhaengen(reise, seite, abschnitte) {
-	const neu = abschnitte.map((a) => ({...a, aufTicket: false, angehaengt: true}));
+// Die Auskunft nennt Bahnhöfe teils nur „Hauptbahnhof“: Bekannte Halte der Reise behalten ihren
+// Namen, das neue Ende bekommt den Namen, den die Person gewählt hat, wenn er dazu passt.
+function benennen(abschnitte, bekannte) {
+	const name = (h) => ({...h, name: bekannte.find((b) => b?.name && gleicherHalt(b, h))?.name ?? h.name});
+	return abschnitte.map((a) => ({...a, von: name(a.von), nach: name(a.nach)}));
+}
+
+// abschnitte: schon im gespeicherten Format (ausSuche). endName: der gewählte Bahnhof.
+export function anhaengen(reise, seite, abschnitte, endName = null) {
+	const ende = seite === 'danach' ? abschnitte.at(-1)?.nach : abschnitte[0]?.von;
+	const gewaehlt = endName && ende && gleicherHalt({name: endName}, {name: ende.name}) ? [{...ende, name: endName}] : [];
+	const bekannte = [reise.startHalt, reise.zielHalt, ...reise.abschnitte.flatMap((a) => [a.von, a.nach]), ...gewaehlt];
+	const neu = benennen(abschnitte, bekannte).map((a) => ({...a, aufTicket: false, angehaengt: true}));
 	const ursprung = reise.planUrsprung ?? reise.abschnitte;
 	return seite === 'davor'
 		? ergebnis(reise, [...neu, ...reise.abschnitte], [...neu, ...ursprung], seite)

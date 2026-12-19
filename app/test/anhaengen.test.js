@@ -131,3 +131,15 @@ test('darf: davor nur vor der ersten Abfahrt, entfernen nur vor dem angehängten
 	assert.equal(darf(reise, t(-50)).entfernenDavor, true);
 	assert.equal(darf(reise, t(-39)).entfernenDavor, false);
 });
+
+test('Namen: bekannte Bahnhöfe behalten ihren Namen, das neue Ende den gewählten', () => {
+	const roh = {...leg('RE 7', 't7', false, 'C', 'F', 130, 170), von: 'Hauptbahnhof', nach: 'Bahnhof F Hauptbahnhof'};
+	const r = anhaengen(reiseAC(), 'danach', [ausSuche(roh)], 'Bahnhof F Hbf');
+	const a = r.daten.abschnitte.at(-1);
+	assert.equal(a.von.name, 'Bahnhof C');
+	assert.equal(a.nach.name, 'Bahnhof F Hbf');
+	assert.equal(r.spalten.ziel, 'Bahnhof F Hbf');
+	// Ein gewählter Name, der nicht zum Ende passt, wird nicht übernommen.
+	const r2 = anhaengen(reiseAC(), 'danach', [ausSuche(roh)], 'Ganz woanders');
+	assert.equal(r2.daten.abschnitte.at(-1).nach.name, 'Bahnhof F Hauptbahnhof');
+});
