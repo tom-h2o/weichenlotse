@@ -16,8 +16,10 @@ const ORTE_BEI_UNRUHE = 2;
 const UNRUHE_AB_MIN = 5;
 const TAFEL_VORLAUF_MIN = 10;
 const NACHLAUF_MIN = 5;
-// Die Tafeln der Bahn werden für Züge gefragt, die in den nächsten drei Stunden ab- oder ankommen.
-const ABFAHRT_VORSCHAU_MIN = 180;
+// Die Tafeln der Bahn werden für alle Züge der Reise gefragt: Die Bahn hat ihre Prognose für den
+// Ausstieg oft Stunden vorher (ICE 552: Köln +26 schon um 18:45 für 23:14). Die Grenze von zwölf
+// Stunden fängt nur Unsinn ab; beobachtet wird ohnehin erst zwei Stunden vor der Abfahrt.
+const ABFAHRT_VORSCHAU_MIN = 12 * 60;
 // Nach der Planzeit weiter fragen: Ein verspäteter Zug ist noch nicht ab- oder angekommen.
 const TAFEL_RUECKBLICK_MIN = 90;
 
@@ -63,7 +65,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		return r.ok ? {...r.daten, zeit: new Date().toISOString()} : null;
 	}));
 
-	// Die Tafeln der Bahn: Abfahrt am Einstieg und Ankunft am Ausstieg der Züge der nächsten Stunden.
+	// Die Tafeln der Bahn: Abfahrt am Einstieg und Ankunft am Ausstieg der Züge der Reise.
 	// Sie kennen „Halt entfällt“ und haben eine Prognose, wo Transitous am Halt keine Echtzeit hat.
 	const abfahrten = {}, ankuenfte = {}, zwischen = {};
 	const tafelFehler = [];
