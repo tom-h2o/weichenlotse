@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -273,4 +273,77 @@ test('Echtzeit je Halt: Zug mit Echtzeit, aber nicht am Einstieg, gilt dort als 
 	const lage = berechne({reise: r, laeufe: l, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
 	assert.equal(lage.plan[0].echtzeit, true);
 	assert.equal(lage.plan[1].echtzeit, false);
+});
+
+// RE 2 mit Zwischenhalt D (plan an 156), ohne Echtzeit bei Transitous an allen Halten.
+const laufMitD = () => ({halte: [halt('C', 133), halt('D', 156), halt('E', 180)].map((h) => ({...h, echtzeit: false})), ausfall: false, echtzeit: true});
+
+test('Zwischenhalte ohne Echtzeit: Verspätung anteilig zwischen Ein- und Ausstieg, als geschätzt', () => {
+	const r = reise();
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], laufMitD()], {
+		abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}},
+		ankuenfte: {1: {plan: z(180), zeit: z(190), ausfall: false}},
+	});
+	const d = mit[1].halte[1];
+	// Bei 21 von 45 Minuten Fahrt: 26 + (10 − 26) · 21/45 ≈ +19.
+	assert.equal(d.an, z(175));
+	assert.equal(d.ab, z(177));
+	assert.equal(d.geschaetzt, true);
+	assert.notEqual(d.echtzeit, true);
+	const lage = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(lage.plan[1].halte[1].geschaetzt, true);
+	assert.equal(lage.plan[1].halte[0].geschaetzt, false);
+});
+
+test('Zwischenhalte: nur der Einstieg bekannt, dessen Verspätung gilt weiter', () => {
+	const r = reise();
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], laufMitD()], {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	assert.equal(mit[1].halte[1].an, z(182));
+	assert.equal(mit[1].halte[2].an, z(180), 'der Ausstieg selbst bleibt ohne Prognose unangetastet');
+});
+
+test('Zwischenhalte mit eigener Echtzeit bleiben, ohne Prognose an den Enden wird nichts geschätzt', () => {
+	const r = reise();
+	const l = laufMitD();
+	l.halte[1] = {...l.halte[1], an: z(160), echtzeit: true};
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], l], {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	assert.equal(mit[1].halte[1].an, z(160));
+	assert.equal(mit[1].halte[1].geschaetzt, undefined);
+	const ohne = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], laufMitD()], {});
+	assert.equal(ohne[1].halte[1].geschaetzt, undefined);
+});
+
+test('naechsterHalt: im laufenden Zug der erste kommende Zwischenhalt, sonst keiner', () => {
+	const r = reise();
+	const l = laufMitD();
+	// RE 2 fährt 135 ab C, D plan an 156, Ankunft E 180.
+	assert.equal(naechsterHalt(r.abschnitte[1], l, new Date(z(140)).getTime()), 1);
+	assert.equal(naechsterHalt(r.abschnitte[1], l, new Date(z(120)).getTime()), -1, 'noch nicht abgefahren');
+	assert.equal(naechsterHalt(r.abschnitte[1], l, new Date(z(165)).getTime()), -1, 'D vorbei, nächster ist der Ausstieg');
+	assert.equal(naechsterHalt(r.abschnitte[1], null, new Date(z(140)).getTime()), -1);
+});
+
+test('nächster Halt laut Bahn: Wert übernommen, danach von dort aus geschätzt', () => {
+	const r = reise();
+	const l = laufMitD();
+	l.halte.splice(2, 0, {...halt('D2', 168), echtzeit: false});
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], l], {
+		abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}},
+		zwischen: {1: {index: 1, eintrag: {plan: z(156), zeit: z(170), ausfall: false}}},
+	});
+	assert.equal(mit[1].halte[1].an, z(170));
+	assert.equal(mit[1].halte[1].ab, z(172));
+	assert.equal(mit[1].halte[1].quelle, 'bahn');
+	// D2 hinter D: Verspätung von D (+14) weiter, da der Ausstieg nichts weiß.
+	assert.equal(mit[1].halte[2].an, z(182));
+	assert.equal(mit[1].halte[2].geschaetzt, true);
+});
+
+test('Herkunft der Zeiten: DB, Transitous, geschätzt, Fahrplan', () => {
+	const r = reise();
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], laufMitD()], {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	const lage = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.deepEqual(lage.plan[1].halte.map((h) => h.quelle), ['db', 'geschaetzt', 'fahrplan']);
+	assert.equal(lage.plan[1].quelle, 'db', 'kommt: zählt der Einstieg');
+	assert.equal(lage.plan[0].halte[0].quelle, 'transitous');
 });

@@ -30,13 +30,25 @@ const TICKET = {
 };
 const TICKET_FARBE = {gilt: 'unbekannt', eigene: 'knapp', aufgehoben: 'sicher', flex: 'sicher'};
 
+// Woher eine Zeit stammt, klein hinter der Zeit.
+const QUELLEN = {
+	db: ['DB', 'Prognose der Deutschen Bahn'],
+	transitous: ['Transitous', 'Echtzeit von Transitous'],
+	geschaetzt: ['geschätzt', 'aus der Verspätung der Halte davor und danach geschätzt'],
+	fahrplan: ['Fahrplan', 'keine Echtzeit, nur der Fahrplan'],
+};
+function Quelle({q}) {
+	const [kurz, lang] = QUELLEN[q] ?? [];
+	return kurz ? <span className={`quelle ${q}`} title={lang}>{kurz}</span> : null;
+}
+
 function Zug({p, jetzt, dticket}) {
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
 			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
 			{/* Ohne Echtzeit weiß niemand, ob der Zug pünktlich ist: dann nicht „pünktlich“ behaupten. */}
 			<span className="zeiten">{p.echtzeit || p.status === 'fertig' || p.ausfall
-				? <Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />
+				? <><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</>
 				: <span className="leise">ohne Echtzeit</span>}</span>
 			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
 			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
@@ -47,7 +59,7 @@ function Zug({p, jetzt, dticket}) {
 					<ol>
 						{p.halte.map((h, i) => (
 							<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /></span>
+								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={h.quelle} /></span>
 								<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
 							</li>
 						))}

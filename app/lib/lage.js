@@ -35,6 +35,8 @@ function abschnittLage(a, lauf, jetzt) {
 	const status = ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
 	// Echtzeit zählt am Halt: Ein Zug kann unterwegs aus der Echtzeit fallen (bei Transitous NO_RT_DATA).
 	const echtzeitAm = (h) => Boolean(h && (h.echtzeit ?? lauf?.echtzeit));
+	// Woher die Zeit stammt: Tafel der Bahn, Echtzeit von Transitous, geschätzt oder nur Fahrplan.
+	const quelleVon = (h) => !h ? 'fahrplan' : h.quelle === 'bahn' ? 'db' : h.geschaetzt ? 'geschaetzt' : echtzeitAm(h) ? 'transitous' : 'fahrplan';
 	// Die Halte, an denen man noch aussteigen kann, einschließlich des geplanten Ausstiegs.
 	const kommende = iAb >= 0 && iAn >= 0
 		? halte.slice(iAb + 1, iAn + 1).filter((h) => !h.ausfall && ms(h.an ?? h.planAn) > jetzt)
@@ -44,7 +46,7 @@ function abschnittLage(a, lauf, jetzt) {
 	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
 		const letzter = i === alle.length - 1;
 		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
-		return {name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall)};
+		return {name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
 	}) : [];
 	return {
 		halte: strecke,
@@ -53,7 +55,7 @@ function abschnittLage(a, lauf, jetzt) {
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
 		gleisAb: abH?.gleis ?? a.gleisAb ?? null, gleisAn: anH?.gleis ?? a.gleisAn ?? null,
-		ausfall, status, echtzeit: status === 'kommt' ? echtzeitAm(abH) : echtzeitAm(anH), gefunden: Boolean(lauf && abH && anH),
+		ausfall, status, echtzeit: status === 'kommt' ? echtzeitAm(abH) : echtzeitAm(anH), quelle: quelleVon(status === 'kommt' ? abH : anH), gefunden: Boolean(lauf && abH && anH),
 		kommende,
 	};
 }
@@ -128,10 +130,10 @@ function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTic
 // Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, oder eine
 // Prognose, wo Transitous am Halt keine Echtzeit hat (NO_RT_DATA). abfahrten/ankuenfte: {Index des
 // Abschnitts: Eintrag der Tafel} am Einstieg bzw. Ausstieg. Echtzeit von Transitous am Halt hat Vorrang.
-export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}} = {}) {
+// zwischen: {Index des Abschnitts: {index: Halt im Zuglauf, eintrag}} – Ankunft am nächsten Halt des laufenden Zugs.
+export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}, zwischen = {}} = {}) {
 	return laeufe.map((lauf, i) => {
-		const ab = abfahrten[i], an = ankuenfte[i];
-		if (!ab && !an) return lauf;
+		const ab = abfahrten[i], an = ankuenfte[i], zw = zwischen[i];
 		if (!lauf) return ab?.ausfall ? {halte: [], ausfall: true, echtzeit: false} : lauf;
 		const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitte[i].von));
 		const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitte[i].nach));
@@ -143,10 +145,58 @@ export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte =
 			if (j === iAn && an?.ausfall) return {...h, ausfall: true};
 			if (j === iAb && prognose(ab) && !hatEchtzeit(h)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
 			if (j === iAn && prognose(an) && !hatEchtzeit(h)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
+			if (zw && j === zw.index && j > iAb && j < iAn) {
+				if (zw.eintrag.ausfall) return {...h, ausfall: true};
+				if (prognose(zw.eintrag) && !hatEchtzeit(h) && h.planAn) {
+					const d = ms(zw.eintrag.zeit) - ms(h.planAn);
+					return {...h, an: zw.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
+				}
+			}
 			return h;
 		});
-		return {...lauf, halte};
+		return {...lauf, halte: zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit)};
 	});
+}
+
+// Halte zwischen Ein- und Ausstieg ohne Echtzeit: Die Verspätung der bekannten Halte davor und danach
+// (Einstieg, Halte mit Echtzeit oder Wert der Bahn, Ausstieg) wird nach Planzeit anteilig übertragen;
+// gibt es nur auf einer Seite einen, gilt dessen Verspätung. Markiert als geschätzt.
+function zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit) {
+	if (iAb < 0 || iAn - iAb < 2) return halte;
+	const bekannt = [];
+	for (let j = iAb; j <= iAn; j++) {
+		const h = halte[j];
+		if (h.ausfall || !hatEchtzeit(h)) continue;
+		const plan = j === iAb ? h.planAb : h.planAn, ist = j === iAb ? h.ab : h.an;
+		if (plan && ist) bekannt.push({j, plan: ms(plan), versp: ms(ist) - ms(plan)});
+	}
+	if (!bekannt.length) return halte;
+	return halte.map((h, j) => {
+		if (j <= iAb || j >= iAn || h.ausfall || hatEchtzeit(h)) return h;
+		const vor = bekannt.filter((x) => x.j < j).at(-1), nach = bekannt.find((x) => x.j > j);
+		const plan = ms(h.planAn ?? h.planAb);
+		const versp = vor && nach && nach.plan > vor.plan
+			? vor.versp + (nach.versp - vor.versp) * Math.min(1, Math.max(0, (plan - vor.plan) / (nach.plan - vor.plan)))
+			: (vor ?? nach).versp;
+		const d = Math.round(versp / 60000) * 60000;
+		const neu = (t) => t ? new Date(ms(t) + d).toISOString() : t;
+		return {...h, an: neu(h.planAn), ab: neu(h.planAb), geschaetzt: true};
+	});
+}
+
+// Im laufenden Zug der nächste Zwischenhalt (Index im Zuglauf), für den die Runde die Bahn fragt; sonst -1.
+export function naechsterHalt(abschnitt, lauf, jetzt = Date.now()) {
+	if (!lauf) return -1;
+	const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitt.von));
+	const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitt.nach));
+	if (iAb < 0 || iAn < 0) return -1;
+	const abH = lauf.halte[iAb];
+	if (ms(abH.ab ?? abH.planAb ?? abschnitt.planAb) > jetzt) return -1;
+	for (let j = iAb + 1; j < iAn; j++) {
+		const h = lauf.halte[j];
+		if (!h.ausfall && ms(h.an ?? h.planAn) > jetzt) return j;
+	}
+	return -1;
 }
 
 // Der Plan mit aktuellen Zeiten, die Stelle, an der die Reise gerade steht, und die Orte,
