@@ -54,6 +54,21 @@ const TABELLEN = [
 		daten jsonb
 	)`,
 	`create table if not exists zaehler (tag date primary key, suchen integer not null default 0)`,
+	// Zugänge: gespeichert wird nur der Hash des Codes. Eine Einladung gilt einmal.
+	`create table if not exists zugaenge (
+		code_hash text primary key,
+		person text not null,
+		zweck text not null default 'app',
+		angelegt timestamptz not null default now()
+	)`,
+	`create table if not exists einladungen (
+		token_hash text primary key,
+		person text not null,
+		von text not null,
+		angelegt timestamptz not null default now(),
+		gueltig_bis timestamptz not null,
+		eingeloest timestamptz
+	)`,
 ];
 
 const iso = (z) => z == null ? null : new Date(z).toISOString();
@@ -143,3 +158,16 @@ export const stand = async () => ({
 			round(sum(bytes) / 1024.0)::int as kb
 		from r group by reise order by min(zeit) desc limit 20`),
 });
+
+// Zugänge und Einladungen. Übergeben werden immer Hashes, nie der Code selbst.
+export const personZuHash = async (h) => (await q(`select person from zugaenge where code_hash = $1`, [h]))[0]?.person ?? null;
+export const zugangAnlegen = (h, person, zweck) => q(`insert into zugaenge (code_hash, person, zweck) values ($1, $2, $3)`, [h, person, zweck]);
+export const zugaengeVon = (person) => q(`select zweck, angelegt from zugaenge where person = $1 order by angelegt`, [person]);
+export const zugaengeLoeschen = (person, zweck) => q(`delete from zugaenge where person = $1 and zweck = $2`, [person, zweck]);
+export const einladungAnlegen = (h, person, von, tage) => q(
+	`insert into einladungen (token_hash, person, von, gueltig_bis) values ($1, $2, $3, now() + make_interval(days => $4))`, [h, person, von, tage]);
+export const einladungOffen = async (h) => (await q(
+	`select person from einladungen where token_hash = $1 and eingeloest is null and gueltig_bis > now()`, [h]))[0]?.person ?? null;
+// Löst die Einladung genau einmal ein; liefert die Person oder null.
+export const einladungEinloesen = async (h) => (await q(
+	`update einladungen set eingeloest = now() where token_hash = $1 and eingeloest is null and gueltig_bis > now() returning person`, [h]))[0]?.person ?? null;

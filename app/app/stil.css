@@ -69,3 +69,4 @@ input[type=checkbox], input[type=radio] { width: 1.3rem; height: 1.3rem; margin-
 table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .35rem .4rem .35rem 0; border-top: 1px solid var(--linie); vertical-align: top; }
 th { color: var(--leise); font-weight: 600; border-top: 0; }
+.code { display: block; padding: .6rem; border: 1px solid var(--linie, #ccc); border-radius: 8px; overflow-wrap: anywhere; font-size: .85rem; user-select: all; }

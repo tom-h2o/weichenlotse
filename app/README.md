@@ -28,7 +28,9 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 
 ## Variablen im Vercel-Projekt
 
-`DATABASE_URL`, `DB_CLIENT_ID`, `DB_API_KEY`, `ZUGANGSCODES` (`name:code,name:code`, Code mindestens 16 Zeichen), optional `PRUEFCODE` und `ANTHROPIC_API_KEY`. Schlüssel gehören nicht in den Code.
+`DATABASE_URL`, `DB_CLIENT_ID`, `DB_API_KEY`, optional `ANTHROPIC_API_KEY`, `PRUEFCODE` und `ZUGANGSCODES` (`name:code,name:code`, Code mindestens 16 Zeichen). Schlüssel gehören nicht in den Code.
+
+Zugänge erzeugt die App selbst: Ein Einladungslink (`/einladung/<token>`) gilt einmal und sieben Tage; das Einlösen legt einen Code für das Gerät an, gespeichert wird nur dessen Hash. Unter `/zugang` gibt es den Code für den Kurzbefehl und Einladungen für weitere Personen. Die erste Einladung entsteht über `POST /api/einladung` mit einem bestehenden Code.
 
 ## Lokal prüfen
 

@@ -2,7 +2,7 @@
 // Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
-import {verlangt, anmelden, abmelden} from '../lib/zugang.js';
+import {verlangt, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
 import {uebernehmen} from '../lib/lage.js';
@@ -80,4 +80,23 @@ export async function loeschenAktion(id) {
 	const person = await verlangt();
 	await reiseLoeschen(id, person);
 	redirect('/');
+}
+
+// Einladung einlösen: erzeugt den Zugang für dieses Gerät.
+export async function einloesenAktion(token) {
+	redirect(await einloesen(token) ? '/zugang?neu=1' : '/anmelden?fehler=2');
+}
+
+// Zeigt den neuen Code für den Kurzbefehl genau einmal an.
+export async function kurzbefehlAktion() {
+	const wer = await verlangt();
+	return {code: await kurzbefehlCode(wer)};
+}
+
+// Lädt eine weitere Person ein. Der Testzugang darf nur einladen, solange das der Betreiber so will.
+export async function einladenAktion(_vorher, formular) {
+	const wer = await verlangt();
+	const fuer = personName(formular.get('name'));
+	if (!fuer) return {fehler: 'Bitte einen kurzen Namen aus Buchstaben angeben.'};
+	return {fuer, token: await einladen(wer, fuer)};
 }
