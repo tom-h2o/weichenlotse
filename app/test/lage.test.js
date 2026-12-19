@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -176,4 +176,29 @@ test('Fernzug vor dem Ticketstart nicht erlaubt, auch wenn die Zugbindung aufgeh
 	const re = l.alternativen.find((o) => o.abschnitte[0].zug === 'RE 5');
 	assert.equal(re.erlaubt, true);
 	assert.ok(!l.hinweise.includes(HINWEIS_GETRENNT), 'pünktlich: kein Hinweis');
+});
+
+test('verpasster Umstieg zwischen zwei Zubringern: Zugbindung gilt', () => {
+	const r = reiseZubringer();
+	r.abschnitte.unshift({zug: 'RB 1', fern: false, aufTicket: false, angehaengt: true, tripId: 'rb1', von: H('Y'), nach: H('Z'), planAb: z(-30), planAn: z(-10)});
+	r.startHalt = H('Y');
+	const laeufeDrei = [
+		{halte: [halt('Y', -32, 15), halt('Z', -10, 15)], ausfall: false, echtzeit: true},
+		...laeufeZubringer(0),
+	];
+	const sucheAbZ = [{halt: H('Z'), zeit: z(1), verbindungen: [{abschnitte: [
+		leg('RB 6', 't6', false, 'Z', 10, 'A', 35), leg('ICE 5', 't5', true, 'A', 40, 'C', 160),
+	]}]}];
+	const l = berechne({reise: r, laeufe: laeufeDrei, suchen: sucheAbZ, bahn: {}, verlauf: [], jetzt: new Date(z(2)).getTime()});
+	assert.deepEqual(l.verpasst, {bahnhof: 'Bahnhof Z'});
+	assert.equal(l.ticket.zustand, 'gilt');
+	assert.equal(l.ticket.eigeneVersp, 0);
+	assert.ok(l.hinweise.includes(HINWEIS_GETRENNT));
+});
+
+test('sichtbareLage: vor dem Beobachtungsbeginn keine gespeicherte Lage zeigen', () => {
+	const letzte = {zeit: z(-200), lage: {x: 1}};
+	assert.equal(sichtbareLage(letzte, z(0), new Date(z(-121)).getTime()), null);
+	assert.equal(sichtbareLage(letzte, z(0), new Date(z(-120)).getTime()), letzte);
+	assert.equal(sichtbareLage(null, z(0), new Date(z(10)).getTime()), null);
 });

@@ -1,6 +1,6 @@
 // Unter dem Plan: Züge davor oder danach anhängen und angehängte Stücke wieder abnehmen.
 import Link from 'next/link';
-import {darf} from '../../../../lib/anhaengen.js';
+import {darf, etiketten} from '../../../../lib/anhaengen.js';
 import {entfernenAktion} from '../../../aktionen.js';
 import {PlusSymbol} from '../../../rahmen.js';
 import {Wartet} from '../../../wartet.js';
@@ -19,11 +19,6 @@ export function Einstiege({reise}) {
 }
 
 // Etiketten an einem angehängten Zug.
-export function Angehaengt({dticket, ticketseite = false}) {
-	return (
-		<>
-			{' '}<span className="plakette">{ticketseite ? 'angehängt, eigener Fahrschein' : 'angehängt'}</span>
-			{dticket && <>{' '}<span className="plakette">Deutschlandticket</span></>}
-		</>
-	);
+export function Angehaengt({zug, dticket, ticketseite = false}) {
+	return etiketten(zug, {dticket, ticketseite}).map((t) => <span key={t}>{' '}<span className="plakette">{t}</span></span>);
 }

@@ -5,6 +5,7 @@ import {verlangt} from '../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, hatDeutschlandticket} from '../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
+import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
@@ -16,7 +17,6 @@ import {Handschalter} from '../../schalter.js';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const VORLAUF_MS = 2 * 3600_000;
 // Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
 const FRISCH_MS = 60_000;
 // Ab diesem Alter steht die Uhrzeit der Daten dabei.
@@ -33,7 +33,7 @@ const TICKET_FARBE = {gilt: 'unbekannt', eigene: 'knapp', aufgehoben: 'sicher', 
 function Zug({p, jetzt, dticket}) {
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
-			<span className="name">{p.zug}{p.angehaengt && <Angehaengt dticket={dticket} />} {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
+			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
 			<span className="zeiten"><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} /></span>
 			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
 			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
@@ -97,8 +97,8 @@ export default async function Reise({params}) {
 	if (reise.status === 'beendet') redirect(`/reise/${id}/rueckblick`);
 
 	const jetzt = Date.now();
-	const beginn = new Date(reise.abfahrt).getTime() - VORLAUF_MS;
-	let letzte = (await letzteLagen(id, 1))[0] ?? null;
+	const beginn = new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS;
+	let letzte = sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt, jetzt);
 	let fehler = null;
 	if (jetzt >= beginn && (!letzte || jetzt - new Date(letzte.zeit).getTime() > FRISCH_MS)) {
 		try {
@@ -126,7 +126,7 @@ export default async function Reise({params}) {
 				<div className="karte">
 					{reise.abschnitte.map((a, i) => (
 						<div className="zug" key={i}>
-							<span className="name">{a.zug}{a.angehaengt && <Angehaengt dticket={dticket} />}</span><span className="zeiten" />
+							<span className="name">{a.zug}<Angehaengt zug={a} dticket={dticket} /></span><span className="zeiten" />
 							<span className="halt">ab {uhr(a.planAb)} {a.von.name}{a.gleisAb ? `, Gleis ${a.gleisAb}` : ''}</span>
 							<span className="halt">an {uhr(a.planAn)} {a.nach.name}{a.gleisAn ? `, Gleis ${a.gleisAn}` : ''}</span>
 						</div>

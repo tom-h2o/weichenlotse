@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, etiketten} from '../lib/anhaengen.js';
 import {ticketZuordnen} from '../lib/anlegen.js';
 
 // Zeiten als Minuten nach 12:00 UTC, Halte wie in lage.test.js.
@@ -142,4 +142,35 @@ test('Namen: bekannte Bahnhöfe behalten ihren Namen, das neue Ende den gewählt
 	// Ein gewählter Name, der nicht zum Ende passt, wird nicht übernommen.
 	const r2 = anhaengen(reiseAC(), 'danach', [ausSuche(roh)], 'Ganz woanders');
 	assert.equal(r2.daten.abschnitte.at(-1).nach.name, 'Bahnhof F Hauptbahnhof');
+});
+
+// Nach „Die nehme ich“ stehen die gewählten Züge ohne Haken, das Ticket reicht aber bis zum Ziel.
+const reiseGewaehlt = (ticketZiel = null) => {
+	const abschnitte = [ab('ICE 1', 't1', true, 'A', 'B', 2, 60), ab('ICE 9', 't9', true, 'B', 'E', 70, 150, {aufTicket: false, gewaehlt: true})];
+	return {...reiseAC(), abschnitte, zielHalt: H('E'), ziel: 'Bahnhof E', ankunft: z(150), planUrsprung: abschnitte,
+		ticket: {art: 'sparpreis', ziel: ticketZiel, planAn: ticketZiel ? z(60) : z(150)}};
+};
+
+test('nach „Die nehme ich“: danach behält das Ticket bis zum bisherigen Ziel, entfernen stellt es wieder her', () => {
+	const reise = mit(reiseGewaehlt(), anhaengen(reiseGewaehlt(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'E', 'F', 160, 200))]));
+	assert.equal(reise.ticket.ziel.id, H('E').id);
+	assert.equal(reise.ticket.planAn, z(150));
+	const r = entfernen(reise, 'danach');
+	assert.equal(r.daten.ticket.ziel, null);
+});
+
+test('davor lässt ein vorhandenes Ticketziel stehen', () => {
+	const r = anhaengen(reiseGewaehlt(H('B')), 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]);
+	assert.equal(r.daten.ticket.ziel.id, H('B').id);
+	assert.equal(r.daten.ticket.planAn, z(60));
+	assert.equal(r.daten.ticket.start.id, H('A').id);
+});
+
+test('etiketten: Deutschlandticket nur an angehängten Nahverkehrszügen', () => {
+	const re = ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170));
+	const ice = ausSuche(leg('ICE 8', 't8', true, 'C', 'F', 130, 170));
+	assert.deepEqual(etiketten(re, {dticket: true}), ['angehängt', 'Deutschlandticket']);
+	assert.deepEqual(etiketten(ice, {dticket: true}), ['angehängt']);
+	assert.deepEqual(etiketten(re, {dticket: false, ticketseite: true}), ['angehängt, eigener Fahrschein']);
+	assert.deepEqual(etiketten(ab('ICE 1', 't1', true, 'A', 'C', 2, 120), {dticket: true}), []);
 });

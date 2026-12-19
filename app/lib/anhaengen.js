@@ -44,15 +44,25 @@ export function pruefeVerbindung(reise, seite, abschnitte) {
 	return null;
 }
 
-function ergebnis(reise, abschnitte, planUrsprung, seite) {
+// Das Ticket bleibt, wie es ist: Anhängen verschiebt nur seine Grenze zum angehängten Stück.
+function ticketNach(reise, seite, art, abschnitte) {
+	const t = reise.ticket;
+	if (art === 'anhaengen') {
+		return seite === 'danach'
+			? {...t, ziel: t.ziel ?? reise.zielHalt, planAn: t.ziel ? t.planAn : reise.abschnitte.at(-1).planAn}
+			: {...t, start: t.start ?? reise.startHalt};
+	}
+	return seite === 'danach'
+		? {...t, ziel: t.ziel && gleicherHalt(t.ziel, abschnitte.at(-1).nach) ? null : t.ziel}
+		: {...t, start: null};
+}
+
+function ergebnis(reise, abschnitte, planUrsprung, seite, art) {
 	const erster = abschnitte[0], letzter = abschnitte.at(-1);
 	const startHalt = seite === 'davor' ? erster.von : reise.startHalt;
 	const zielHalt = seite === 'danach' ? letzter.nach : reise.zielHalt;
 	return {
-		daten: {
-			abschnitte, startHalt, zielHalt, planUrsprung,
-			ticket: {...reise.ticket, ...ticketGrenzen(abschnitte)},
-		},
+		daten: {abschnitte, startHalt, zielHalt, planUrsprung, ticket: ticketNach(reise, seite, art, abschnitte)},
 		spalten: {
 			start: startHalt.name, ziel: zielHalt.name,
 			abfahrt: seite === 'davor' ? erster.planAb : reise.abfahrt,
@@ -76,8 +86,8 @@ export function anhaengen(reise, seite, abschnitte, endName = null) {
 	const neu = benennen(abschnitte, bekannte).map((a) => ({...a, aufTicket: false, angehaengt: true}));
 	const ursprung = reise.planUrsprung ?? reise.abschnitte;
 	return seite === 'davor'
-		? ergebnis(reise, [...neu, ...reise.abschnitte], [...neu, ...ursprung], seite)
-		: ergebnis(reise, [...reise.abschnitte, ...neu], [...ursprung, ...neu], seite);
+		? ergebnis(reise, [...neu, ...reise.abschnitte], [...neu, ...ursprung], seite, 'anhaengen')
+		: ergebnis(reise, [...reise.abschnitte, ...neu], [...ursprung, ...neu], seite, 'anhaengen');
 }
 
 // Wie viele angehängte Züge an diesem Ende stehen.
@@ -95,7 +105,7 @@ export function entfernen(reise, seite) {
 	const nU = angehaengtAmEnde(ursprung, seite);
 	const abschnitte = seite === 'davor' ? reise.abschnitte.slice(n) : reise.abschnitte.slice(0, -n);
 	const planUrsprung = seite === 'davor' ? ursprung.slice(nU) : ursprung.slice(0, ursprung.length - nU);
-	return ergebnis(reise, abschnitte, planUrsprung, seite);
+	return ergebnis(reise, abschnitte, planUrsprung, seite, 'entfernen');
 }
 
 // Was an der Reise gerade erlaubt ist: vorn nur vor der ersten Abfahrt, Entfernen nur,
@@ -110,4 +120,10 @@ export function darf(reise, jetzt = Date.now()) {
 		entfernenDavor: nDavor > 0 && jetzt < ms(a[0].planAb),
 		entfernenDanach: nDanach > 0 && jetzt < ms(a[a.length - nDanach].planAb),
 	};
+}
+
+// Etiketten an einem Zug. Deutschlandticket nur an angehängten Nahverkehrszügen: Fernzüge deckt es nicht.
+export function etiketten(a, {dticket = false, ticketseite = false} = {}) {
+	if (!a.angehaengt) return [];
+	return [ticketseite ? 'angehängt, eigener Fahrschein' : 'angehängt', ...(dticket && !a.fern ? ['Deutschlandticket'] : [])];
 }

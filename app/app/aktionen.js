@@ -9,7 +9,7 @@ import {aboAnlegen, aboLoeschen} from '../lib/speicher.js';
 import {passkeyLoeschen} from '../lib/speicher.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
-import {uebernehmen} from '../lib/lage.js';
+import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {einstellungSchreiben, einstellungLoeschen, einladungLoeschen} from '../lib/speicher.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
@@ -61,7 +61,7 @@ export async function handschalterAktion(id, an) {
 export async function nehmenAktion(id, optionId) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
-	const lage = (await letzteLagen(id, 1))[0]?.lage;
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	const option = lage?.alternativen.find((o) => o.id === optionId);
 	if (!reise || !option) redirect(`/reise/${id}`);
 
@@ -190,7 +190,6 @@ export async function einladungLoeschenAktion(fuer) {
 
 // Anhängen und Entfernen: neue Daten und Spalten ablegen, alte Suchen verwerfen (sie zielten aufs
 // alte Ziel) und, wenn die Beobachtung schon läuft, sofort neu rechnen.
-const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
 async function umbauen(id, reise, r, art, mehr) {
 	const zustand = {...reise.zustand, suchen: {}};
 	await reiseAendern(id, {daten: r.daten, spalten: r.spalten, zustand});

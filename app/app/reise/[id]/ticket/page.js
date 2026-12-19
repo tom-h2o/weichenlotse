@@ -27,7 +27,7 @@ export default async function Ticket({params}) {
 						<div className="wahl" key={i}>
 							<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
 							<span>
-								<strong>{a.zug}</strong><Angehaengt dticket={dticket} ticketseite /><br />
+								<strong>{a.zug}</strong><Angehaengt zug={a} dticket={dticket} ticketseite /><br />
 								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
 							</span>
 						</div>

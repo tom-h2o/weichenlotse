@@ -245,7 +245,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
 	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
 	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
-	const ungeschuetzt = iTicketStart > 0 && (iBruch === iTicketStart - 1 || (planAusfall && iAktuell < iTicketStart));
+	const ungeschuetzt = iTicketStart > 0 && ((iBruch >= 0 && iBruch < iTicketStart) || (planAusfall && iAktuell < iTicketStart));
 	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
 		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));
 	// Nach einem geplatzten Anschluss vor dem Ticketziel gilt näherungsweise die Verspätung am Reiseziel.
@@ -358,3 +358,9 @@ export function uebernehmen(reise, lage, alternative) {
 	}));
 	return [...davor, ...neu];
 }
+
+// Die Beobachtung beginnt zwei Stunden vor der Abfahrt. Davor gilt keine gespeicherte Lage, etwa
+// nachdem ein vorn angehängtes Stück entfernt wurde und die Abfahrt dadurch später liegt.
+export const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
+export const sichtbareLage = (letzte, abfahrt, jetzt = Date.now()) =>
+	letzte && jetzt >= new Date(abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS ? letzte : null;
