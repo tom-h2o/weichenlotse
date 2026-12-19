@@ -675,3 +675,15 @@ test('Halt fehlt beim späteren, letzten Zug: Umstieg hält, Plan reißt am Ziel
 	assert.match(l.ankunft.hinweis, /RE 2 hält laut Bahn nicht in Bahnhof E/);
 	assert.equal(l.ticket.zustand, 'pruefen');
 });
+
+test('gebuchte Verbindung: hält ein gebuchter Zug laut Bahn nicht am Ausstieg, nennt der Grund das', () => {
+	const r0 = reise(true, 'flexpreis');
+	const l = berechne({reise: r0, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	const r = {...r0, abschnitte: uebernehmen(r0, l, ice), planUrsprung: r0.abschnitte};
+	const plan = berechne({reise: r, laeufe: [laeufe(0)[0], null], suchen: [], bahn: {}, verlauf: [], jetzt}).plan;
+	const gebucht = bahnEinarbeiten(r0.abschnitte, laeufe(0), {ankuenfte: {1: {fehlt: true}}});
+	const g = gebuchtLage(r, gebucht, plan, jetzt);
+	assert.equal(g.zurueck, false);
+	assert.equal(g.grund, 'RE 2 hält laut Bahn nicht in Bahnhof E.');
+});

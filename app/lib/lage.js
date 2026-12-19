@@ -632,7 +632,7 @@ export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
 		zurueck = false;
 		grund = gekuerzt ? `Du bist in ${reise.abschnitte[d].nach.name} schon ausgestiegen.` : 'Der Zug ist schon abgefahren.';
 	} else {
-		if (ausfall) { zurueck = false; grund = `${ausfall.zug} fällt aus.`; }
+		if (ausfall) { zurueck = false; grund = ausfall.haltFehlt ? `${ausfall.zug} hält laut Bahn nicht in ${ausfall.nach.name}.` : `${ausfall.zug} fällt aus.`; }
 		else if (bruch >= 0) { zurueck = false; grund = `Der Anschluss in ${umstiege[bruch].bahnhof.name} ist nicht zu schaffen.`; }
 	}
 	const letzter = zuege.at(-1);
