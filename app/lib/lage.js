@@ -123,6 +123,19 @@ function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTic
 	return {erlaubt: true, vermerk};
 }
 
+// Die Abfahrtstafel der Bahn am Einstieg weiß manchmal mehr als der Zuglauf: „Halt entfällt“.
+// abfahrten: {Index des Abschnitts: Eintrag der Tafel}. Für einen gemeldeten Ausfall wird der
+// Einstieg im Zuglauf als ausgefallen markiert; ohne Zuglauf fällt der ganze Abschnitt aus.
+export function abfahrtAusfaelle(abschnitte, laeufe, abfahrten) {
+	return laeufe.map((lauf, i) => {
+		if (!abfahrten?.[i]?.ausfall) return lauf;
+		if (!lauf) return {halte: [], ausfall: true, echtzeit: false};
+		const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitte[i].von));
+		if (iAb < 0) return {...lauf, ausfall: true};
+		return {...lauf, halte: lauf.halte.map((h, j) => j === iAb ? {...h, ausfall: true} : h)};
+	});
+}
+
 // Der Plan mit aktuellen Zeiten, die Stelle, an der die Reise gerade steht, und die Orte,
 // von denen aus Alternativen gesucht werden: der Bahnhof, an dem man wartet, und die
 // kommenden Halte des Zugs, in dem man sitzt.

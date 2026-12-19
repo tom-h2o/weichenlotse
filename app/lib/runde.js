@@ -3,7 +3,7 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, SUCHE_ANZAHL} from './lage.js';
+import {berechne, planLage, abfahrtAusfaelle, SUCHE_ANZAHL} from './lage.js';
 import {fahrtFinden} from './anlegen.js';
 import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
 
@@ -16,6 +16,8 @@ const ORTE_BEI_UNRUHE = 2;
 const UNRUHE_AB_MIN = 5;
 const TAFEL_VORLAUF_MIN = 10;
 const NACHLAUF_MIN = 5;
+// Die Abfahrtstafel am Einstieg wird für Züge gefragt, die in den nächsten drei Stunden fahren.
+const ABFAHRT_VORSCHAU_MIN = 180;
 
 const schluessel = (halt) => dhid(halt.id) ?? halt.name;
 
@@ -53,11 +55,33 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	}
 
 	// Die Zugläufe aller Abschnitte des Plans.
-	const laeufe = await Promise.all(reise.abschnitte.map(async (a) => {
+	const zuglaeufe = await Promise.all(reise.abschnitte.map(async (a) => {
 		if (!a.tripId) return null;
 		const r = await messen((signal) => zuglauf(a.tripId, signal));
 		return r.ok ? {...r.daten, zeit: new Date().toISOString()} : null;
 	}));
+
+	// Die Abfahrt am Einstieg laut Bahn: Ein entfallener Halt („Halt entfällt“) steht oft nur dort,
+	// nicht im Zuglauf von Transitous.
+	const abfahrten = {};
+	const tafelFehler = [];
+	if (hatBahnZugang()) {
+		await Promise.all(reise.abschnitte.map(async (a, i) => {
+			const ort = dhid(a.von?.id);
+			const ab = new Date(a.planAb).getTime();
+			if (!ort || ab < jetzt - NACHLAUF_MIN * 60000 || ab > jetzt + ABFAHRT_VORSCHAU_MIN * 60000) return;
+			const r = await messen((signal) => tafel('departures', ort, ab - TAFEL_VORLAUF_MIN * 60000, signal, {mitRoh: true}));
+			if (!r.ok) { tafelFehler.push({zug: a.zug, fehler: r.fehler, status: r.status}); return; }
+			const nummern = zugnummern(a.zugLang ?? a.zug).reverse();
+			const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
+			if (!treffer) return;
+			const {roh, ...eintrag} = treffer;
+			// Zum Prüfen, wie die Tafel einen entfallenen Halt meldet. Die Feldnamen sind noch ungeprüft.
+			console.log('abfahrtstafel', a.zug, JSON.stringify(roh).slice(0, 1500));
+			abfahrten[i] = eintrag;
+		}));
+	}
+	const laeufe = abfahrtAusfaelle(reise.abschnitte, zuglaeufe, abfahrten);
 
 	// Von welchen Orten aus diese Runde gesucht wird.
 	const {orte, plan, iAktuell} = planLage(reise, laeufe, jetzt);
@@ -81,7 +105,6 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 
 	// Die Prognose der Bahn: Ankunft der noch laufenden Züge des Plans an ihrem Ausstieg.
 	const bahn = {};
-	const tafelFehler = [];
 	if (hatBahnZugang()) {
 		await Promise.all(plan.map(async (p) => {
 			const ort = dhid(p.nach.id);
@@ -100,7 +123,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: Object.values(zustand.suchen), bahn, verlauf, jetzt});
 	lage.bahn = bahn;
 	lage.quellen = {
-		zuglaeufe: laeufe.map((l, i) => ({zug: reise.abschnitte[i].zug, ok: Boolean(l), gefunden: plan[i].gefunden})),
+		zuglaeufe: zuglaeufe.map((l, i) => ({zug: reise.abschnitte[i].zug, ok: Boolean(l), gefunden: plan[i].gefunden})),
 		gesucht, tafelFehler, suchenHeute: TAGESBUDGET - budget, budget: TAGESBUDGET,
 	};
 
@@ -135,7 +158,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const fertig = amZiel && zustand.verfolgt.every((e) => e.angekommen);
 
 	await suchenZaehlen(suchenGemacht);
-	await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
+	await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
 	await reiseAendern(reise.id, {zustand, status: fertig ? 'beendet' : undefined});
 	return {lage, iAktuell, dauerMs: Date.now() - start, beendet: fertig};
 }

@@ -34,7 +34,10 @@ function Zug({p, jetzt, dticket}) {
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
 			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
-			<span className="zeiten"><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} /></span>
+			{/* Ohne Echtzeit weiß niemand, ob der Zug pünktlich ist: dann nicht „pünktlich“ behaupten. */}
+			<span className="zeiten">{p.echtzeit || p.status === 'fertig' || p.ausfall
+				? <Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />
+				: <span className="leise">ohne Echtzeit</span>}</span>
 			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
 			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}

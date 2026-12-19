@@ -144,7 +144,8 @@ const tafelEintrag = (a) => ({
 });
 
 // Die Tafel eines Bahnhofs für die 30 Minuten ab einem Zeitpunkt. art: 'arrivals' oder 'departures'.
-export async function tafel(art, bahnhofDhid, ab, signal) {
+// mitRoh: jeder Eintrag behält die Antwort der Bahn unter roh, zum Prüfen ihrer Feldnamen.
+export async function tafel(art, bahnhofDhid, ab, signal, {mitRoh = false} = {}) {
 	const antwort = await fetch(`${OPENBOARDS}/${art}`, {
 		method: 'POST',
 		headers: {
@@ -165,5 +166,5 @@ export async function tafel(art, bahnhofDhid, ab, signal) {
 	});
 	if (!antwort.ok) throw await fehlerAus(antwort);
 	const roh = await antwort.json();
-	return (roh[art] || []).map(tafelEintrag);
+	return (roh[art] || []).map((a) => mitRoh ? {...tafelEintrag(a), roh: a} : tafelEintrag(a));
 }

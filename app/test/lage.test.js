@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, abfahrtAusfaelle} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -211,4 +211,27 @@ test('nachAusstieg: Gruppen nach Bahnhof, früheste Ankunft zuerst', () => {
 		['Bahnhof C', [z(140), z(160)]],
 	]);
 	assert.deepEqual(nachAusstieg([]), []);
+});
+
+test('DB meldet Halt entfällt am Einstieg des Anschlusses: Umstieg unwahrscheinlich, weiter mit dem nächsten Zug', () => {
+	const r = reise();
+	const mitAusfall = abfahrtAusfaelle(r.abschnitte, laeufe(0), {1: {ausfall: true}});
+	const l = berechne({reise: r, laeufe: mitAusfall, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[1].ausfall, true);
+	assert.equal(l.plan[0].umstieg.ampel, 'unwahrscheinlich');
+	assert.equal(l.ankunft.erwartet, z(210), 'mit RE 4 statt RE 2');
+	assert.ok(!l.alternativen.some((o) => o.abschnitte[0].zug === 'RE 2'), 'der ausfallende Zug ist keine Alternative');
+});
+
+test('abfahrtAusfaelle: ohne Meldung unverändert, ohne Zuglauf trotzdem Ausfall', () => {
+	const r = reise();
+	const l = laeufe(0);
+	assert.deepEqual(abfahrtAusfaelle(r.abschnitte, l, {}), l);
+	assert.deepEqual(abfahrtAusfaelle(r.abschnitte, l, {1: {ausfall: false}}), l);
+	const ohneLauf = abfahrtAusfaelle(r.abschnitte, [l[0], null], {1: {ausfall: true}});
+	assert.equal(ohneLauf[1].ausfall, true);
+	// Nur der Einstieg ist betroffen, nicht die übrigen Halte des Zugs.
+	const mit = abfahrtAusfaelle(r.abschnitte, l, {1: {ausfall: true}});
+	assert.deepEqual(mit[1].halte.map((h) => h.ausfall), [true, false]);
+	assert.equal(l[1].halte[0].ausfall, false, 'Eingabe bleibt unverändert');
 });
