@@ -111,19 +111,32 @@ export function entfernen(reise, seite) {
 // Was an der Reise gerade erlaubt ist: vorn nur vor der ersten Abfahrt, Entfernen nur,
 // solange das angehängte Stück noch nicht fährt, nach dem Ende gar nichts mehr.
 export function darf(reise, jetzt = Date.now()) {
-	if (reise.status === 'beendet') return {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false};
+	if (reise.status === 'beendet') return {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false, aendernDavor: false, aendernDanach: false};
 	const a = reise.abschnitte;
 	const nDavor = angehaengtAmEnde(a, 'davor'), nDanach = angehaengtAmEnde(a, 'danach');
-	return {
+	const r = {
 		davor: jetzt < ms(a[0].planAb),
 		danach: true,
 		entfernenDavor: nDavor > 0 && jetzt < ms(a[0].planAb),
 		entfernenDanach: nDanach > 0 && jetzt < ms(a[a.length - nDanach].planAb),
 	};
+	return {...r, aendernDavor: r.entfernenDavor, aendernDanach: r.entfernenDanach};
 }
 
 // Etiketten an einem Zug. Deutschlandticket nur an angehängten Nahverkehrszügen: Fernzüge deckt es nicht.
 export function etiketten(a, {dticket = false, ticketseite = false} = {}) {
 	if (!a.angehaengt) return [];
 	return [ticketseite ? 'angehängt, eigener Fahrschein' : 'angehängt', ...(dticket && !a.fern ? ['Deutschlandticket'] : [])];
+}
+
+// Die Reise ohne das angehängte Stück an diesem Ende: Grundlage für die Suche beim Ändern.
+export function ohneEnde(reise, seite) {
+	const r = entfernen(reise, seite);
+	return r && {...reise, ...r.daten, ...r.spalten};
+}
+
+// Tauscht das angehängte Stück an diesem Ende gegen eine andere Verbindung.
+export function ersetzen(reise, seite, abschnitte, endName = null) {
+	const basis = ohneEnde(reise, seite);
+	return basis && anhaengen(basis, seite, abschnitte, endName);
 }

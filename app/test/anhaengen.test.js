@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, etiketten} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, etiketten, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 import {ticketZuordnen} from '../lib/anlegen.js';
 
 // Zeiten als Minuten nach 12:00 UTC, Halte wie in lage.test.js.
@@ -123,10 +123,10 @@ test('ticketZuordnen ohne Haken: Ticketziel ist der letzte nicht angehängte Zug
 test('darf: davor nur vor der ersten Abfahrt, entfernen nur vor dem angehängten Zug, nichts nach dem Ende', () => {
 	const t = (min) => new Date(z(min)).getTime();
 	let reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
-	assert.deepEqual(darf(reise, t(0)), {davor: true, danach: true, entfernenDavor: false, entfernenDanach: true});
-	assert.deepEqual(darf(reise, t(10)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: true});
-	assert.deepEqual(darf(reise, t(131)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: false});
-	assert.deepEqual(darf({...reise, status: 'beendet'}, t(0)), {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false});
+	assert.deepEqual(darf(reise, t(0)), {davor: true, danach: true, entfernenDavor: false, entfernenDanach: true, aendernDavor: false, aendernDanach: true});
+	assert.deepEqual(darf(reise, t(10)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: true, aendernDavor: false, aendernDanach: true});
+	assert.deepEqual(darf(reise, t(131)), {davor: false, danach: true, entfernenDavor: false, entfernenDanach: false, aendernDavor: false, aendernDanach: false});
+	assert.deepEqual(darf({...reise, status: 'beendet'}, t(0)), {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false, aendernDavor: false, aendernDanach: false});
 	reise = mit(reise, anhaengen(reise, 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]));
 	assert.equal(darf(reise, t(-50)).entfernenDavor, true);
 	assert.equal(darf(reise, t(-39)).entfernenDavor, false);
@@ -173,4 +173,51 @@ test('etiketten: Deutschlandticket nur an angehängten Nahverkehrszügen', () =>
 	assert.deepEqual(etiketten(ice, {dticket: true}), ['angehängt']);
 	assert.deepEqual(etiketten(re, {dticket: false, ticketseite: true}), ['angehängt, eigener Fahrschein']);
 	assert.deepEqual(etiketten(ab('ICE 1', 't1', true, 'A', 'C', 2, 120), {dticket: true}), []);
+});
+
+test('ersetzen hinten: neue Verbindung statt alter, Ticketziel bleibt', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	const r = ersetzen(reise, 'danach', [ausSuche(leg('RB 8', 't8', false, 'C', 'G', 140, 190))]);
+	assert.deepEqual(r.daten.abschnitte.map((a) => a.zug), ['ICE 1', 'RB 8']);
+	assert.equal(r.daten.zielHalt.id, H('G').id);
+	assert.equal(r.daten.ticket.ziel.id, H('C').id);
+	assert.equal(r.spalten.ziel, 'Bahnhof G');
+	assert.equal(r.spalten.ankunft, z(190));
+	assert.equal(r.daten.planUrsprung.at(-1).zug, 'RB 8');
+	assert.ok(!r.daten.planUrsprung.some((a) => a.zug === 'RE 7'));
+});
+
+test('ersetzen vorn: neuer Start, Ticketstart bleibt', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]));
+	const r = ersetzen(reise, 'davor', [ausSuche(leg('S 4', 't4', false, 'Y', 'A', -50, -15))]);
+	assert.deepEqual(r.daten.abschnitte.map((a) => a.zug), ['S 4', 'ICE 1']);
+	assert.equal(r.daten.startHalt.id, H('Y').id);
+	assert.equal(r.daten.ticket.start.id, H('A').id);
+	assert.equal(r.spalten.abfahrt, z(-50));
+});
+
+test('ersetzen ohne Angehängtes', () => {
+	assert.equal(ersetzen(reiseAC(), 'danach', [ausSuche(leg('RB 8', 't8', false, 'C', 'G', 140, 190))]), null);
+});
+
+test('ohneEnde: Suchbasis ohne das angehängte Stück', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	const b = ohneEnde(reise, 'danach');
+	assert.deepEqual(b.abschnitte.map((a) => a.zug), ['ICE 1']);
+	assert.equal(b.zielHalt.id, H('C').id);
+	assert.equal(b.ziel, 'Bahnhof C');
+	assert.equal(b.id, 'r1');
+	assert.equal(ohneEnde(reiseAC(), 'danach'), null);
+});
+
+test('darf: ändern wie entfernen', () => {
+	const t = (min) => new Date(z(min)).getTime();
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	for (const m of [0, 131]) {
+		const d = darf(reise, t(m));
+		assert.equal(d.aendernDanach, d.entfernenDanach);
+		assert.equal(d.aendernDavor, d.entfernenDavor);
+	}
+	assert.equal(darf(reise, t(0)).aendernDanach, true);
+	assert.equal(darf(reise, t(131)).aendernDanach, false);
 });
