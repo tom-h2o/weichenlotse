@@ -118,3 +118,62 @@ test('FlixTrain wird in jeder Schreibweise erkannt', async () => {
 	for (const n of ['FLX10', 'FlixTrain FLX10', 'FLX 1239', 'Flixtrain']) assert.equal(istFlix(n), true, n);
 	for (const n of ['ICE 787', 'RE8', 'MEX16 (19153)', 'FEX 12']) assert.equal(istFlix(n), false, n);
 });
+
+// Zubringer mit eigenem Fahrschein: S 3 Z → A angehängt (ab 0, an 20), dann ICE 1 A → C (ab 25, an 120).
+const reiseZubringer = (zustand = {}) => ({
+	abschnitte: [
+		{zug: 'S 3', fern: false, aufTicket: false, angehaengt: true, tripId: 's3', von: H('Z'), nach: H('A'), planAb: z(0), planAn: z(20)},
+		{zug: 'ICE 1', fern: true, aufTicket: true, tripId: 't1', von: H('A'), nach: H('C'), planAb: z(25), planAn: z(120)},
+	],
+	startHalt: H('Z'), zielHalt: H('C'), ankunft: z(120),
+	ticket: {art: 'sparpreis', start: H('A'), ziel: null, planAn: z(120)}, zustand,
+});
+const laeufeZubringer = (versp, ausfall = false) => [
+	{halte: [halt('Z', -2, versp), halt('A', 20, versp)], ausfall, echtzeit: true},
+	{halte: [halt('A', 23), halt('C', 120)], ausfall: false, echtzeit: true},
+];
+const HINWEIS_GETRENNT = 'Der Anschluss an ICE 1 ist nicht durch das Ticket geschützt: getrennte Fahrscheine.';
+// Ab A die nächste Weiterfahrt, 40 Minuten später am Ziel.
+const sucheAbA = [{halt: H('A'), zeit: z(26), verbindungen: [{abschnitte: [leg('ICE 5', 't5', true, 'A', 40, 'C', 160)]}]}];
+
+test('verpasster Anschluss vom angehängten Zug: Zugbindung gilt', () => {
+	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(10), suchen: sucheAbA, bahn: {}, verlauf: [], jetzt: new Date(z(28)).getTime()});
+	assert.deepEqual(l.verpasst, {bahnhof: 'Bahnhof A'});
+	assert.equal(l.ankunft.erwartet, z(160));
+	assert.equal(l.ticket.zustand, 'gilt');
+	assert.ok(l.hinweise.includes(HINWEIS_GETRENNT));
+	assert.equal(l.plan[0].angehaengt, true);
+	assert.equal(l.plan[1].angehaengt, false);
+});
+
+test('eigene Rechnung zählt die Verspätung des Zubringers nicht', () => {
+	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(10), suchen: sucheAbA, bahn: {}, verlauf: [], jetzt: new Date(z(28)).getTime()});
+	assert.equal(l.ankunft.abweichungMin, 40);
+	assert.equal(l.ticket.eigeneVersp, 0);
+	assert.equal(l.ticket.zustand, 'gilt');
+});
+
+test('angehängter Zug fällt aus: Zugbindung gilt', () => {
+	const sucheAbZ = [{halt: H('Z'), zeit: z(-12), verbindungen: [{abschnitte: [
+		leg('RB 6', 't6', false, 'Z', 10, 'A', 35), leg('ICE 5', 't5', true, 'A', 40, 'C', 160),
+	]}]}];
+	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(0, true), suchen: sucheAbZ, bahn: {}, verlauf: [], jetzt: new Date(z(-10)).getTime()});
+	assert.equal(l.ankunft.erwartet, z(160));
+	assert.equal(l.ticket.zustand, 'gilt');
+	assert.equal(l.ticket.eigeneVersp, 0);
+	assert.ok(l.hinweise.includes(HINWEIS_GETRENNT));
+});
+
+test('Fernzug vor dem Ticketstart nicht erlaubt, auch wenn die Zugbindung aufgehoben ist', () => {
+	const sucheAbZ = [{halt: H('Z'), zeit: z(-12), verbindungen: [
+		{abschnitte: [leg('ICE 8', 't8', true, 'Z', 5, 'C', 100)]},
+		{abschnitte: [leg('RE 5', 't55', false, 'Z', 3, 'A', 22)]},
+	]}];
+	const l = berechne({reise: reiseZubringer({handschalter: true}), laeufe: laeufeZubringer(0), suchen: sucheAbZ, bahn: {}, verlauf: [], jetzt: new Date(z(-10)).getTime()});
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 8');
+	assert.equal(ice.erlaubt, false);
+	assert.equal(ice.vermerk, 'Fernzug auf dem Abschnitt ohne Ticket');
+	const re = l.alternativen.find((o) => o.abschnitte[0].zug === 'RE 5');
+	assert.equal(re.erlaubt, true);
+	assert.ok(!l.hinweise.includes(HINWEIS_GETRENNT), 'pünktlich: kein Hinweis');
+});

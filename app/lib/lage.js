@@ -46,7 +46,7 @@ function abschnittLage(a, lauf, jetzt) {
 	}) : [];
 	return {
 		halte: strecke,
-		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), tripId: a.tripId ?? null,
+		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), tripId: a.tripId ?? null,
 		von: a.von, nach: a.nach,
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
@@ -103,15 +103,18 @@ function option(v, sucheHalt, eigenAn, namen) {
 }
 
 // Welche Züge einer Option das Ticket erlaubt.
-function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel}) {
-	if (ticket.art === 'flexpreis' && !ticket.ziel) return {erlaubt: true, vermerk: null};
+// vorTicketstart: Man ist noch auf dem angehängten Stück vor dem Ticket (eigener Fahrschein).
+function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart}) {
+	if (ticket.art === 'flexpreis' && !ticket.ziel && !vorTicketstart) return {erlaubt: true, vermerk: null};
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
 	let aufTicketstrecke = !hinterTicketziel;
 	const frei = ticket.art === 'flexpreis' || ticketstand === 'aufgehoben';
 	let vermerk = null;
+	let vorStart = Boolean(vorTicketstart);
 	for (const a of opt.abschnitte) {
+		if (vorStart && gleicherHalt(a.von, ticket.start)) vorStart = false;
 		if (a.fern) {
-			if (!aufTicketstrecke) return {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'};
+			if (vorStart || !aufTicketstrecke) return {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'};
 			if (!frei && ticketstand !== 'eigene') return {erlaubt: false, vermerk: 'Zugbindung gilt'};
 			if (!frei) vermerk = 'nur laut eigener Rechnung erlaubt';
 		}
@@ -238,10 +241,16 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const hinterTicketziel = !ticketBisZiel && (iTicketEnde < 0
 		? plan.slice(iAktuell).every((p) => !p.aufTicket)
 		: iAktuell > iTicketEnde);
-	const bruchVorTicketziel = (iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
-		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde));
+	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
+	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
+	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
+	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
+	const ungeschuetzt = iTicketStart > 0 && (iBruch === iTicketStart - 1 || (planAusfall && iAktuell < iTicketStart));
+	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
+		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));
 	// Nach einem geplatzten Anschluss vor dem Ticketziel gilt näherungsweise die Verspätung am Reiseziel.
-	const eigeneVersp = ticketBisZiel || bruchVorTicketziel ? abweichung
+	const eigeneVersp = ungeschuetzt ? (ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : null)
+		: ticketBisZiel || bruchVorTicketziel ? abweichung
 		: ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : abweichung;
 	const bahnEintrag = ticketZug ? bahn?.[ticketZug.zug] : null;
 	const bahnVersp = bahnEintrag ? minuten(bahnEintrag.zeit, bahnEintrag.plan) : null;
@@ -275,7 +284,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	}
 	const umstiegePlan = plan.length - 1 - iAktuell;
 	const fertig = [...beste.values()].map((o) => {
-		const recht = erlaubnis(o, {ticket, ticketstand, zielHalt, hinterTicketziel});
+		const recht = erlaubnis(o, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart});
 		const umstiegeOption = o.abschnitte.length - (o.ab.amStart ? 1 : 0);
 		const kostet = o.spaeter ? minuten(o.spaeter, o.ankunft) : null;
 		return {
@@ -298,6 +307,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 
 	// Hinweise zu Taxi und Hotel. Vorrang hat immer, was die Bahn selbst organisiert.
 	const hinweise = [];
+	if (ungeschuetzt) hinweise.push(`Der Anschluss an ${plan[iTicketStart].zug} ist nicht durch das Ticket geschützt: getrennte Fahrscheine.`);
 	const planStunde = stundeOrt(reise.ankunft);
 	if (planStunde < 5 && abweichung >= 60) {
 		hinweise.push('Planmäßige Ankunft zwischen 0 und 5 Uhr und mindestens 60 Minuten Verspätung: Ein Taxi kann erstattet werden (bis 120 €). Zuerst das Zugpersonal oder die Information ansprechen.');
