@@ -1,0 +1,121 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen} from '../lib/anhaengen.js';
+import {ticketZuordnen} from '../lib/anlegen.js';
+
+// Zeiten als Minuten nach 12:00 UTC, Halte wie in lage.test.js.
+const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
+const H = (k) => ({id: `x_de:01:${k}`, name: `Bahnhof ${k}`});
+const ab = (zug, tripId, fern, von, nach, planAb, planAn, mehr = {}) => ({zug, zugLang: zug, fern, tripId, richtung: null, von: H(von), nach: H(nach), planAb: z(planAb), planAn: z(planAn), gleisAb: null, gleisAn: null, aufTicket: fern, ...mehr});
+// Ein Abschnitt, wie ihn verbindungen() liefert.
+const leg = (zug, tripId, fern, von, nach, planAb, planAn) => ({zug, tripId, fern, von: H(von).name, vonId: H(von).id, nach: H(nach).name, nachId: H(nach).id, planAb: z(planAb), ab: z(planAb), planAn: z(planAn), an: z(planAn), ausfall: false});
+
+const reiseAC = () => {
+	const abschnitte = [ab('ICE 1', 't1', true, 'A', 'C', 2, 120)];
+	return {
+		id: 'r1', status: 'bereit', start: 'Bahnhof A', ziel: 'Bahnhof C', abfahrt: z(2), ankunft: z(120),
+		abschnitte, startHalt: H('A'), zielHalt: H('C'), planUrsprung: abschnitte,
+		ticket: {art: 'sparpreis', ziel: null, planAn: z(120)}, zustand: {},
+	};
+};
+// Wendet das Ergebnis von anhaengen/entfernen auf die Reise an, wie es die Aktion täte.
+const mit = (reise, r) => ({...reise, ...r.daten, ...r.spalten});
+
+test('ausSuche: Abschnitt der Suche wird angehängter Zug ohne Ticket', () => {
+	const a = ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170));
+	assert.equal(a.angehaengt, true);
+	assert.equal(a.aufTicket, false);
+	assert.deepEqual(a.von, {id: H('C').id, name: 'Bahnhof C'});
+	assert.equal(a.zugLang, 'RE 7');
+	assert.equal(a.planAn, z(170));
+});
+
+test('danach: neues Ziel, Ticketziel = altes Ziel', () => {
+	const r = anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]);
+	assert.equal(r.daten.zielHalt.id, H('F').id);
+	assert.equal(r.daten.ticket.ziel.id, H('C').id);
+	assert.equal(r.daten.ticket.planAn, z(120));
+	assert.equal(r.spalten.ziel, 'Bahnhof F');
+	assert.equal(r.spalten.ankunft, z(170));
+	assert.equal(r.spalten.start, 'Bahnhof A');
+	const letzter = r.daten.abschnitte.at(-1);
+	assert.equal(letzter.angehaengt, true);
+	assert.equal(letzter.aufTicket, false);
+	assert.equal(r.daten.planUrsprung.at(-1).zug, 'RE 7');
+});
+
+test('davor: neuer Start, Ticketstart = alter Start', () => {
+	const r = anhaengen(reiseAC(), 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]);
+	assert.equal(r.daten.startHalt.id, H('Z').id);
+	assert.equal(r.daten.ticket.start.id, H('A').id);
+	assert.equal(r.daten.ticket.ziel, null);
+	assert.equal(r.spalten.abfahrt, z(-40));
+	assert.equal(r.spalten.start, 'Bahnhof Z');
+	assert.equal(r.daten.abschnitte[0].zug, 'S 3');
+	assert.equal(r.daten.planUrsprung[0].zug, 'S 3');
+});
+
+test('danach bei vorhandenem Ticketziel behält es', () => {
+	const reise = reiseAC();
+	reise.abschnitte = [ab('ICE 1', 't1', true, 'A', 'C', 2, 120), ab('RE 2', 't2', false, 'C', 'E', 135, 180)];
+	Object.assign(reise, {zielHalt: H('E'), ziel: 'Bahnhof E', ankunft: z(180), ticket: {art: 'sparpreis', ziel: H('C'), planAn: z(120)}});
+	const r = anhaengen(reise, 'danach', [ausSuche(leg('RB 9', 't9', false, 'E', 'F', 190, 220))]);
+	assert.equal(r.daten.ticket.ziel.id, H('C').id);
+	assert.equal(r.daten.ticket.planAn, z(120));
+});
+
+test('zweimal danach, einmal entfernen', () => {
+	let reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	reise = mit(reise, anhaengen(reise, 'danach', [ausSuche(leg('RB 8', 't8', false, 'F', 'G', 175, 200))]));
+	assert.equal(reise.abschnitte.length, 3);
+	const r = entfernen(reise, 'danach');
+	assert.deepEqual(r.daten.abschnitte.map((a) => a.zug), ['ICE 1']);
+	assert.equal(r.daten.ticket.ziel, null);
+	assert.equal(r.daten.zielHalt.id, H('C').id);
+	assert.equal(r.spalten.ziel, 'Bahnhof C');
+	assert.equal(r.spalten.ankunft, z(120));
+	assert.deepEqual(r.daten.planUrsprung.map((a) => a.zug), ['ICE 1']);
+});
+
+test('davor entfernen setzt Ticketstart zurück', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]));
+	const r = entfernen(reise, 'davor');
+	assert.deepEqual(r.daten.abschnitte.map((a) => a.zug), ['ICE 1']);
+	assert.equal(r.daten.ticket.start, null);
+	assert.equal(r.spalten.abfahrt, z(2));
+});
+
+test('entfernen ohne Angehängtes', () => {
+	assert.equal(entfernen(reiseAC(), 'danach'), null);
+	assert.equal(entfernen(reiseAC(), 'davor'), null);
+});
+
+test('pruefeVerbindung', () => {
+	const reise = reiseAC();
+	assert.equal(pruefeVerbindung(reise, 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]), null);
+	assert.equal(pruefeVerbindung(reise, 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]), null);
+	assert.equal(typeof pruefeVerbindung(reise, 'danach', [ausSuche(leg('RE 7', 't7', false, 'B', 'F', 130, 170))]), 'string', 'falscher Start');
+	assert.equal(typeof pruefeVerbindung(reise, 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 100, 170))]), 'string', 'Abfahrt vor Ankunft');
+	assert.equal(typeof pruefeVerbindung(reise, 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, 10))]), 'string', 'Ankunft nach Abfahrt');
+	assert.equal(typeof pruefeVerbindung(reise, 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'B', -40, -10))]), 'string', 'falsches Ende');
+	assert.equal(typeof pruefeVerbindung(reise, 'danach', []), 'string', 'leer');
+	assert.equal(typeof pruefeVerbindung(reise, 'danach', [{...ausSuche(leg('RE 7', null, false, 'C', 'F', 130, 170))}]), 'string', 'ohne tripId');
+	assert.equal(typeof pruefeVerbindung(reise, 'danach', [{...ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170)), planAn: 'kaputt'}]), 'string', 'kaputte Zeit');
+});
+
+test('ticketZuordnen lässt angehängte Züge vom Ticket', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'davor', [ausSuche(leg('S 3', 't3', false, 'Z', 'A', -40, -10))]));
+	const d = ticketZuordnen(reise, [0, 1], 'sparpreis');
+	assert.equal(d.abschnitte[0].aufTicket, false);
+	assert.equal(d.abschnitte[0].angehaengt, true);
+	assert.equal(d.abschnitte[1].aufTicket, true);
+	assert.equal(d.ticket.start.id, H('A').id);
+	assert.equal(d.ticket.ziel, null);
+});
+
+test('ticketZuordnen ohne Haken: Ticketziel ist der letzte nicht angehängte Zug', () => {
+	const reise = mit(reiseAC(), anhaengen(reiseAC(), 'danach', [ausSuche(leg('RE 7', 't7', false, 'C', 'F', 130, 170))]));
+	const d = ticketZuordnen(reise, [], 'sparpreis');
+	assert.equal(d.ticket.ziel.id, H('C').id);
+	assert.equal(d.ticket.start, null);
+});

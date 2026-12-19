@@ -3,6 +3,7 @@ import {lesen, ohneLink, Lesefehler} from './parser.js';
 import {messen, haltSuchen, verbindungen, gleicherZug, gleicherHalt} from './quellen.js';
 import {reiseAnlegen, suchenZaehlen} from './speicher.js';
 import {mitClaudeLesen, hatClaude} from './claude.js';
+import {ticketGrenzen} from './anhaengen.js';
 
 // Sucht zu einem Abschnitt die Fahrt bei Transitous. Liefert null, wenn der Fahrplan des Tages noch fehlt.
 export async function fahrtFinden(a) {
@@ -60,11 +61,10 @@ export async function anlegen(person, text) {
 
 // Die Ticketzuordnung aus dem Formular: welche Züge auf dem Ticket stehen und welche Ticketart.
 export function ticketZuordnen(reise, aufTicket, art) {
-	const abschnitte = reise.abschnitte.map((a, i) => ({...a, aufTicket: aufTicket.includes(i)}));
-	const letzter = abschnitte.at(-1);
-	const ende = abschnitte.filter((a) => a.aufTicket).at(-1) ?? letzter;
+	// Angehängte Züge fahren mit eigenem Fahrschein und stehen nie auf dem Ticket.
+	const abschnitte = reise.abschnitte.map((a, i) => ({...a, aufTicket: !a.angehaengt && aufTicket.includes(i)}));
 	return {
 		abschnitte, startHalt: reise.startHalt, zielHalt: reise.zielHalt, planUrsprung: abschnitte,
-		ticket: {art: art === 'flexpreis' ? 'flexpreis' : 'sparpreis', ziel: gleicherHalt(ende.nach, letzter.nach) ? null : ende.nach, planAn: ende.planAn},
+		ticket: {art: art === 'flexpreis' ? 'flexpreis' : 'sparpreis', ...ticketGrenzen(abschnitte)},
 	};
 }
