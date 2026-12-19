@@ -1,0 +1,17 @@
+{
+  "name": "machbarkeit",
+  "version": "1.0.0",
+  "scripts": {
+    "beobachten": "node --env-file-if-exists=.env beobachten.mjs",
+    "einmal": "node --env-file-if-exists=.env beobachten.mjs --einmal",
+    "auswerten": "node auswerten.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "db-vendo-client": "^6.11.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
