@@ -124,3 +124,21 @@ export async function passkeyAnmeldenStart() {
 export async function passkeyAnmeldenFertig(antwort) {
 	return {ok: await passkey.anmeldenFertig(antwort)};
 }
+
+// "Jetzt neu berechnen": holt alles frisch und sucht sofort von allen Orten nach Alternativen.
+// Höchstens einmal pro Minute, damit das Tageskontingent der Verbindungssuche hält.
+export async function neuBerechnenAktion(id) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise || reise.status !== 'bereit') return {fehler: 'Diese Reise wird gerade nicht beobachtet.'};
+	const seit = Date.now() - new Date(reise.zustand?.vonHand || 0).getTime();
+	if (seit < 60_000) return {warten: Math.ceil((60_000 - seit) / 1000)};
+	const zustand = {...reise.zustand, vonHand: new Date().toISOString()};
+	try {
+		await runde({...reise, zustand}, {alleOrte: true});
+	} catch {
+		return {fehler: 'Neue Daten ließen sich gerade nicht laden.'};
+	}
+	revalidatePath(`/reise/${id}`);
+	return {ok: true};
+}

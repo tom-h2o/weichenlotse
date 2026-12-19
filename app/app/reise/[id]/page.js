@@ -7,6 +7,7 @@ import {runde} from '../../../lib/runde.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
+import NeuBerechnen from './neuberechnen.js';
 import {handschalterAktion, nehmenAktion, loeschenAktion} from '../../aktionen.js';
 
 export const dynamic = 'force-dynamic';
@@ -175,7 +176,8 @@ export default async function Reise({params}) {
 			{!lage.alternativen.length && <p className="karte leise">Keine andere Verbindung gefunden, die höchstens eine Stunde später ankommt.</p>}
 			{lage.alternativen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
 
-			<p className="leise" style={{marginTop: '1.5rem'}}>
+			<NeuBerechnen id={id} />
+			<p className="leise">
 				Stand {uhr(lage.zeit)} · <Link href={`/reise/${id}/rueckblick`}>Verlauf</Link> · <Link href={`/reise/${id}/ticket`}>Ticket ändern</Link>
 			</p>
 		</>

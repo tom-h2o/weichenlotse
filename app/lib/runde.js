@@ -27,7 +27,8 @@ async function verfolgen(eintrag, jetzt) {
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
 
-export async function runde(reise, {jetzt = Date.now()} = {}) {
+// alleOrte: von Hand ausgelöst, sucht sofort von allen Orten statt erst in der nächsten vollen Runde.
+export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) {
 	const start = Date.now();
 	const zustand = {runde: 0, unruhig: false, suchen: {}, verfolgt: [], ...reise.zustand};
 	zustand.runde += 1;
@@ -61,7 +62,7 @@ export async function runde(reise, {jetzt = Date.now()} = {}) {
 	const bekannt = new Set(orte.map((o) => schluessel(o.halt)));
 	for (const k of Object.keys(zustand.suchen)) if (!bekannt.has(k)) delete zustand.suchen[k];
 	const moegliche = orte.slice(0, MAX_SUCHORTE);
-	const alle = zustand.runde % ALLE_ORTE_JEDE === 1;
+	const alle = alleOrte || zustand.runde % ALLE_ORTE_JEDE === 1;
 	const dran = moegliche.filter((o, i) => alle || !zustand.suchen[schluessel(o.halt)] || (zustand.unruhig && i < ORTE_BEI_UNRUHE));
 	const gesucht = [];
 	for (const ort of dran) {
