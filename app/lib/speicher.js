@@ -1,63 +1,145 @@
-// Ablage in Neon Postgres. Ohne DATABASE_URL läuft der Sammler trotzdem, speichert aber nichts.
-import {neon} from '@neondatabase/serverless';
+// Ablage in Postgres: bei Vercel über Neon (DATABASE_URL), lokal zum Testen über PGlite (PGLITE=Ordner).
+import {randomUUID} from 'node:crypto';
 
-const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
-export const hatSpeicher = Boolean(sql);
+let verbindung;
+async function db() {
+	return verbindung ??= (async () => {
+		let frage;
+		if (process.env.DATABASE_URL) {
+			const {neon} = await import('@neondatabase/serverless');
+			const sql = neon(process.env.DATABASE_URL);
+			frage = (text, werte = []) => sql.query(text, werte);
+		} else if (process.env.PGLITE) {
+			const {PGlite} = await import('@electric-sql/pglite');
+			const lokal = globalThis.__pglite ??= new PGlite(process.env.PGLITE === 'speicher' ? undefined : process.env.PGLITE);
+			frage = async (text, werte = []) => (await lokal.query(text, werte)).rows;
+		} else {
+			throw new Error('Keine Datenbank eingerichtet (DATABASE_URL fehlt).');
+		}
+		for (const tabelle of TABELLEN) await frage(tabelle);
+		return frage;
+	})().catch((e) => { verbindung = undefined; throw e; });
+}
+const q = async (text, werte) => (await db())(text, werte);
 
-let bereit;
-const tabellen = () => bereit ??= (async () => {
-	await sql`create table if not exists runden (
+const TABELLEN = [
+	`create table if not exists reisen (
+		id text primary key,
+		person text not null,
+		angelegt timestamptz not null default now(),
+		status text not null default 'entwurf',
+		gelesen_von text not null default 'parser',
+		roh_text text,
+		start_name text not null,
+		ziel_name text not null,
+		abfahrt timestamptz not null,
+		ankunft timestamptz not null,
+		daten jsonb not null,
+		zustand jsonb not null default '{}'::jsonb
+	)`,
+	`create table if not exists lagen (
 		id bigserial primary key,
 		zeit timestamptz not null default now(),
-		fahrt text not null,
+		reise text not null,
 		dauer_ms integer,
-		kurz jsonb,
+		lage jsonb not null,
 		roh jsonb
-	)`;
-	await sql`create index if not exists runden_fahrt_zeit on runden (fahrt, zeit)`;
-	await sql`create table if not exists zustand (
-		fahrt text primary key,
-		daten jsonb not null,
-		geaendert timestamptz not null default now()
-	)`;
-})().catch((e) => { bereit = undefined; throw e; });
+	)`,
+	`create index if not exists lagen_reise_zeit on lagen (reise, zeit)`,
+	`create table if not exists protokoll (
+		id bigserial primary key,
+		zeit timestamptz not null default now(),
+		reise text not null,
+		art text not null,
+		daten jsonb
+	)`,
+	`create table if not exists zaehler (tag date primary key, suchen integer not null default 0)`,
+];
 
-export async function zustandLaden(fahrt) {
-	if (!sql) return null;
-	await tabellen();
-	const zeilen = await sql`select daten from zustand where fahrt = ${fahrt}`;
-	return zeilen[0]?.daten ?? null;
+const iso = (z) => z == null ? null : new Date(z).toISOString();
+const reise = (z) => z && {
+	id: z.id, person: z.person, angelegt: iso(z.angelegt), status: z.status, gelesenVon: z.gelesen_von,
+	start: z.start_name, ziel: z.ziel_name, abfahrt: iso(z.abfahrt), ankunft: iso(z.ankunft),
+	...z.daten, zustand: z.zustand ?? {},
+};
+
+// daten: {abschnitte, startHalt, zielHalt, ticket}
+export async function reiseAnlegen({person, gelesenVon, rohText, start, ziel, abfahrt, ankunft, daten}) {
+	const id = randomUUID();
+	await q(`insert into reisen (id, person, gelesen_von, roh_text, start_name, ziel_name, abfahrt, ankunft, daten)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+	[id, person, gelesenVon, rohText, start, ziel, abfahrt, ankunft, JSON.stringify(daten)]);
+	return id;
 }
 
-export async function zustandSpeichern(fahrt, daten) {
-	if (!sql) return;
-	await tabellen();
-	await sql`insert into zustand (fahrt, daten) values (${fahrt}, ${JSON.stringify(daten)}::jsonb)
-		on conflict (fahrt) do update set daten = excluded.daten, geaendert = now()`;
+export const reiseLaden = async (id, person) => reise((await q(
+	person ? `select * from reisen where id = $1 and person = $2` : `select * from reisen where id = $1`,
+	person ? [id, person] : [id]))[0]);
+
+export const reisenVon = async (person) => (await q(
+	`select * from reisen where person = $1 order by abfahrt desc limit 30`, [person])).map(reise);
+
+// Reisen, die jetzt zu beobachten sind: ab 2 Stunden vor Abfahrt bis sie als beendet gelten.
+export const aktiveReisen = async (jetzt = new Date()) => (await q(
+	`select * from reisen where status = 'bereit'
+		and abfahrt - interval '2 hours' <= $1 and ankunft + interval '8 hours' >= $1
+		order by abfahrt`, [iso(jetzt)])).map(reise);
+
+export async function reiseAendern(id, {status, daten, zustand}) {
+	if (status) await q(`update reisen set status = $2 where id = $1`, [id, status]);
+	if (daten) await q(`update reisen set daten = $2::jsonb where id = $1`, [id, JSON.stringify(daten)]);
+	if (zustand) await q(`update reisen set zustand = $2::jsonb where id = $1`, [id, JSON.stringify(zustand)]);
 }
 
-export async function rundeSpeichern(fahrt, dauerMs, kurz, roh) {
-	if (!sql) return;
-	await tabellen();
-	await sql`insert into runden (fahrt, dauer_ms, kurz, roh)
-		values (${fahrt}, ${dauerMs}, ${JSON.stringify(kurz)}::jsonb, ${JSON.stringify(roh)}::jsonb)`;
-}
+export const reiseLoeschen = async (id, person) => {
+	await q(`delete from reisen where id = $1 and person = $2`, [id, person]);
+	await q(`delete from lagen where reise = $1`, [id]);
+	await q(`delete from protokoll where reise = $1`, [id]);
+};
 
-// Übersicht je Fahrt: wie viele Runden, von wann bis wann, wie gleichmäßig der Takt war.
-export async function stand() {
-	if (!sql) return null;
-	await tabellen();
-	return sql`
+export const lageSpeichern = (reiseId, dauerMs, lage, roh) => q(
+	`insert into lagen (reise, dauer_ms, lage, roh) values ($1, $2, $3::jsonb, $4::jsonb)`,
+	[reiseId, dauerMs, JSON.stringify(lage), JSON.stringify(roh ?? null)]);
+
+export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
+	`select zeit, lage from lagen where reise = $1 order by zeit desc limit $2`, [reiseId, anzahl]))
+	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
+
+// Der Verlauf für den Rückblick, ohne die großen Rohdaten.
+export const verlauf = async (reiseId) => (await q(
+	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen
+		from lagen where reise = $1 order by zeit`, [reiseId]))
+	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen}));
+
+export const vermerken = (reiseId, art, daten) => q(
+	`insert into protokoll (reise, art, daten) values ($1, $2, $3::jsonb)`, [reiseId, art, JSON.stringify(daten ?? null)]);
+
+export const protokollVon = async (reiseId) => (await q(
+	`select zeit, art, daten from protokoll where reise = $1 order by zeit`, [reiseId]))
+	.map((z) => ({zeit: iso(z.zeit), art: z.art, daten: z.daten}));
+
+// Tageszähler der Verbindungssuchen bei Transitous.
+export async function suchenHeute() {
+	return (await q(`select suchen from zaehler where tag = current_date`))[0]?.suchen ?? 0;
+}
+export const suchenZaehlen = (anzahl) => anzahl > 0 && q(
+	`insert into zaehler (tag, suchen) values (current_date, $1)
+		on conflict (tag) do update set suchen = zaehler.suchen + excluded.suchen`, [anzahl]);
+
+// Übersicht je Reise: wie viele Runden, wie gleichmäßig der Takt war, wie viel Platz sie belegen.
+export const stand = async () => ({
+	suchenHeute: await suchenHeute(),
+	reisen: await q(`
 		with r as (
-			select fahrt, zeit, dauer_ms, pg_column_size(roh) as bytes,
-				extract(epoch from zeit - lag(zeit) over (partition by fahrt order by zeit)) / 60 as abstand_min
-			from runden
+			select reise, zeit, dauer_ms, pg_column_size(roh) + pg_column_size(lage) as bytes,
+				extract(epoch from zeit - lag(zeit) over (partition by reise order by zeit)) / 60 as abstand_min
+			from lagen
 		)
-		select fahrt, count(*)::int as runden, min(zeit) as erste, max(zeit) as letzte,
+		select reise, count(*)::int as runden, min(zeit) as erste, max(zeit) as letzte,
 			round(avg(dauer_ms))::int as dauer_ms_mittel, max(dauer_ms) as dauer_ms_max,
 			round(avg(abstand_min)::numeric, 1)::float as abstand_min_mittel,
 			round(max(abstand_min)::numeric, 1)::float as abstand_min_max,
 			count(*) filter (where abstand_min > 7)::int as luecken_ueber_7_min,
 			round(sum(bytes) / 1024.0)::int as kb
-		from r group by fahrt order by min(zeit) desc`;
-}
+		from r group by reise order by min(zeit) desc limit 20`),
+});

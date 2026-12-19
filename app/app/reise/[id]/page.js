@@ -1,0 +1,183 @@
+// Der Hauptbildschirm: Ankunft, Ticketstatus, aktueller Plan, Alternativen.
+import Link from 'next/link';
+import {redirect} from 'next/navigation';
+import {verlangt} from '../../../lib/zugang.js';
+import {reiseLaden, letzteLagen} from '../../../lib/speicher.js';
+import {runde} from '../../../lib/runde.js';
+import {uhr, tag, minuten} from '../../../lib/zeit.js';
+import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
+import Auffrischen from '../../auffrischen.js';
+import {handschalterAktion, nehmenAktion, loeschenAktion} from '../../aktionen.js';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const VORLAUF_MS = 2 * 3600_000;
+// Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
+const FRISCH_MS = 60_000;
+// Ab diesem Alter steht die Uhrzeit der Daten dabei.
+const ALT_MS = 7 * 60_000;
+
+const TICKET = {
+	gilt: 'Zugbindung gilt',
+	eigene: 'Zugbindung laut eigener Rechnung aufgehoben',
+	aufgehoben: 'Zugbindung aufgehoben',
+	flex: 'Flexpreis: keine Zugbindung',
+};
+const TICKET_FARBE = {gilt: 'unbekannt', eigene: 'knapp', aufgehoben: 'sicher', flex: 'sicher'};
+
+function Zug({p}) {
+	return (
+		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
+			<span className="name">{p.zug} {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
+			<span className="zeiten"><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} /></span>
+			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
+			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
+			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
+		</div>
+	);
+}
+
+function Alternative({o, reiseId, erwartet}) {
+	const gewinn = minuten(erwartet, o.ankunft);
+	return (
+		<details className={`karte ${o.erlaubt ? '' : 'gesperrt'}`}>
+			<summary>
+				<div className="zeile">
+					<span><span className="gross">{uhr(o.ankunft)}</span> <span className={gewinn > 0 ? 'frueh' : 'leise'}>{gewinn > 0 ? `${gewinn} min früher` : gewinn < 0 ? `${-gewinn} min später` : 'gleiche Ankunft'}</span></span>
+					<Ampel farbe={o.ampel} />
+				</div>
+				<div>Ab <strong>{o.ausstieg.name}</strong> mit {o.abschnitte.map((a) => a.zug).join(', dann ')}</div>
+				<div className="leise">
+					{o.pufferMin} min Puffer
+					{o.zusatzUmstiege > 0 && ` · ${o.zusatzUmstiege} zusätzlicher Umstieg`}
+					{o.folge && ` · bei verpasstem Anschluss ${o.folge.spaeterMin} min später`}
+					{o.letzte && ' · danach keine Verbindung mehr gefunden'}
+				</div>
+				{!o.erlaubt && <div className="leise">Mit diesem Ticket nicht erlaubt: {o.vermerk}</div>}
+				{o.erlaubt && o.vermerk && <div className="leise">{o.vermerk}</div>}
+			</summary>
+			{o.abschnitte.map((a, i) => (
+				<div className="zug" key={i}>
+					<span className="name">{a.zug} <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span></span>
+					<span className="zeiten" />
+					<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} /> {a.von.name}</span>
+					<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /> {a.nach.name}</span>
+				</div>
+			))}
+			<p className="leise">Eigene Ankunft in {o.ausstieg.name}: {uhr(o.eigenAn)}</p>
+			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button>Die nehme ich</button></form>
+		</details>
+	);
+}
+
+export default async function Reise({params}) {
+	const person = await verlangt();
+	const {id} = await params;
+	let reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
+	if (reise.status === 'beendet') redirect(`/reise/${id}/rueckblick`);
+
+	const jetzt = Date.now();
+	const beginn = new Date(reise.abfahrt).getTime() - VORLAUF_MS;
+	let letzte = (await letzteLagen(id, 1))[0] ?? null;
+	let fehler = null;
+	if (jetzt >= beginn && (!letzte || jetzt - new Date(letzte.zeit).getTime() > FRISCH_MS)) {
+		try {
+			const r = await runde(reise);
+			if (r.beendet) redirect(`/reise/${id}/rueckblick`);
+			letzte = {zeit: r.lage.zeit, lage: r.lage};
+		} catch (e) {
+			if (e?.digest?.startsWith?.('NEXT_REDIRECT')) throw e;
+			// Fällt eine Quelle aus, bleiben die letzten Daten stehen, mit ihrer Uhrzeit.
+			fehler = String(e?.message || e);
+		}
+	}
+	const lage = letzte?.lage;
+	const kopf = <div className="kopf"><h1>{reise.start} → {reise.ziel}</h1><Link href="/">Reisen</Link></div>;
+
+	if (!lage) {
+		return (
+			<>
+				{kopf}
+				<p className="leise">{tag(reise.abfahrt)}</p>
+				<div className="karte"><strong>Die Beobachtung beginnt um {uhr(new Date(beginn))}</strong>, zwei Stunden vor der Abfahrt.</div>
+				{fehler && <p className="karte fehler">Die Daten ließen sich gerade nicht laden: {fehler}</p>}
+				<h2>Plan</h2>
+				<div className="karte">
+					{reise.abschnitte.map((a, i) => (
+						<div className="zug" key={i}>
+							<span className="name">{a.zug}</span><span className="zeiten" />
+							<span className="halt">ab {uhr(a.planAb)} {a.von.name}{a.gleisAb ? `, Gleis ${a.gleisAb}` : ''}</span>
+							<span className="halt">an {uhr(a.planAn)} {a.nach.name}{a.gleisAn ? `, Gleis ${a.gleisAn}` : ''}</span>
+						</div>
+					))}
+				</div>
+				<p><Link href={`/reise/${id}/ticket`}>Ticketzuordnung ändern</Link></p>
+				<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+			</>
+		);
+	}
+
+	const alter = jetzt - new Date(lage.zeit).getTime();
+	const t = lage.ticket;
+	return (
+		<>
+			<Auffrischen />
+			{kopf}
+			<div className={`karte ankunft ${lage.ankunft.ampel}`}>
+				<div className="zeile">
+					<div className="zeit"><small>Ankunft</small>{uhr(lage.ankunft.erwartet)}</div>
+					<Ampel farbe={lage.ankunft.ampel} />
+				</div>
+				<div>{spaeterText(lage.ankunft.abweichungMin)}{lage.ankunft.tendenz === 'wächst' ? ', Tendenz steigend' : lage.ankunft.tendenz === 'schrumpft' ? ', Tendenz fallend' : ''}</div>
+				{lage.ankunft.hinweis && <div>{lage.ankunft.hinweis}</div>}
+				{(alter > ALT_MS || fehler) && <div className="spaet">Stand {uhr(lage.zeit)}{fehler ? ', neuere Daten ließen sich nicht laden' : ''}</div>}
+			</div>
+
+			{lage.verpasst && <p className="karte fehler"><strong>Anschluss verpasst in {lage.verpasst.bahnhof}.</strong> Unten stehen die Verbindungen ab diesem Bahnhof.</p>}
+			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
+
+			<h2>Ticket</h2>
+			<div className="karte">
+				<div className="zeile"><strong>{TICKET[t.zustand]}</strong>{t.zustand !== 'gilt' && t.zustand !== 'flex' && <span className={`ampel ${TICKET_FARBE[t.zustand]}`}>Fernzüge frei</span>}</div>
+				{t.grund && <div className="leise">{t.grund}</div>}
+				{t.art !== 'flexpreis' && (
+					<div className="leise">
+						Am Ticketziel {t.ziel}: eigene Rechnung {t.eigeneVersp == null ? 'unklar' : `${t.eigeneVersp >= 0 ? '+' : ''}${t.eigeneVersp} min`},
+						Prognose der Bahn {t.bahnVersp == null ? 'liegt nicht vor' : `${t.bahnVersp >= 0 ? '+' : ''}${t.bahnVersp} min`}. Die Zugbindung fällt ab +20 min.
+					</div>
+				)}
+				{t.art !== 'flexpreis' && (
+					<form action={handschalterAktion.bind(null, id, !t.handschalter)} style={{marginTop: '.6rem'}}>
+						<button className="zweit klein">{t.handschalter ? 'Zurücknehmen: doch nicht aufgehoben' : 'Laut Bahn aufgehoben'}</button>
+					</form>
+				)}
+			</div>
+
+			<h2>Aktueller Plan</h2>
+			<div className="karte">
+				{lage.plan.map((p, i) => (
+					<div key={i}>
+						<Zug p={p} />
+						{p.umstieg && (
+							<div className="umstieg">
+								Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}
+								<Ampel farbe={p.umstieg.ampel} />
+							</div>
+						)}
+					</div>
+				))}
+			</div>
+
+			<h2>Alternativen</h2>
+			{!lage.alternativen.length && <p className="karte leise">Keine andere Verbindung gefunden, die höchstens eine Stunde später ankommt.</p>}
+			{lage.alternativen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+
+			<p className="leise" style={{marginTop: '1.5rem'}}>
+				Stand {uhr(lage.zeit)} · <Link href={`/reise/${id}/rueckblick`}>Verlauf</Link> · <Link href={`/reise/${id}/ticket`}>Ticket ändern</Link>
+			</p>
+		</>
+	);
+}

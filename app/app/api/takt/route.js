@@ -1,32 +1,23 @@
-// Wird alle 5 Minuten von außen aufgerufen. Ohne eingetragene Fahrt passiert nichts.
-//
-//   /api/takt            startet eine Runde und antwortet sofort
-//   /api/takt?warten=1   wartet auf die Runde und gibt ihre Kurzfassung zurück
-//   /api/takt?test=1     beobachtet zur Prüfung den nächsten Zug München–Hamburg
+// Wird alle 5 Minuten vom Zeitgeber aufgerufen und rechnet für jede aktive Reise eine Runde.
+// Ohne aktive Reise passiert nichts, und es wird keine Quelle abgefragt.
 import {after} from 'next/server';
-import {aktiveFahrt, testfahrt} from '../../../lib/fahrten.js';
-import {runde} from '../../../lib/sammler.js';
+import {aktiveReisen} from '../../../lib/speicher.js';
+import {runde} from '../../../lib/runde.js';
+import {istZeitgeber, person} from '../../../lib/zugang.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-async function takt(anfrage) {
-	const parameter = new URL(anfrage.url).searchParams;
-	const fahrt = parameter.has('test') ? testfahrt() : aktiveFahrt();
-	// Eine Zeile je Aufruf, damit sich im Protokoll prüfen lässt, ob der Zeitgeber ankommt.
-	console.log(`takt: ${fahrt ? fahrt.id : 'keine Fahrt'}`);
-	if (!fahrt) return Response.json({aktiv: false, grund: 'keine Fahrt'});
-
-	if (parameter.has('warten')) {
-		try {
-			return Response.json(await runde(fahrt));
-		} catch (e) {
-			return Response.json({aktiv: true, fahrt: fahrt.id, fehler: String(e?.message || e)}, {status: 500});
-		}
-	}
-	// Der Zeitgeber wartet nur kurz auf eine Antwort; die Runde läuft danach zu Ende.
-	after(() => runde(fahrt).catch((e) => console.error('Runde fehlgeschlagen', e)));
-	return Response.json({aktiv: true, fahrt: fahrt.id, gestartet: true}, {status: 202});
+async function takt() {
+	if (!(await istZeitgeber()) && !(await person())) return Response.json({fehler: 'kein Zugang'}, {status: 401});
+	const reisen = await aktiveReisen();
+	console.log(`takt: ${reisen.length} aktive Reise(n)`);
+	if (!reisen.length) return Response.json({aktiv: 0});
+	// Der Zeitgeber wartet nur kurz auf eine Antwort; die Runden laufen danach zu Ende.
+	after(async () => {
+		for (const reise of reisen) await runde(reise).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
+	});
+	return Response.json({aktiv: reisen.length}, {status: 202});
 }
 
 export const GET = takt;

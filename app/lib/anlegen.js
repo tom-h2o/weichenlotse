@@ -1,0 +1,70 @@
+// Aus dem geteilten Text wird eine Reise: lesen, Bahnhöfe und Züge bei Transitous finden, ablegen.
+import {lesen, ohneLink, Lesefehler} from './parser.js';
+import {messen, haltSuchen, verbindungen, gleicherZug, gleicherHalt} from './quellen.js';
+import {reiseAnlegen, suchenZaehlen} from './speicher.js';
+import {mitClaudeLesen, hatClaude} from './claude.js';
+
+// Sucht zu einem Abschnitt die Fahrt bei Transitous. Liefert null, wenn der Fahrplan des Tages noch fehlt.
+export async function fahrtFinden(a) {
+	if (!a.von?.id || !a.nach?.id) return null;
+	const r = await messen((signal) => verbindungen(a.von.id, a.nach.id, new Date(a.planAb).getTime() - 5 * 60000, 6, signal));
+	await suchenZaehlen(1);
+	if (!r.ok) return null;
+	const treffer = r.daten.flatMap((v) => v.abschnitte)
+		.find((x) => gleicherZug(x.zug, a.zug) && Math.abs(new Date(x.planAb) - new Date(a.planAb)) <= 10 * 60000);
+	// zugLang ist der Name bei Transitous, bei Regionalzügen mit Zugnummer: "MEX16 (19149)".
+	return treffer ? {tripId: treffer.tripId, fern: treffer.fern, zugLang: treffer.zug} : null;
+}
+
+export async function anlegen(person, text) {
+	const roh = ohneLink(text);
+	let gelesen, gelesenVon = 'parser';
+	try {
+		gelesen = lesen(roh);
+	} catch (e) {
+		if (!(e instanceof Lesefehler) || !hatClaude()) throw e;
+		// Rückfall: Der feste Parser kennt das Format nicht, Claude liest den Text.
+		gelesen = await mitClaudeLesen(roh);
+		gelesenVon = 'claude';
+	}
+
+	const namen = [...new Set(gelesen.abschnitte.flatMap((a) => [a.von, a.nach]))];
+	const halte = {};
+	for (const name of namen) {
+		const r = await messen((signal) => haltSuchen(name, signal));
+		halte[name] = r.ok && r.daten ? {id: r.daten.id, name, ort: r.daten.ort} : {id: null, name, ort: null};
+	}
+	const fehlend = namen.filter((n) => !halte[n].id);
+	if (fehlend.length) throw new Lesefehler(`Bahnhof nicht gefunden: ${fehlend.join(', ')}`);
+
+	const abschnitte = [];
+	for (const a of gelesen.abschnitte) {
+		const abschnitt = {...a, von: halte[a.von], nach: halte[a.nach], aufTicket: a.fern, tripId: null};
+		const fahrt = await fahrtFinden(abschnitt);
+		if (fahrt) Object.assign(abschnitt, fahrt);
+		abschnitte.push(abschnitt);
+	}
+	const erster = abschnitte[0], letzter = abschnitte.at(-1);
+	// Vorbelegung: Das Ticket reicht bis zum Ausstieg des letzten Fernzugs.
+	const letzterFern = abschnitte.filter((a) => a.fern).at(-1) ?? letzter;
+	return reiseAnlegen({
+		person, gelesenVon, rohText: roh,
+		start: erster.von.name, ziel: letzter.nach.name, abfahrt: erster.planAb, ankunft: letzter.planAn,
+		daten: {
+			abschnitte, startHalt: erster.von, zielHalt: letzter.nach,
+			ticket: {art: 'sparpreis', ziel: gleicherHalt(letzterFern.nach, letzter.nach) ? null : letzterFern.nach, planAn: letzterFern.planAn},
+			planUrsprung: abschnitte,
+		},
+	});
+}
+
+// Die Ticketzuordnung aus dem Formular: welche Züge auf dem Ticket stehen und welche Ticketart.
+export function ticketZuordnen(reise, aufTicket, art) {
+	const abschnitte = reise.abschnitte.map((a, i) => ({...a, aufTicket: aufTicket.includes(i)}));
+	const letzter = abschnitte.at(-1);
+	const ende = abschnitte.filter((a) => a.aufTicket).at(-1) ?? letzter;
+	return {
+		abschnitte, startHalt: reise.startHalt, zielHalt: reise.zielHalt, planUrsprung: abschnitte,
+		ticket: {art: art === 'flexpreis' ? 'flexpreis' : 'sparpreis', ziel: gleicherHalt(ende.nach, letzter.nach) ? null : ende.nach, planAn: ende.planAn},
+	};
+}

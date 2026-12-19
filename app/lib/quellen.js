@@ -1,9 +1,15 @@
-// Die beiden Datenquellen: Transitous für Zuglauf und Verbindungen,
-// OpenBoards für die Prognose der Bahn an einem Bahnhof.
-const USER_AGENT = 'bahn-fahrtbeobachter (privates Hobbyprojekt)';
-const TRANSITOUS = 'https://api.transitous.org/api/v5';
+// Die Datenquellen hinter einer dünnen Schicht:
+//   Transitous: "gib mir den Zug", "gib mir Verbindungen", "finde diesen Bahnhof"
+//   OpenBoards: "gib mir die Tafel dieses Bahnhofs" (Prognose der Bahn)
+// Fällt eine Quelle weg, wird nur diese Datei getauscht.
+
+// Transitous verlangt Name, Version und einen Kontakt in jeder Abfrage.
+const KENNUNG_TRANSITOUS = 'weichenlotse/0.1 (+https://github.com/tom-h2o/weichenlotse)';
+const KENNUNG_NEUTRAL = 'bahn-fahrtbeobachter (privates Hobbyprojekt)';
+const TRANSITOUS = 'https://api.transitous.org/api';
 const OPENBOARDS = 'https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1';
 const ZEITLIMIT_MS = 20_000;
+const FERN_ARTEN = new Set(['HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL']);
 
 // Führt eine Abfrage aus und hält fest, ob und wie schnell sie geantwortet hat.
 export async function messen(fn) {
@@ -22,13 +28,32 @@ async function fehlerAus(antwort) {
 	return e;
 }
 
-export const minuten = (ist, plan) => ist && plan ? Math.round((new Date(ist) - new Date(plan)) / 60000) : null;
 export const zugnummer = (name) => (name || '').match(/\d+/)?.[0] ?? null;
+// Alle Zahlen eines Zugnamens: "MEX16 (19149)" trägt Linie und Zugnummer.
+export const zugnummern = (name) => (name || '').match(/\d+/g) ?? [];
+export const gleicherZug = (a, b) => zugnummern(a).some((n) => zugnummern(b).includes(n));
+
+// Bundesweite Haltestellen-ID (DHID) aus einer Halt-ID von Transitous, etwa
+// "…_de:08111:6115:1:1" → "de:08111:6115". Damit fragt OpenBoards denselben Bahnhof ab.
+export function dhid(haltId) {
+	const teile = String(haltId || '').replace(/^[^_]*_/, '').split(':');
+	return teile.length >= 3 && /^[a-z]{2}$/.test(teile[0]) ? teile.slice(0, 3).join(':') : null;
+}
+
+const glatt = (name) => String(name || '').toLowerCase().replace(/hauptbahnhof/g, 'hbf').replace(/[^a-z0-9äöüß]/g, '');
+
+// Zwei Angaben meinen denselben Bahnhof: gleiche DHID oder gleicher Name.
+export function gleicherHalt(a, b) {
+	if (!a || !b) return false;
+	const [da, db] = [dhid(a.id), dhid(b.id)];
+	if (da && db && da === db) return true;
+	return Boolean(a.name && b.name && glatt(a.name) === glatt(b.name));
+}
 
 // ---------- Transitous ----------
 
 async function transitous(pfad, parameter, signal) {
-	const antwort = await fetch(`${TRANSITOUS}/${pfad}?${new URLSearchParams(parameter)}`, {headers: {'User-Agent': USER_AGENT}, signal});
+	const antwort = await fetch(`${TRANSITOUS}/${pfad}?${new URLSearchParams(parameter)}`, {headers: {'User-Agent': KENNUNG_TRANSITOUS}, signal});
 	if (!antwort.ok) throw await fehlerAus(antwort);
 	// Die Streckengeometrie macht jede Antwort riesig und wird nicht gebraucht.
 	return JSON.parse(await antwort.text(), (schluessel, wert) => schluessel === 'legGeometry' ? undefined : wert);
@@ -41,39 +66,48 @@ const halt = (p) => ({
 	an: p.arrival ?? null,
 	planAb: p.scheduledDeparture ?? null,
 	ab: p.departure ?? null,
-	anVersp: minuten(p.arrival, p.scheduledArrival),
-	abVersp: minuten(p.departure, p.scheduledDeparture),
+	gleis: p.track ?? null,
 	ausfall: Boolean(p.cancelled),
 });
 
-const abschnitte = (verbindung) => verbindung.legs.filter((l) => l.tripId).map((l) => ({
+const abschnitt = (l) => ({
 	zug: l.displayName ?? l.routeShortName ?? null,
 	tripId: l.tripId,
-	von: l.from.name,
-	nach: l.to.name,
+	fern: FERN_ARTEN.has(l.mode),
+	von: l.from.name, vonId: l.from.stopId ?? null,
+	nach: l.to.name, nachId: l.to.stopId ?? null,
 	planAb: l.from.scheduledDeparture, ab: l.from.departure,
 	planAn: l.to.scheduledArrival, an: l.to.arrival,
 	ausfall: Boolean(l.cancelled),
 	echtzeit: Boolean(l.realTime),
-}));
+});
 
 // von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous.
 export async function verbindungen(von, nach, abfahrt, anzahl, signal) {
-	const roh = await transitous('plan', {
+	const roh = await transitous('v5/plan', {
 		fromPlace: von, toPlace: nach,
 		time: new Date(abfahrt).toISOString(),
 		transitModes: 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN',
 		directModes: 'WALK',
 		numItineraries: String(anzahl),
 	}, signal);
-	return {roh, verbindungen: (roh.itineraries || []).map((i) => ({abschnitte: abschnitte(i)}))};
+	return (roh.itineraries || []).map((i) => ({abschnitte: i.legs.filter((l) => l.tripId).map(abschnitt)}));
 }
 
 export async function zuglauf(tripId, signal) {
-	const roh = await transitous('trip', {tripId}, signal);
+	const roh = await transitous('v5/trip', {tripId}, signal);
 	const l = (roh.legs || []).find((x) => x.tripId) || roh.legs?.[0];
 	const halte = l ? [l.from, ...(l.intermediateStops || []), l.to].map(halt) : [];
-	return {roh, zug: l?.displayName ?? null, halte, ausfall: Boolean(l?.cancelled), echtzeit: Boolean(l?.realTime)};
+	return {zug: l?.displayName ?? null, fern: FERN_ARTEN.has(l?.mode), halte, ausfall: Boolean(l?.cancelled), echtzeit: Boolean(l?.realTime)};
+}
+
+// Sucht zu einem Bahnhofsnamen aus dem geteilten Text den Halt bei Transitous.
+export async function haltSuchen(name, signal) {
+	const roh = await transitous('v1/geocode', {text: name, type: 'STOP'}, signal);
+	const halte = roh.filter((t) => t.type === 'STOP');
+	const bahn = halte.filter((t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m)));
+	const t = bahn.find((x) => glatt(x.name) === glatt(name)) ?? halte.find((x) => glatt(x.name) === glatt(name)) ?? bahn[0] ?? halte[0];
+	return t ? {id: t.id, name: t.name, ort: `${t.lat},${t.lon}`} : null;
 }
 
 // ---------- OpenBoards ----------
@@ -83,29 +117,27 @@ export const hatBahnZugang = () => Boolean(process.env.DB_CLIENT_ID && process.e
 const tafelEintrag = (a) => ({
 	zug: `${a.transport?.category ?? ''} ${a.transport?.journeyNumber ?? ''}`.trim(),
 	nummer: a.transport?.journeyNumber != null ? String(a.transport.journeyNumber) : null,
-	planAn: a.timeSchedule ?? null,
-	an: a.time ?? null,
-	verspAn: minuten(a.time, a.timeSchedule),
-	zeitArt: a.timeType ?? null,
+	plan: a.timeSchedule ?? null,
+	zeit: a.time ?? null,
 	gleisPlan: a.platformSchedule?.name ?? null,
 	gleis: a.platform?.name ?? null,
-	// Bisher fiel in keiner gesehenen Antwort ein Zug aus; der Feldname ist ungeprüft.
-	ausfall: Boolean(a.cancelled ?? a.canceled ?? false),
+	// Bisher fiel in keiner gesehenen Antwort ein Zug aus; diese Feldnamen sind ungeprüft.
+	ausfall: Boolean(a.cancelled ?? a.canceled ?? false) || /CANCEL/i.test(a.journeyInfo?.type ?? ''),
 });
 
-// Die Ankunftstafel eines Bahnhofs für die 30 Minuten ab einem Zeitpunkt.
-export async function ankunftstafel(eva, ab, signal) {
-	const antwort = await fetch(`${OPENBOARDS}/arrivals`, {
+// Die Tafel eines Bahnhofs für die 30 Minuten ab einem Zeitpunkt. art: 'arrivals' oder 'departures'.
+export async function tafel(art, bahnhofDhid, ab, signal) {
+	const antwort = await fetch(`${OPENBOARDS}/${art}`, {
 		method: 'POST',
 		headers: {
 			'DB-Client-Id': process.env.DB_CLIENT_ID,
 			'DB-Api-Key': process.env.DB_API_KEY,
 			'Content-Type': 'application/json',
 			'accept': 'application/json',
-			'User-Agent': USER_AGENT,
+			'User-Agent': KENNUNG_NEUTRAL,
 		},
 		body: JSON.stringify({
-			stopPlaceOrStation: {evaNumbers: [eva]},
+			stopPlaceOrStation: {dhids: [bahnhofDhid]},
 			timeWindow: {timeStart: new Date(ab).toISOString()},
 			maxViaStops: 0,
 			maxEntriesPerTransportType: 50,
@@ -115,5 +147,5 @@ export async function ankunftstafel(eva, ab, signal) {
 	});
 	if (!antwort.ok) throw await fehlerAus(antwort);
 	const roh = await antwort.json();
-	return {roh, eintraege: (roh.arrivals || []).map(tafelEintrag)};
+	return (roh[art] || []).map(tafelEintrag);
 }

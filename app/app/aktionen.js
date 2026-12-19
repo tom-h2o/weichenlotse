@@ -1,0 +1,83 @@
+'use server';
+// Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
+import {redirect} from 'next/navigation';
+import {revalidatePath} from 'next/cache';
+import {verlangt, anmelden, abmelden} from '../lib/zugang.js';
+import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
+import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
+import {uebernehmen} from '../lib/lage.js';
+import {runde, datenVon} from '../lib/runde.js';
+
+export async function anmeldenAktion(formular) {
+	redirect(await anmelden(formular.get('code')) ? '/' : '/anmelden?fehler=1');
+}
+
+export async function abmeldenAktion() {
+	await abmelden();
+	redirect('/anmelden');
+}
+
+export async function anlegenAktion(formular) {
+	const person = await verlangt();
+	let id;
+	try {
+		id = await anlegen(person, String(formular.get('text') || ''));
+	} catch (e) {
+		redirect(`/neu?fehler=${encodeURIComponent(String(e?.message || e).slice(0, 300))}`);
+	}
+	redirect(`/reise/${id}/ticket`);
+}
+
+export async function ticketAktion(id, formular) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	const aufTicket = formular.getAll('zug').map(Number);
+	await reiseAendern(id, {daten: ticketZuordnen(reise, aufTicket, formular.get('art')), status: 'bereit'});
+	await vermerken(id, 'ticket-zugeordnet', {aufTicket, art: formular.get('art')});
+	redirect(`/reise/${id}`);
+}
+
+// Handschalter: laut Bahn ist die Zugbindung aufgehoben, etwa nach einer Durchsage.
+export async function handschalterAktion(id, an) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	await reiseAendern(id, {zustand: {...reise.zustand, handschalter: an}});
+	await vermerken(id, 'handschalter', {an});
+	await runde({...reise, zustand: {...reise.zustand, handschalter: an}}).catch(() => null);
+	revalidatePath(`/reise/${id}`);
+}
+
+// "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans.
+export async function nehmenAktion(id, optionId) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	const lage = (await letzteLagen(id, 1))[0]?.lage;
+	const option = lage?.alternativen.find((o) => o.id === optionId);
+	if (!reise || !option) redirect(`/reise/${id}`);
+
+	const abschnitte = uebernehmen(reise, lage, option);
+	// Für den Rückblick: der bisherige Plan und die anderen gezeigten Optionen werden weiterverfolgt.
+	const bisher = reise.abschnitte.at(-1);
+	const verfolgt = [
+		...(reise.zustand.verfolgt || []),
+		{name: 'bisheriger Plan', zuege: reise.abschnitte.slice(lage.aktuell).map((a) => a.zug), tripId: bisher.tripId, ziel: reise.zielHalt, ankunft: lage.ankunft.erwartet, beiWahl: lage.ankunft.erwartet, angekommen: false},
+		...lage.alternativen.filter((o) => o.id !== optionId).slice(0, 2).map((o) => ({
+			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
+			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
+		})),
+	].filter((e) => e.tripId).slice(-3);
+	const zustand = {...reise.zustand, suchen: {}, verfolgt};
+	const daten = {...datenVon(reise), abschnitte};
+	await reiseAendern(id, {daten, zustand});
+	await vermerken(id, 'gewählt', {ausstieg: option.ausstieg.name, zuege: option.abschnitte.map((a) => a.zug), ankunft: option.ankunft, ampel: option.ampel, erlaubt: option.erlaubt});
+	await runde({...reise, ...daten, zustand}).catch(() => null);
+	redirect(`/reise/${id}`);
+}
+
+export async function loeschenAktion(id) {
+	const person = await verlangt();
+	await reiseLoeschen(id, person);
+	redirect('/');
+}
