@@ -4,6 +4,8 @@ import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import * as passkey from '../lib/passkey.js';
+import * as push from '../lib/push.js';
+import {aboAnlegen, aboLoeschen} from '../lib/speicher.js';
 import {passkeyLoeschen} from '../lib/speicher.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
@@ -141,4 +143,25 @@ export async function neuBerechnenAktion(id) {
 	}
 	revalidatePath(`/reise/${id}`);
 	return {ok: true};
+}
+
+// Push: öffentlichen Schlüssel holen, Gerät an- und abmelden, Probenachricht schicken.
+export async function pushSchluesselAktion() {
+	await verlangt();
+	return push.oeffentlich();
+}
+export async function pushAnmeldenAktion(abo) {
+	const wer = await verlangt();
+	const endpoint = String(abo?.endpoint || ''), p256dh = String(abo?.keys?.p256dh || ''), auth = String(abo?.keys?.auth || '');
+	if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) return {ok: false};
+	await aboAnlegen(wer, {endpoint, p256dh, auth});
+	return {ok: true};
+}
+export async function pushAbmeldenAktion(endpoint) {
+	await aboLoeschen(String(endpoint || ''), await verlangt());
+	return {ok: true};
+}
+export async function pushProbeAktion() {
+	const wer = await verlangt();
+	return push.senden(wer, {titel: 'Weichenlotse', text: 'Probe: So meldet sich die App, wenn auf deiner Reise etwas kippt.', adresse: '/', kennung: 'probe'});
 }

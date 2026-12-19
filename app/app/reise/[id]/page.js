@@ -28,7 +28,7 @@ const TICKET = {
 };
 const TICKET_FARBE = {gilt: 'unbekannt', eigene: 'knapp', aufgehoben: 'sicher', flex: 'sicher'};
 
-function Zug({p}) {
+function Zug({p, jetzt}) {
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
 			<span className="name">{p.zug} {p.ausfall && <span className="ampel unwahrscheinlich">fällt aus</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
@@ -36,6 +36,19 @@ function Zug({p}) {
 			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
 			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
+			{p.halte?.length > 2 && (
+				<details className="halt strecke">
+					<summary>{p.halte.length - 2} Zwischenhalte{p.richtung ? `, Richtung ${p.richtung}` : ''}</summary>
+					<ol>
+						{p.halte.map((h, i) => (
+							<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
+								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /></span>
+								<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
+							</li>
+						))}
+					</ol>
+				</details>
+			)}
 		</div>
 	);
 }
@@ -163,7 +176,7 @@ export default async function Reise({params}) {
 			<div className="karte">
 				{lage.plan.map((p, i) => (
 					<div key={i}>
-						<Zug p={p} />
+						<Zug p={p} jetzt={new Date(lage.zeit)} />
 						{p.umstieg && (
 							<div className="umstieg">
 								Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}
