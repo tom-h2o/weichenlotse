@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {headers} from 'next/headers';
 import {verlangt} from '../../lib/zugang.js';
 import {zugaengeVon, passkeysVon, hatDeutschlandticket} from '../../lib/speicher.js';
 import {DeutschlandticketSchalter} from './dticket.js';
@@ -8,6 +9,7 @@ import {passkeyLoeschenAktion, abmeldenAktion} from '../aktionen.js';
 import {Kopf, Leiste} from '../rahmen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
+import {CodeAnleitung} from './codeanleitung.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
 import {istAdmin} from '../../lib/admin.js';
 import {WeiterSymbol} from '../rahmen.js';
@@ -50,6 +52,7 @@ export default async function Zugang({searchParams}) {
 				<p>Der einfache Kurzbefehl braucht keinen Code: <Link href="/kurzbefehl">{await kurzbefehlLink() ? 'fertig hinzufügen oder selbst bauen' : 'Anleitung in sieben Schritten'}</Link>.</p>
 				<p className="leise">Nur wer die Reise ohne Safari direkt anlegen lassen will (Schnittstelle <code>/api/reise</code>), braucht einen eigenen Code.{kurz ? ` Es gibt einen vom ${tag(kurz.angelegt)}; ein neuer ersetzt ihn.` : ''}</p>
 				<Kurzbefehl />
+				<CodeAnleitung adresse={`https://${(await headers()).get('host')}/api/reise`} />
 			</div>
 			<h2>Weitere Person einladen</h2>
 			<div className="karte">
