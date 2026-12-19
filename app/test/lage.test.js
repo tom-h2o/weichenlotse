@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, abfahrtAusfaelle} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -215,7 +215,7 @@ test('nachAusstieg: Gruppen nach Bahnhof, früheste Ankunft zuerst', () => {
 
 test('DB meldet Halt entfällt am Einstieg des Anschlusses: Umstieg unwahrscheinlich, weiter mit dem nächsten Zug', () => {
 	const r = reise();
-	const mitAusfall = abfahrtAusfaelle(r.abschnitte, laeufe(0), {1: {ausfall: true}});
+	const mitAusfall = bahnEinarbeiten(r.abschnitte, laeufe(0), {abfahrten: {1: {ausfall: true}}});
 	const l = berechne({reise: r, laeufe: mitAusfall, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
 	assert.equal(l.plan[1].ausfall, true);
 	assert.equal(l.plan[0].umstieg.ampel, 'unwahrscheinlich');
@@ -223,15 +223,54 @@ test('DB meldet Halt entfällt am Einstieg des Anschlusses: Umstieg unwahrschein
 	assert.ok(!l.alternativen.some((o) => o.abschnitte[0].zug === 'RE 2'), 'der ausfallende Zug ist keine Alternative');
 });
 
-test('abfahrtAusfaelle: ohne Meldung unverändert, ohne Zuglauf trotzdem Ausfall', () => {
+test('bahnEinarbeiten Ausfall: ohne Meldung unverändert, ohne Zuglauf trotzdem Ausfall', () => {
 	const r = reise();
 	const l = laeufe(0);
-	assert.deepEqual(abfahrtAusfaelle(r.abschnitte, l, {}), l);
-	assert.deepEqual(abfahrtAusfaelle(r.abschnitte, l, {1: {ausfall: false}}), l);
-	const ohneLauf = abfahrtAusfaelle(r.abschnitte, [l[0], null], {1: {ausfall: true}});
+	assert.deepEqual(bahnEinarbeiten(r.abschnitte, l, {abfahrten: {}}), l);
+	assert.deepEqual(bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {ausfall: false}}}), l);
+	const ohneLauf = bahnEinarbeiten(r.abschnitte, [l[0], null], {abfahrten: {1: {ausfall: true}}});
 	assert.equal(ohneLauf[1].ausfall, true);
 	// Nur der Einstieg ist betroffen, nicht die übrigen Halte des Zugs.
-	const mit = abfahrtAusfaelle(r.abschnitte, l, {1: {ausfall: true}});
+	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {ausfall: true}}});
 	assert.deepEqual(mit[1].halte.map((h) => h.ausfall), [true, false]);
 	assert.equal(l[1].halte[0].ausfall, false, 'Eingabe bleibt unverändert');
+});
+
+// Halte ohne Echtzeit bei Transitous (NO_RT_DATA), obwohl der Zug als Ganzes Echtzeit hat.
+const ohneEchtzeit = (lauf) => ({...lauf, halte: lauf.halte.map((h) => ({...h, echtzeit: false}))});
+
+test('bahnEinarbeiten: Prognose der Bahn füllt Halte ohne Echtzeit, Umstieg rechnet damit', () => {
+	const r = reise();
+	const l = [laeufe(0)[0], ohneEchtzeit(laeufe(0)[1])];
+	// Die Bahn erwartet RE 2 in C um +26 (Abfahrt plan 135).
+	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	assert.equal(mit[1].halte[0].ab, z(161));
+	assert.equal(mit[1].halte[0].echtzeit, true);
+	const lage = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(lage.plan[0].umstieg.pufferMin, 41);
+	assert.equal(lage.plan[1].verspAb, 26);
+});
+
+test('bahnEinarbeiten: Ankunft am Ausstieg laut Bahn, wenn Transitous dort nichts weiß', () => {
+	const r = reise();
+	const l = [ohneEchtzeit(laeufe(0)[0]), laeufe(0)[1]];
+	const mit = bahnEinarbeiten(r.abschnitte, l, {ankuenfte: {0: {plan: z(120), zeit: z(140), ausfall: false}}});
+	assert.equal(mit[0].halte[2].an, z(140));
+	const lage = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(lage.plan[0].umstieg.ampel, 'unwahrscheinlich', 'RE 2 fährt 135, ICE kommt 140');
+});
+
+test('bahnEinarbeiten: Echtzeit von Transitous am Halt hat Vorrang', () => {
+	const r = reise();
+	const l = laeufe(0, 5);
+	const mit = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: {plan: z(135), zeit: z(161), ausfall: false}}});
+	assert.equal(mit[1].halte[0].ab, l[1].halte[0].ab);
+});
+
+test('Echtzeit je Halt: Zug mit Echtzeit, aber nicht am Einstieg, gilt dort als ohne Echtzeit', () => {
+	const r = reise();
+	const l = [laeufe(0)[0], ohneEchtzeit(laeufe(0)[1])];
+	const lage = berechne({reise: r, laeufe: l, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(lage.plan[0].echtzeit, true);
+	assert.equal(lage.plan[1].echtzeit, false);
 });

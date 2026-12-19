@@ -33,6 +33,8 @@ function abschnittLage(a, lauf, jetzt) {
 	const an = anH?.an ?? anH?.planAn ?? a.planAn;
 	const ausfall = Boolean(lauf?.ausfall || abH?.ausfall || anH?.ausfall);
 	const status = ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
+	// Echtzeit zählt am Halt: Ein Zug kann unterwegs aus der Echtzeit fallen (bei Transitous NO_RT_DATA).
+	const echtzeitAm = (h) => Boolean(h && (h.echtzeit ?? lauf?.echtzeit));
 	// Die Halte, an denen man noch aussteigen kann, einschließlich des geplanten Ausstiegs.
 	const kommende = iAb >= 0 && iAn >= 0
 		? halte.slice(iAb + 1, iAn + 1).filter((h) => !h.ausfall && ms(h.an ?? h.planAn) > jetzt)
@@ -51,7 +53,7 @@ function abschnittLage(a, lauf, jetzt) {
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
 		gleisAb: abH?.gleis ?? a.gleisAb ?? null, gleisAn: anH?.gleis ?? a.gleisAn ?? null,
-		ausfall, status, echtzeit: Boolean(lauf?.echtzeit), gefunden: Boolean(lauf && abH && anH),
+		ausfall, status, echtzeit: status === 'kommt' ? echtzeitAm(abH) : echtzeitAm(anH), gefunden: Boolean(lauf && abH && anH),
 		kommende,
 	};
 }
@@ -123,16 +125,27 @@ function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTic
 	return {erlaubt: true, vermerk};
 }
 
-// Die Abfahrtstafel der Bahn am Einstieg weiß manchmal mehr als der Zuglauf: „Halt entfällt“.
-// abfahrten: {Index des Abschnitts: Eintrag der Tafel}. Für einen gemeldeten Ausfall wird der
-// Einstieg im Zuglauf als ausgefallen markiert; ohne Zuglauf fällt der ganze Abschnitt aus.
-export function abfahrtAusfaelle(abschnitte, laeufe, abfahrten) {
+// Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, oder eine
+// Prognose, wo Transitous am Halt keine Echtzeit hat (NO_RT_DATA). abfahrten/ankuenfte: {Index des
+// Abschnitts: Eintrag der Tafel} am Einstieg bzw. Ausstieg. Echtzeit von Transitous am Halt hat Vorrang.
+export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}} = {}) {
 	return laeufe.map((lauf, i) => {
-		if (!abfahrten?.[i]?.ausfall) return lauf;
-		if (!lauf) return {halte: [], ausfall: true, echtzeit: false};
+		const ab = abfahrten[i], an = ankuenfte[i];
+		if (!ab && !an) return lauf;
+		if (!lauf) return ab?.ausfall ? {halte: [], ausfall: true, echtzeit: false} : lauf;
 		const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitte[i].von));
-		if (iAb < 0) return {...lauf, ausfall: true};
-		return {...lauf, halte: lauf.halte.map((h, j) => j === iAb ? {...h, ausfall: true} : h)};
+		const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitte[i].nach));
+		if (ab?.ausfall && iAb < 0) return {...lauf, ausfall: true};
+		const hatEchtzeit = (h) => h.echtzeit ?? Boolean(lauf.echtzeit);
+		const prognose = (e) => e && !e.ausfall && e.zeit && e.zeitArt !== 'SCHEDULE';
+		const halte = lauf.halte.map((h, j) => {
+			if (j === iAb && ab?.ausfall) return {...h, ausfall: true};
+			if (j === iAn && an?.ausfall) return {...h, ausfall: true};
+			if (j === iAb && prognose(ab) && !hatEchtzeit(h)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
+			if (j === iAn && prognose(an) && !hatEchtzeit(h)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
+			return h;
+		});
+		return {...lauf, halte};
 	});
 }
 

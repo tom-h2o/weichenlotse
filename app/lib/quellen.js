@@ -59,6 +59,12 @@ async function transitous(pfad, parameter, signal) {
 	return JSON.parse(await antwort.text(), (schluessel, wert) => schluessel === 'legGeometry' ? undefined : wert);
 }
 
+export function echtzeitAmHalt(p) {
+	const grund = p.departureTimestampReason ?? p.arrivalTimestampReason;
+	if (!grund) return undefined;
+	return !/NO_RT_DATA|SCHEDULED/.test(grund);
+}
+
 const halt = (p) => ({
 	id: p.stopId ?? null,
 	name: p.name ?? null,
@@ -68,6 +74,8 @@ const halt = (p) => ({
 	ab: p.departure ?? null,
 	gleis: p.track ?? null,
 	ausfall: Boolean(p.cancelled),
+	// Ohne Angabe gilt, was der Zug als Ganzes hat; NO_RT_DATA heißt: an diesem Halt nur Fahrplan.
+	echtzeit: echtzeitAmHalt(p),
 });
 
 const abschnitt = (l) => ({
@@ -139,6 +147,8 @@ const tafelEintrag = (a) => ({
 	zeit: a.time ?? null,
 	gleisPlan: a.platformSchedule?.name ?? null,
 	gleis: a.platform?.name ?? null,
+	// Art der Zeit, falls die Tafel sie nennt (etwa SCHEDULE ohne Prognose). Feldname ungeprüft.
+	zeitArt: a.timeType ?? null,
 	// Bisher fiel in keiner gesehenen Antwort ein Zug aus; diese Feldnamen sind ungeprüft.
 	ausfall: Boolean(a.cancelled ?? a.canceled ?? false) || /CANCEL/i.test(a.journeyInfo?.type ?? ''),
 });
