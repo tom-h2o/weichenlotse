@@ -687,3 +687,27 @@ test('gebuchte Verbindung: hält ein gebuchter Zug laut Bahn nicht am Ausstieg, 
 	assert.equal(g.zurueck, false);
 	assert.equal(g.grund, 'RE 2 hält laut Bahn nicht in Bahnhof E.');
 });
+
+// 19.12.2026, 23:37: ICE 552 hält nicht in Bonn; um die Planzeit in Bonn galt er als angekommen, die Reise als beendet.
+test('Ausstieg entfällt: Nach dessen Planzeit gilt der Zug nicht als angekommen, der Plan bleibt geplatzt', () => {
+	const r = reise(false);
+	const spaet = new Date(z(125)).getTime();
+	for (const eintrag of [{fehlt: true}, {ausfall: true}]) {
+		const mit = bahnEinarbeiten(r.abschnitte, laeufe(0), {ankuenfte: {0: eintrag}});
+		const l = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt: spaet});
+		assert.notEqual(l.plan[0].status, 'fertig', JSON.stringify(eintrag));
+		assert.equal(l.aktuell, 0);
+		assert.equal(l.beendet, false);
+		assert.equal(l.ankunft.geplatzt, true);
+	}
+});
+
+test('Alternativen: liegt keine erlaubte innerhalb einer Stunde, bleibt die früheste sichtbar', () => {
+	const r = reise(true, 'flexpreis');
+	const weit = [{halt: H('B'), zeit: z(30), verbindungen: [
+		{abschnitte: [leg('RE 7', 't7', false, 'B', 75, 'E', 290)]},
+		{abschnitte: [leg('RE 8', 't8', false, 'B', 95, 'E', 320)]},
+	]}];
+	const l = berechne({reise: r, laeufe: laeufe(0), suchen: weit, bahn: {}, verlauf: [], jetzt});
+	assert.deepEqual(l.alternativen.map((o) => o.abschnitte[0].zug), ['RE 7']);
+});

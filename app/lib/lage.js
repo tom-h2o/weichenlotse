@@ -37,7 +37,8 @@ function abschnittLage(a, lauf, jetzt) {
 	const haltFehlt = Boolean(anH?.fehlt) && !lauf?.ausfall && !abH?.ausfall;
 	const vorher = haltFehlt ? halte.slice(iAb + 1, iAn).filter((h) => !h.ausfall).at(-1) : null;
 	const ersatz = vorher ? {id: vorher.id, name: vorher.name, an: vorher.an ?? vorher.planAn} : null;
-	const status = ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
+	// Entfällt der Ausstieg, kommt der Zug dort nie an: Seine Planzeit dort macht ihn nicht „fertig“.
+	const status = !anH?.ausfall && ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
 	// Echtzeit zählt am Halt: Ein Zug kann unterwegs aus der Echtzeit fallen (bei Transitous NO_RT_DATA).
 	const echtzeitAm = (h) => Boolean(h && (h.echtzeit ?? lauf?.echtzeit));
 	// Woher die Zeit stammt: Tafel der Bahn, Echtzeit von Transitous, geschätzt oder nur Fahrplan.
@@ -509,7 +510,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	}).sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 	// Erlaubte Optionen, die höchstens eine Stunde später ankommen als erwartet; gesperrte nur, wenn sie schneller wären.
 	// Ist die Ankunft offen, zählt jede.
-	const erlaubte = fertig.filter((o) => o.erlaubt && (o.gewinnMin == null || o.gewinnMin >= -MAX_SPAETER_MIN)).slice(0, MAX_ERLAUBT);
+	// Liegt keine erlaubte in dieser Stunde (nachts, letzte Verbindungen), bleibt die früheste sichtbar.
+	const naheErlaubte = fertig.filter((o) => o.erlaubt && (o.gewinnMin == null || o.gewinnMin >= -MAX_SPAETER_MIN)).slice(0, MAX_ERLAUBT);
+	const erlaubte = naheErlaubte.length ? naheErlaubte : fertig.filter((o) => o.erlaubt).slice(0, 1);
 	const gesperrte = fertig.filter((o) => !o.erlaubt && (o.gewinnMin == null || o.gewinnMin > 0)).slice(0, MAX_GESPERRT);
 	const alternativen = [...erlaubte, ...gesperrte].sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 
