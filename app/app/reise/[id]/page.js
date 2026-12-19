@@ -5,7 +5,7 @@ import {verlangt} from '../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, hatDeutschlandticket} from '../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
-import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../../../lib/lage.js';
+import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, spaeterText} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
@@ -64,7 +64,10 @@ function Alternative({o, reiseId, erwartet}) {
 					<span><span className="gross">{uhr(o.ankunft)}</span> <span className={gewinn > 0 ? 'frueh' : 'leise'}>{gewinn > 0 ? `${gewinn} min früher` : gewinn < 0 ? `${-gewinn} min später` : 'gleiche Ankunft'}</span></span>
 					<Ampel farbe={o.ampel} />
 				</div>
-				<div>Ab <strong>{o.ausstieg.name}</strong> mit {o.abschnitte.map((a) => a.zug).join(', dann ')}</div>
+				<div>
+					Ab <strong>{o.ausstieg.name}</strong>{' '}
+					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}{i > 0 ? <><Zeit plan={a.planAb} ist={a.ab} /> {a.zug}</> : <><Zeit plan={a.planAb} ist={a.ab} /> mit {a.zug}</>}</span>)}
+				</div>
 				<div className="leise">
 					{o.pufferMin} min Puffer
 					{o.zusatzUmstiege > 0 && ` · ${o.zusatzUmstiege} zusätzlicher Umstieg`}
@@ -193,7 +196,12 @@ export default async function Reise({params}) {
 
 			<h2>Alternativen</h2>
 			{!lage.alternativen.length && <p className="karte leise">Keine andere Verbindung gefunden, die höchstens eine Stunde später ankommt.</p>}
-			{lage.alternativen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+			{nachAusstieg(lage.alternativen).map((g) => (
+				<section key={g.ausstieg.id ?? g.ausstieg.name}>
+					<h3>Aussteigen in {g.ausstieg.name}</h3>
+					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+				</section>
+			))}
 
 			<NeuBerechnen id={id} />
 			<p className="leise">

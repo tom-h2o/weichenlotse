@@ -364,3 +364,15 @@ export function uebernehmen(reise, lage, alternative) {
 export const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
 export const sichtbareLage = (letzte, abfahrt, jetzt = Date.now()) =>
 	letzte && jetzt >= new Date(abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS ? letzte : null;
+
+// Alternativen nach dem Bahnhof, an dem man aussteigen müsste. Die Gruppe mit der frühesten
+// Ankunft steht oben, innerhalb einer Gruppe wird nach Ankunft sortiert.
+export function nachAusstieg(alternativen) {
+	const gruppen = [];
+	for (const o of [...alternativen].sort((a, b) => ms(a.ankunft) - ms(b.ankunft))) {
+		const g = gruppen.find((x) => gleicherHalt(x.ausstieg, o.ausstieg));
+		if (g) g.optionen.push(o);
+		else gruppen.push({ausstieg: o.ausstieg, optionen: [o]});
+	}
+	return gruppen;
+}

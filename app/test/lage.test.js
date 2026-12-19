@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -201,4 +201,14 @@ test('sichtbareLage: vor dem Beobachtungsbeginn keine gespeicherte Lage zeigen',
 	assert.equal(sichtbareLage(letzte, z(0), new Date(z(-121)).getTime()), null);
 	assert.equal(sichtbareLage(letzte, z(0), new Date(z(-120)).getTime()), letzte);
 	assert.equal(sichtbareLage(null, z(0), new Date(z(10)).getTime()), null);
+});
+
+test('nachAusstieg: Gruppen nach Bahnhof, früheste Ankunft zuerst', () => {
+	const o = (k, an, id = H(k).id) => ({id: `${k}${an}`, ausstieg: {id, name: `Bahnhof ${k}`}, ankunft: z(an)});
+	const gruppen = nachAusstieg([o('B', 150), o('C', 140), o('B', 130, 'y_de:01:B'), o('C', 160)]);
+	assert.deepEqual(gruppen.map((g) => [g.ausstieg.name, g.optionen.map((x) => x.ankunft)]), [
+		['Bahnhof B', [z(130), z(150)]],
+		['Bahnhof C', [z(140), z(160)]],
+	]);
+	assert.deepEqual(nachAusstieg([]), []);
 });
