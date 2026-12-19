@@ -15,6 +15,10 @@ const ALLE_ORTE_JEDE = 3;
 const ORTE_BEI_UNRUHE = 2;
 const UNRUHE_AB_MIN = 5;
 const TAFEL_VORLAUF_MIN = 10;
+// Eine Tafel reicht etwa eine halbe Stunde, gerechnet mit der tatsächlichen Zeit: ICE 552 mit +38 stand
+// ab 23:27 nicht auf der Bonner Tafel (plan 23:37). Fehlt der Zug auf einer Tafel mit Einträgen, wird
+// in Schritten später nachgefragt.
+const NACHFRAGEN_MIN = [30, 60, 90];
 const NACHLAUF_MIN = 5;
 // Die Tafeln der Bahn werden für alle Züge der Reise gefragt: Die Bahn hat ihre Prognose für den
 // Ausstieg oft Stunden vorher (ICE 552: Köln +26 schon um 18:45 für 23:14). Die Grenze von zwölf
@@ -23,8 +27,10 @@ const ABFAHRT_VORSCHAU_MIN = 12 * 60;
 // Nach der Planzeit weiter fragen: Ein verspäteter Zug ist noch nicht ab- oder angekommen.
 const TAFEL_RUECKBLICK_MIN = 90;
 
-// Open Boards erlaubt 10 Anfragen pro Sekunde; mehr als fünf gleichzeitig fragt die Runde nicht.
+// Open Boards erlaubt 10 Anfragen pro Sekunde; mehr als fünf gleichzeitig fragt die App nicht, auch
+// nicht, wenn zwei Runden zugleich laufen (etwa zweimal dieselbe Seite). Bei 429 einmal nachfragen.
 const TAFELN_GLEICHZEITIG = 5;
+const NOCHMAL_NACH_MS = 1200;
 
 const schluessel = (halt) => dhid(halt.id) ?? halt.name;
 
@@ -37,6 +43,14 @@ function schranke(n) {
 		laufend += 1;
 		try { return await aufgabe(); } finally { laufend -= 1; wartend.shift()?.(); }
 	};
+}
+const tafelSchranke = schranke(TAFELN_GLEICHZEITIG);
+
+async function tafelHolen(art, ort, ab) {
+	const r = await tafelSchranke(() => messen((signal) => tafel(art, ort, ab, signal)));
+	if (r.status !== 429) return r;
+	await new Promise((weiter) => setTimeout(weiter, NOCHMAL_NACH_MS));
+	return tafelSchranke(() => messen((signal) => tafel(art, ort, ab, signal)));
 }
 
 // Verfolgt eine nicht genommene Option bis zu ihrer Ankunft, für den Rückblick.
@@ -83,16 +97,25 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Sie kennen „Halt entfällt“ und haben eine Prognose, wo Transitous am Halt keine Echtzeit hat.
 	const abfahrten = {}, ankuenfte = {}, zwischen = {};
 	const tafelFehler = [];
-	const begrenzt = schranke(TAFELN_GLEICHZEITIG);
-	const tafelHolen = (art, ort, ab) => begrenzt(() => messen((signal) => tafel(art, ort, ab, signal)));
 	const fragen = async (art, a, i, ort, zeit, ablegen) => {
-		const r = await tafelHolen(art, ort, zeit - TAFEL_VORLAUF_MIN * 60000);
-		if (!r.ok) { tafelFehler.push({zug: a.zug, art, ort, fehler: r.fehler, status: r.status}); return; }
 		// Die Tafel kennt die Zugnummer; bei "MEX16 (19149)" ist das die letzte Zahl.
 		const nummern = zugnummern(a.zugLang ?? a.zug).reverse();
-		const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
-		console.log('tafel', art, a.zug, ort, treffer ? `${treffer.zeitArt} plan ${treffer.plan} zeit ${treffer.zeit}${treffer.ausfall ? ' Ausfall' : ''}` : `ohne Treffer unter ${r.daten.length}`);
-		if (treffer) ablegen(treffer);
+		const start = zeit - TAFEL_VORLAUF_MIN * 60000;
+		let gesehen = 0;
+		for (const spaeter of [0, ...NACHFRAGEN_MIN]) {
+			const r = await tafelHolen(art, ort, start + spaeter * 60000);
+			if (!r.ok) { tafelFehler.push({zug: a.zug, art, ort, fehler: r.fehler, status: r.status}); return; }
+			const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
+			if (treffer) {
+				console.log('tafel', art, a.zug, ort, `${treffer.zeitArt} plan ${treffer.plan} zeit ${treffer.zeit}${treffer.ausfall ? ' Ausfall' : ''}${spaeter ? ` (+${spaeter} nachgefragt)` : ''}`);
+				ablegen(treffer);
+				return;
+			}
+			gesehen += r.daten.length;
+			// Eine leere Tafel heißt: falscher Bahnhof oder nichts los; später fragen hilft dann nicht.
+			if (!r.daten.length) break;
+		}
+		console.log('tafel', art, a.zug, ort, `ohne Treffer unter ${gesehen}`);
 	};
 	// Abfahrt am Einstieg und Ankunft am Ausstieg, solange der Zug im Fenster liegt.
 	const fenster = (a, i, ablegenAb, ablegenAn) => {
@@ -124,16 +147,27 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	let laeufeGebucht = null;
 	const ursprung = reise.planUrsprung;
 	if (ursprung?.length && abweichungVomGebuchten(reise.abschnitte, ursprung) >= 0) {
-		const gAb = {}, gAn = {};
+		const gAb = {}, gAn = {}, gZw = {};
 		const roh = await Promise.all(ursprung.map(async (a, k) => {
 			const i = reise.abschnitte.findIndex((b) => gleicheFahrt(a, b));
 			if (i >= 0) return laeufe[i];
 			if (!a.tripId) return null;
 			const tafeln = hatBahnZugang() ? fenster(a, k, (e) => { gAb[k] = e; }, (e) => { gAn[k] = e; }) : [];
 			const [r] = await Promise.all([messen((signal) => zuglauf(a.tripId, signal)), ...tafeln]);
-			return r.ok ? {...r.daten, zeit: new Date().toISOString()} : null;
+			if (!r.ok) return null;
+			// Fährt derselbe Zug auch im Plan, kennt die Runde schon Werte der Bahn: Ankunft am Ausstieg
+			// des Plans (ICE 552: Köln) und an dessen kommenden Halten. Sie gelten auch hier.
+			const j = reise.abschnitte.findIndex((b) => b.tripId && b.tripId === a.tripId);
+			if (j >= 0) {
+				const lauf = r.daten;
+				const bekannt = [...(zwischen[j] ?? []).map((z) => ({halt: zuglaeufe[j]?.halte[z.index], eintrag: z.eintrag})),
+					...(ankuenfte[j] ? [{halt: reise.abschnitte[j].nach, eintrag: ankuenfte[j]}] : [])];
+				gZw[k] = bekannt.map((b) => ({index: lauf.halte.findIndex((h) => b.halt && gleicherHalt(h, b.halt)), eintrag: b.eintrag}))
+					.filter((b) => b.index >= 0);
+			}
+			return {...r.daten, zeit: new Date().toISOString()};
 		}));
-		laeufeGebucht = bahnEinarbeiten(ursprung, roh, {abfahrten: gAb, ankuenfte: gAn});
+		laeufeGebucht = bahnEinarbeiten(ursprung, roh, {abfahrten: gAb, ankuenfte: gAn, zwischen: gZw});
 	}
 
 	// Von welchen Orten aus diese Runde gesucht wird.
@@ -181,6 +215,8 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		if (geaendert.length) console.log('safety net', s.halt.name, JSON.stringify(safetyNet.at(-1).geaendert));
 		return {...s, verbindungen: korrigiert};
 	}));
+
+	if (tafelFehler.length) console.log('tafel fehler', JSON.stringify(tafelFehler).slice(0, 1500));
 
 	// Die Prognose der Bahn je Zug am Ausstieg, für die Zugbindung.
 	const bahn = {};
