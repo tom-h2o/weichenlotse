@@ -3,7 +3,7 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, bahnEinarbeiten, kommendeHalte, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelNoetig, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
+import {berechne, planLage, bahnEinarbeiten, kommendeHalte, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fahrtFinden} from './anlegen.js';
 import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
 
@@ -158,17 +158,24 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		}
 	}
 
-	// Safety Net, jede Runde: Fährt der erste Zug einer gefundenen Verbindung ohne Echtzeit um die eigene
-	// Ankunft herum, zeigt die Abfahrtstafel der Bahn, ob er verspätet ist oder ausfällt. Die gespeicherte
+	// Safety Net, jede Runde: Fährt der erste Zug einer gefundenen Verbindung um die eigene Ankunft herum,
+	// zeigt die Abfahrtstafel der Bahn, ob er verspätet ist oder ausfällt. Die gespeicherte
 	// Suche bleibt, wie Transitous sie lieferte; korrigiert wird nur, was in die Lage geht.
 	const safetyNet = [];
 	const suchenFuerLage = await Promise.all(Object.values(zustand.suchen).map(async (s) => {
 		const ort = orte.find((o) => gleicherHalt(o.halt, s.halt));
 		const bahnhof = dhid(s.halt.id);
-		if (!hatBahnZugang() || !ort?.an || !bahnhof || !tafelNoetig(s.verbindungen, ort.an)) return s;
-		const r = await tafelHolen('departures', bahnhof, new Date(ort.an).getTime() - SAFETY_NET_VORLAUF_MIN * 60000);
-		if (!r.ok) { tafelFehler.push({art: 'departures', ort: bahnhof, safetyNet: true, fehler: r.fehler, status: r.status}); return s; }
-		const korrigiert = tafelAufVerbindungen(s.verbindungen, r.daten);
+		const starts = hatBahnZugang() && ort?.an && bahnhof ? tafelStarts(s.verbindungen, ort.an) : [];
+		if (!starts.length) return s;
+		const eintraege = [];
+		for (const r of await Promise.all(starts.map((t) => tafelHolen('departures', bahnhof, t)))) {
+			if (!r.ok) { tafelFehler.push({art: 'departures', ort: bahnhof, safetyNet: true, fehler: r.fehler, status: r.status}); continue; }
+			eintraege.push(...r.daten);
+			// Wie weit eine Tafel reicht, ist ungeprüft: die Spanne der Planzeiten mitschreiben.
+			const plan = r.daten.map((e) => e.plan).filter(Boolean).sort();
+			console.log('safety net tafel', s.halt.name, r.daten.length, plan[0] ?? '-', plan.at(-1) ?? '-');
+		}
+		const korrigiert = tafelAufVerbindungen(s.verbindungen, eintraege);
 		const geaendert = korrigiert.filter((v, k) => v !== s.verbindungen[k]).map((v) => v.abschnitte[0]);
 		safetyNet.push({halt: s.halt.name, geaendert: geaendert.map((a) => ({zug: a.zug, planAb: a.planAb, ab: a.ab, ausfall: a.ausfall}))});
 		if (geaendert.length) console.log('safety net', s.halt.name, JSON.stringify(safetyNet.at(-1).geaendert));

@@ -211,19 +211,28 @@ export function kommendeHalte(abschnitt, lauf, jetzt = Date.now()) {
 export const naechsterHalt = (abschnitt, lauf, jetzt = Date.now()) => kommendeHalte(abschnitt, lauf, jetzt)[0] ?? -1;
 
 // Safety Net für die Alternativen: Züge ohne Echtzeit bei Transitous gelten mit ihrer Fahrplanzeit
-// und scheinen weg, obwohl sie Verspätung haben. Die Suche beginnt deshalb früher, und für solche Züge
-// fragt die Runde die Abfahrtstafel der Bahn am Suchort.
+// und scheinen weg, obwohl sie Verspätung haben; und Transitous kennt nicht jeden entfallenen Halt
+// (RE8 19087, Würzburg, 19.12.2026). Die Suche beginnt deshalb früher, und die Runde fragt die
+// Abfahrtstafel der Bahn am Suchort.
 export const SAFETY_NET_VORLAUF_MIN = 15;
 const SAFETY_NET_NACHLAUF_MIN = 30;
 
-// Lohnt die Tafel? Ein erster Zug ohne Echtzeit fährt laut Fahrplan bis 30 Minuten nach der eigenen Ankunft.
-export function tafelNoetig(verbindungen, eigenAn) {
+// Ab wann die Tafel zu fragen ist: je Gruppe erster Züge, die laut Fahrplan bis 30 Minuten nach der
+// eigenen Ankunft fahren, kurz vor dem frühesten. Eine Tafel reicht sicher 20 Minuten weit; liegen
+// die Züge weiter auseinander, wird eine zweite gefragt. Leer: keine Tafel nötig.
+const TAFEL_SPANNE_MIN = 20;
+export function tafelStarts(verbindungen, eigenAn) {
 	const grenze = ms(eigenAn) + SAFETY_NET_NACHLAUF_MIN * 60000;
-	return (verbindungen || []).some((v) => {
-		const a = v.abschnitte?.[0];
-		return a && !a.echtzeit && !a.ausfall && ms(a.planAb) <= grenze;
-	});
+	const zeiten = (verbindungen || []).map((v) => v.abschnitte?.[0])
+		.filter((a) => a && !a.ausfall && ms(a.planAb) <= grenze)
+		.map((a) => ms(a.planAb)).sort((a, b) => a - b);
+	const starts = [];
+	for (const t of zeiten) {
+		if (!starts.length || t > starts.at(-1) + (TAFEL_SPANNE_MIN + 2) * 60000) starts.push(t - 2 * 60000);
+	}
+	return starts;
 }
+export const tafelNoetig = (verbindungen, eigenAn) => tafelStarts(verbindungen, eigenAn).length > 0;
 
 // Der erste Zug jeder Verbindung mit der Abfahrtstafel der Bahn: Ausfall, oder Abfahrt laut Prognose.
 // Ohne Echtzeit bei Transitous verschiebt sich die Ankunft um dieselbe Verspätung. Gefunden wird der Zug

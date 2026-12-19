@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, tafelAufVerbindungen, tafelNoetig, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -374,9 +374,10 @@ test('Zwischenhalte laut Bahn: mehrere Halte auf einmal', () => {
 const re6 = () => ({...leg('RE 6', 't6', false, 'C', 128, 'E', 170), echtzeit: false});
 const tafelRe6 = (zeit, ausfall = false) => [{nummer: '6', plan: z(128), zeit: z(zeit), zeitArt: 'PREVIEW', ausfall}];
 
-test('tafelNoetig: nur wenn der erste Zug ohne Echtzeit bis 30 Minuten nach der eigenen Ankunft fährt', () => {
+test('tafelNoetig: wenn ein erster Zug bis 30 Minuten nach der eigenen Ankunft fährt, auch mit Echtzeit', () => {
 	assert.equal(tafelNoetig([{abschnitte: [re6()]}], z(134)), true);
-	assert.equal(tafelNoetig([{abschnitte: [{...re6(), echtzeit: true}]}], z(134)), false);
+	// RE8 19087, Würzburg, 19.12.2026: Echtzeit bei Transitous, aber der Halt entfällt laut Bahn.
+	assert.equal(tafelNoetig([{abschnitte: [{...re6(), echtzeit: true}]}], z(134)), true);
 	assert.equal(tafelNoetig([{abschnitte: [re6()]}], z(90)), false, 'fährt erst 38 Minuten später');
 	assert.equal(tafelNoetig([], z(134)), false);
 });
@@ -400,6 +401,22 @@ test('tafelAufVerbindungen: Abfahrt laut Bahn, Ankunft um dieselbe Verspätung v
 	// Nur Fahrplan auf der Tafel: nichts ändern.
 	const [q] = tafelAufVerbindungen([{abschnitte: [re6()]}], [{...tafelRe6(140)[0], zeitArt: 'SCHEDULE'}]);
 	assert.equal(q.abschnitte[0].ab, z(128));
+});
+
+test('tafelStarts: kurz vor dem frühesten Zug, eine zweite Tafel bei weit auseinanderliegenden Zügen', () => {
+	const v = (ab) => ({abschnitte: [{...re6(), planAb: z(ab)}]});
+	assert.deepEqual(tafelStarts([v(128), v(140)], z(134)), [z(126)].map((t) => new Date(t).getTime()));
+	assert.deepEqual(tafelStarts([v(128), v(160)], z(134)), [z(126), z(158)].map((t) => new Date(t).getTime()));
+	assert.deepEqual(tafelStarts([v(170)], z(134)), [], 'erst 36 Minuten nach der Ankunft');
+});
+
+test('Safety Net: Halt entfällt laut Bahn, die Verbindung ist keine Alternative mehr', () => {
+	const r = reise(false, 'flexpreis');
+	const re7 = {...leg('RE 7', 't7', false, 'C', 150, 'E', 190), echtzeit: true};
+	const tafel = [{nummer: '7', plan: z(150), zeit: z(150), zeitArt: 'PREVIEW', ausfall: true}];
+	const s = [{halt: H('C'), zeit: z(30), verbindungen: tafelAufVerbindungen([{abschnitte: [re7]}], tafel)}];
+	const l = berechne({reise: r, laeufe: laeufe(14), suchen: s, bahn: {}, verlauf: [], jetzt});
+	assert.ok(!l.alternativen.some((o) => o.abschnitte[0].zug === 'RE 7'));
 });
 
 test('Safety Net: ein Zug, der nur dank Verspätung erreichbar ist, wird Alternative', () => {
