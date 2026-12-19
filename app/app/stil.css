@@ -167,6 +167,7 @@ button.schalter-zeile:active { transform: none; }
 .frueh { color: var(--sicher); font-weight: 600; }
 .warnung { background: var(--knapp-grund); color: var(--knapp); box-shadow: none; }
 .knapp-text { color: var(--knapp); font-size: .9em; }
+.zug .halt.fehlt-text { color: var(--unw); }
 .fehler { background: var(--unw-grund); color: var(--unw); box-shadow: none; }
 
 .zug { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; padding: .55rem 0; border-top: 1px solid var(--linie); }

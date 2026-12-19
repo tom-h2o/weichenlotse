@@ -26,7 +26,7 @@ export function meldungen(lage, gemeldet = []) {
 		if (t.zustand === 'pruefen' && !schon.has(`bruch:${grund}`)) {
 			schon.add(`bruch:${grund}`);
 			melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen',
-				`Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
+				`${t.grund?.split('. Im DB Navigator')[0] ?? `Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar`}. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
 		}
 		melde(`bruch:${grund}`, grund, `${hinweis.slice(grund.length + 2) || 'Bitte in die App schauen'}. ${ankunft}.${falls}`);
 	}

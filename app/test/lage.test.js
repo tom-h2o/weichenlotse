@@ -374,6 +374,34 @@ test('letzteBahnVersp: Verspätung am spätesten Halt mit Wert der Bahn', () => 
 	assert.equal(letzteBahnVersp(null), null);
 });
 
+// ICE 552, 19.12.2026: fährt Köln → Koblenz ohne Bonn; auf der Bonner Tafel fehlt er, auf den anderen steht er.
+// Hier: ICE 1 hält laut Bahn nicht in C (Umstieg), letzter Halt davor ist B.
+test('Halt fehlt laut Bahn: Ausstieg entfällt, gesucht wird ab dem Halt davor, Zugbindung prüfen', () => {
+	const r = reise(false);
+	const mit = bahnEinarbeiten(r.abschnitte, laeufe(0), {ankuenfte: {0: {fehlt: true}}});
+	assert.equal(mit[0].halte[2].ausfall, true);
+	assert.equal(mit[0].halte[2].fehlt, true);
+	const l = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[0].haltFehlt, true);
+	assert.equal(l.plan[0].ersatz.name, 'Bahnhof B');
+	assert.equal(l.ankunft.geplatzt, true);
+	assert.equal(l.ticket.bahnhof, 'Bahnhof B');
+	assert.equal(l.ticket.zustand, 'pruefen');
+	assert.match(l.ticket.grund, /ICE 1 hält laut Bahn nicht in Bahnhof C/);
+	assert.match(l.ankunft.hinweis, /hält laut Bahn nicht in Bahnhof C/);
+	// ICE 9 ab B wäre schneller, aber erst mit aufgehobener Zugbindung.
+	assert.equal(l.ankunft.fallsFrei.zuege, 'ICE 9');
+});
+
+test('Halt fehlt am Umstieg eines späteren Zugs: Umstieg unmöglich, gesucht wird ab dem Halt davor', () => {
+	const r = reise(false);
+	const mit = bahnEinarbeiten(r.abschnitte, laeufe(0), {ankuenfte: {0: {fehlt: true}}});
+	// Vor der Abfahrt von ICE 1: aktuell ist ICE 1 (kommt), der Umstieg in C reißt.
+	const l = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt: new Date(z(-30)).getTime()});
+	assert.equal(l.plan[0].umstieg.ampel, 'unwahrscheinlich');
+	assert.equal(l.ankunft.geplatzt, true);
+});
+
 test('Zwischenhalte laut Bahn: mehrere Halte auf einmal', () => {
 	const r = reise();
 	const l = laufMitD();
@@ -623,4 +651,27 @@ test('gebuchte Verbindung nach Wahl am Bruch-Bahnhof: zurück nur, wenn der Ansc
 	aufgeholt[1].halte[1] = {...halt('C', 200, 5), echtzeit: true, quelle: 'bahn'};
 	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).zurueck, true);
 	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).fahrbar, true);
+});
+
+test('Halt fehlt an einem Zwischenhalt (geteilt aus dem Ausstieg des Plans): Halt entfällt', () => {
+	const r = reise();
+	const l = laufMitD();
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], l], {zwischen: {1: [{index: 1, eintrag: {fehlt: true}}]}});
+	assert.equal(mit[1].halte[1].ausfall, true);
+});
+
+// ICE 552 am 19.12.2026 als zweiter Zug der Reise: Der Umstieg hinein klappt, nur das Ziel fehlt.
+test('Halt fehlt beim späteren, letzten Zug: Umstieg hält, Plan reißt am Ziel, gesucht wird ab dem Halt davor', () => {
+	const r = reise(false);
+	r.abschnitte[1] = {...r.abschnitte[1], aufTicket: true};
+	const l2 = [laeufe(0)[0], {halte: [halt('C', 133), halt('D', 160), halt('E', 180)], ausfall: false, echtzeit: true}];
+	const mit = bahnEinarbeiten(r.abschnitte, l2, {ankuenfte: {1: {fehlt: true}}});
+	const {orte} = planLage(r, mit, jetzt);
+	assert.equal(orte.find((o) => o.bruch != null)?.halt.name, 'Bahnhof D');
+	const l = berechne({reise: r, laeufe: mit, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.notEqual(l.plan[0].umstieg.ampel, 'unwahrscheinlich');
+	assert.equal(l.plan[1].ersatz.name, 'Bahnhof D');
+	assert.equal(l.ankunft.geplatzt, true);
+	assert.match(l.ankunft.hinweis, /RE 2 hält laut Bahn nicht in Bahnhof E/);
+	assert.equal(l.ticket.zustand, 'pruefen');
 });

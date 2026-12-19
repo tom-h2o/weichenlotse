@@ -104,18 +104,19 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		let gesehen = 0;
 		for (const spaeter of [0, ...NACHFRAGEN_MIN]) {
 			const r = await tafelHolen(art, ort, start + spaeter * 60000);
-			if (!r.ok) { tafelFehler.push({zug: a.zug, art, ort, fehler: r.fehler, status: r.status}); return; }
+			if (!r.ok) { tafelFehler.push({zug: a.zug, art, ort, fehler: r.fehler, status: r.status}); return null; }
 			const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
 			if (treffer) {
 				console.log('tafel', art, a.zug, ort, `${treffer.zeitArt} plan ${treffer.plan} zeit ${treffer.zeit}${treffer.ausfall ? ' Ausfall' : ''}${spaeter ? ` (+${spaeter} nachgefragt)` : ''}`);
 				ablegen(treffer);
-				return;
+				return {treffer, gesehen};
 			}
 			gesehen += r.daten.length;
 			// Eine leere Tafel heißt: falscher Bahnhof oder nichts los; später fragen hilft dann nicht.
 			if (!r.daten.length) break;
 		}
 		console.log('tafel', art, a.zug, ort, `ohne Treffer unter ${gesehen}`);
+		return {treffer: null, gesehen};
 	};
 	// Erst die Abfahrt am Einstieg, dann die Ankunft am Ausstieg, solange der Zug im Fenster liegt.
 	// Die Verspätung laut Bahn an der Abfahrt verschiebt die Ankunftstafel: Sie reicht nur eine halbe Stunde.
@@ -123,6 +124,9 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Zuletzt bestätigte Verspätung je Zug aus der Runde davor: Liegt die Abfahrt schon länger zurück,
 	// fragt die Runde sie nicht mehr, und ohne Echtzeit bei Transitous wüsste sie sonst nichts.
 	const gemerkt = zustand.bahnVersp ?? {};
+	// Züge, deren Ausstieg in einer Runde davor gefehlt hat: Nach dem letzten Zwischenhalt bestätigt sonst keine Tafel mehr, dass sie fahren.
+	const fehlteVorher = zustand.haltFehlt ?? {};
+	zustand.haltFehlt = {};
 	const fenster = async (a, i, ablegenAb, ablegenAn, zwischenAuch = null) => {
 		const ab = new Date(a.planAb).getTime(), an = new Date(a.planAn).getTime();
 		const vorne = jetzt + ABFAHRT_VORSCHAU_MIN * 60000, hinten = jetzt - TAFEL_RUECKBLICK_MIN * 60000;
@@ -132,9 +136,19 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		const ausAbfahrt = abfahrt && !abfahrt.ausfall && abfahrt.zeit && abfahrt.plan && abfahrt.zeitArt !== 'SCHEDULE'
 			? new Date(abfahrt.zeit) - new Date(abfahrt.plan) : null;
 		const versp = Math.max(0, (a.tripId && gemerkt[a.tripId]) ?? ausAbfahrt ?? 0);
-		const auftraege = zwischenAuch ? zwischenAuch(versp) : [];
-		if (ortAn && an + versp >= hinten && an <= vorne) auftraege.push(fragen('arrivals', a, i, ortAn, an + versp, ablegenAn));
-		await Promise.all(auftraege);
+		const ankunft = ortAn && an + versp >= hinten && an <= vorne ? fragen('arrivals', a, i, ortAn, an + versp, ablegenAn) : null;
+		const [rAn, ...rZw] = await Promise.all([ankunft, ...(zwischenAuch ? zwischenAuch(versp) : [])]);
+		// Halt fehlt: Die Tafel am Ausstieg ist nicht leer, der Zug steht auch nach allen Nachfragen nicht darauf,
+		// fährt laut Bahn aber (Abfahrt oder ein Zwischenhalt auf der Tafel). So zeigt die Bahn einen Halt,
+		// den der Zug auslässt (ICE 552 endet in Koblenz statt in Bonn).
+		const faehrt = (e) => e && !e.ausfall;
+		const sonstGesehen = faehrt(abfahrt) || rZw.some((r) => faehrt(r?.treffer))
+			|| (a.tripId && (gemerkt[a.tripId] != null || fehlteVorher[a.tripId]));
+		if (rAn && !rAn.treffer && rAn.gesehen > 0 && sonstGesehen) {
+			console.log('tafel', 'arrivals', a.zug, ortAn, 'Halt fehlt laut Bahn');
+			if (a.tripId) zustand.haltFehlt[a.tripId] = true;
+			ablegenAn({fehlt: true});
+		}
 		return versp;
 	};
 	if (hatBahnZugang()) {
