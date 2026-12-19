@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, etiketten, ersetzen, ohneEnde} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, etiketten, ersetzen, ohneEnde, schonAbgefahren} from '../lib/anhaengen.js';
 import {ticketZuordnen} from '../lib/anlegen.js';
 
 // Zeiten als Minuten nach 12:00 UTC, Halte wie in lage.test.js.
@@ -220,4 +220,13 @@ test('darf: ändern wie entfernen', () => {
 	}
 	assert.equal(darf(reise, t(0)).aendernDanach, true);
 	assert.equal(darf(reise, t(131)).aendernDanach, false);
+});
+
+test('schonAbgefahren: erster Zug nach Echtzeit, sonst nach Plan', () => {
+	const jetzt = new Date(z(30)).getTime();
+	assert.equal(schonAbgefahren([leg('S 1', 's1', false, 'C', 'F', 20, 50)], jetzt), true, 'vor 10 min abgefahren');
+	assert.equal(schonAbgefahren([leg('S 1', 's1', false, 'C', 'F', 40, 70)], jetzt), false, 'fährt noch');
+	assert.equal(schonAbgefahren([{...leg('S 1', 's1', false, 'C', 'F', 25, 50), ab: z(35)}], jetzt), false, 'verspätet, noch erreichbar');
+	assert.equal(schonAbgefahren([{...leg('S 1', 's1', false, 'C', 'F', 25, 50), ab: null}], jetzt), true, 'ohne Echtzeit zählt der Plan');
+	assert.equal(schonAbgefahren([], jetzt), false);
 });

@@ -14,6 +14,15 @@ export const ausSuche = (a) => ({
 	aufTicket: false, angehaengt: true,
 });
 
+// Ist der erste Zug einer gesuchten Verbindung (Format von verbindungen()) schon weg? Mit Echtzeit, wenn bekannt:
+// Ein verspäteter Zug ist noch erreichbar.
+export function schonAbgefahren(roh, jetzt = Date.now()) {
+	const a = roh?.[0];
+	if (!a) return false;
+	const ab = a.ab ?? a.planAb;
+	return gueltig(ab) && ms(ab) < jetzt;
+}
+
 // Wo das Ticket beginnt und endet: zwischen den angehängten Stücken, bis zum letzten Zug mit Haken.
 export function ticketGrenzen(abschnitte) {
 	const iStart = abschnitte.findIndex((a) => !a.angehaengt);

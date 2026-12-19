@@ -13,7 +13,7 @@ import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js
 import {einstellungSchreiben, einstellungLoeschen, einladungLoeschen} from '../lib/speicher.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {ausSuche, pruefeVerbindung, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 import {deutschlandticketSetzen} from '../lib/speicher.js';
 
 export async function anmeldenAktion(formular) {
@@ -205,10 +205,10 @@ export async function anhaengenAktion(id, seite, formular) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	let abschnitte = null;
+	let abschnitte = null, weg = false;
 	try {
 		const roh = JSON.parse(String(formular.get('verbindung') || ''));
-		if (Array.isArray(roh)) abschnitte = roh.slice(0, 8).map(ausSuche);
+		if (Array.isArray(roh)) { abschnitte = roh.slice(0, 8).map(ausSuche); weg = schonAbgefahren(roh); }
 	} catch { /* unten als Fehler gemeldet */ }
 	// Ändern: das angehängte Stück dieses Endes wird gegen die gewählte Verbindung getauscht.
 	const aendern = formular.get('aendern') === '1';
@@ -217,7 +217,9 @@ export async function anhaengenAktion(id, seite, formular) {
 		: aendern ? d[seite === 'davor' ? 'aendernDavor' : 'aendernDanach'] : d[seite];
 	const basis = aendern && erlaubt ? ohneEnde(reise, seite) : reise;
 	const fehler = !erlaubt ? 'Das geht an dieser Stelle der Reise nicht mehr.'
-		: abschnitte ? pruefeVerbindung(basis, seite, abschnitte) : 'Die Verbindung ließ sich nicht lesen.';
+		: !abschnitte ? 'Die Verbindung ließ sich nicht lesen.'
+		: weg ? 'Diese Verbindung ist schon abgefahren.'
+		: pruefeVerbindung(basis, seite, abschnitte);
 	if (fehler) {
 		redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}${aendern ? '&aendern=1' : ''}&fehler=${encodeURIComponent(fehler)}`);
 	}

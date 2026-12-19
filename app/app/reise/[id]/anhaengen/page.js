@@ -3,7 +3,7 @@ import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket, suchenZaehlen} from '../../../../lib/speicher.js';
 import {messen, verbindungen, halteSuchen} from '../../../../lib/quellen.js';
-import {ausSuche, pruefeVerbindung, darf, ohneEnde, angehaengtAmEnde} from '../../../../lib/anhaengen.js';
+import {ausSuche, pruefeVerbindung, schonAbgefahren, darf, ohneEnde, angehaengtAmEnde} from '../../../../lib/anhaengen.js';
 import {istFlix} from '../../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {anhaengenAktion, entfernenAktion} from '../../../aktionen.js';
@@ -17,14 +17,18 @@ const ANZAHL = 6;
 // Sucht die Verbindungen zum gewählten Bahnhof und behält nur die, die an die Reise passen.
 async function suchen(reise, seite, halt, nurNah) {
 	const danach = seite === 'danach';
+	const jetzt = Date.now();
+	// Hinten ab der Ankunft des letzten Zugs, aber nicht in der Vergangenheit: Wer am Umstieg wartet, will die nächsten Züge.
+	const abZeit = new Date(Math.max(new Date(reise.abschnitte.at(-1).planAn).getTime(), jetzt)).toISOString();
 	const r = await messen((signal) => danach
-		? verbindungen(reise.zielHalt.id, halt, reise.abschnitte.at(-1).planAn, ANZAHL, signal, {nurNah})
+		? verbindungen(reise.zielHalt.id, halt, abZeit, ANZAHL, signal, {nurNah})
 		: verbindungen(halt, reise.startHalt.id, reise.abschnitte[0].planAb, ANZAHL, signal, {nurNah, ankunft: true}));
 	await suchenZaehlen(1);
 	// Ein Fehler 4xx heißt: Diesen Halt kennt die Auskunft nicht. Das ist kein Ausfall.
 	if (!r.ok) return {fehler: r.status >= 400 && r.status < 500 ? null : 'Die Fahrplanauskunft antwortet gerade nicht.', liste: []};
 	const liste = r.daten
 		.filter((v) => v.abschnitte.length && !v.abschnitte.some((a) => a.ausfall || istFlix(a.zug)))
+		.filter((v) => !schonAbgefahren(v.abschnitte, jetzt))
 		.filter((v) => !pruefeVerbindung(reise, seite, v.abschnitte.map(ausSuche)));
 	return {fehler: null, liste};
 }
