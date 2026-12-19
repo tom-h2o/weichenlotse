@@ -70,7 +70,7 @@ function tendenz(verlauf, jetzt, wert, feld) {
 	return {richtung: d >= TENDENZ_AB_MIN ? 'wächst' : d <= -TENDENZ_AB_MIN ? 'schrumpft' : 'gleich', minuten: d};
 }
 
-const istFlix = (zug) => /^FLX/i.test(zug || '');
+export const istFlix = (zug) => /\bFLX\s*\d|flix/i.test(zug || '');
 const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 
 // Macht aus einer gefundenen Verbindung eine Option: Puffer, Ampel, Ankunft.

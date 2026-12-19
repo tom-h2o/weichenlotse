@@ -112,3 +112,9 @@ test('"die nehme ich" ersetzt den Rest des Plans', () => {
 	assert.deepEqual(neu.map((a) => [a.zug, a.von.name, a.nach.name]), [['ICE 1', 'Bahnhof A', 'Bahnhof B'], ['ICE 9', 'Bahnhof B', 'Bahnhof E']]);
 	assert.equal(neu[0].planAn, z(60));
 });
+
+test('FlixTrain wird in jeder Schreibweise erkannt', async () => {
+	const {istFlix} = await import('../lib/lage.js');
+	for (const n of ['FLX10', 'FlixTrain FLX10', 'FLX 1239', 'Flixtrain']) assert.equal(istFlix(n), true, n);
+	for (const n of ['ICE 787', 'RE8', 'MEX16 (19153)', 'FEX 12']) assert.equal(istFlix(n), false, n);
+});
