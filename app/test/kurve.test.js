@@ -41,3 +41,9 @@ test('Kurve: Flexpreis ohne Schwelle, ohne Daten leer', () => {
 	assert.equal(verspaetungsKurve({lagen: [{...runde(0, 1), ticket: {art: 'flexpreis'}}]}).schwelle, null);
 	assert.equal(verspaetungsKurve({}).leer, true);
 });
+
+test('Kurve: Schwelle nur, wenn das Ticket bis zum Reiseziel reicht', () => {
+	const mit = (ticketZiel) => verspaetungsKurve({lagen: [{...runde(0, 25), ticket: {art: 'sparpreis', ziel: ticketZiel}}], ziel: 'Bonn Hbf'});
+	assert.equal(mit('Bonn Hbf').schwelle, 20);
+	assert.equal(mit('Köln Hbf').schwelle, null, 'Ticket endet in Köln: die Ziel-Reihe misst Bonn');
+});

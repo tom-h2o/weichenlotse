@@ -34,7 +34,8 @@ function stuecke(punkte, wert, bezug) {
 // protokoll: protokollVon()
 // zuege:    halteVerlauf() – je Zug {trip, zug, halte, zeit (Runde, aus der die Halte stammen)}
 // abschnitte: der Plan der Reise; nur dessen Züge kommen in die Kurve (gefahren oder noch zu fahren)
-export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], abschnitte = []}) {
+// ziel:     Name des Reiseziels
+export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], abschnitte = [], ziel: zielName = null}) {
 	const runden = lagen.filter((l) => l.zeit && l.ankunft).map((l) => ({
 		zeit: l.zeit,
 		ziel: l.ankunft.offen ? null : l.ankunft.abweichungMin ?? null,
@@ -68,11 +69,14 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 		.filter((e) => e.zeit && e.text);
 
 	const zeiten = [...runden.map((r) => r.zeit), ...halte.map((h) => h.zeit), ...ereignisse.map((e) => e.zeit)].map(ms);
-	const art = lagen.at(-1)?.ticket?.art;
+	const ticket = lagen.at(-1)?.ticket;
+	// Die Schwelle gilt nur für die Verspätung am Ziel, und nur, wenn das Ticket bis dorthin reicht:
+	// Endet es früher, misst die Ziel-Reihe ein anderes Ziel als die Zugbindung.
+	const ticketBisZiel = !ticket?.ziel || !zielName || ticket.ziel === zielName;
 	return {
 		ziel, zug, halte, ereignisse,
-		// Die Zugbindung fällt ab +20 Minuten am Ticketziel; beim Flexpreis gibt es keine.
-		schwelle: art && art !== 'flexpreis' ? 20 : null,
+		// Die Zugbindung fällt ab +20 Minuten erwartet am Ticketziel; beim Flexpreis gibt es keine.
+		schwelle: ticket?.art && ticket.art !== 'flexpreis' && ticketBisZiel ? 20 : null,
 		von: zeiten.length ? new Date(Math.min(...zeiten)).toISOString() : null,
 		bis: zeiten.length ? new Date(Math.max(...zeiten)).toISOString() : null,
 		leer: !ziel.length && !halte.length,

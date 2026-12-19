@@ -32,7 +32,7 @@ export default async function Rueckblick({params}) {
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const [lagen, protokoll, zuege] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id)]);
-	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte});
+	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte, ziel: reise.ziel});
 
 	// Nur die Zeilen, in denen sich die Anzeige geändert hat.
 	const wechsel = lagen.filter((l, i) => {

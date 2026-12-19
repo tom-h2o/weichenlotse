@@ -147,7 +147,7 @@ export default function Kurve({kurve}) {
 					{kurve.schwelle != null && (
 						<g>
 							<line x1={RAND.links} x2={breite - RAND.rechts} y1={g.y(kurve.schwelle)} y2={g.y(kurve.schwelle)} className="kurve-schwelle" />
-							<text x={breite - RAND.rechts} y={g.y(kurve.schwelle) - 5} className="kurve-achse kurve-halo" textAnchor="end">Zugbindung</text>
+							<text x={breite - RAND.rechts} y={g.y(kurve.schwelle) - 5} className="kurve-achse kurve-halo" textAnchor="end">Zugbindung fällt (am Ziel)</text>
 						</g>
 					)}
 					{kurve.ereignisse.map((e, i) => (
