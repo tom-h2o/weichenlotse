@@ -11,7 +11,7 @@ import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
-const TICKET = {gilt: 'gilt', eigene: 'eigene Rechnung: aufgehoben', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
+const TICKET = {gilt: 'gilt', pruefen: 'laut Bahn wohl aufgehoben, zu prüfen', eigene: 'eigene Rechnung: aufgehoben', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
 const ART = {
 	'ticket-zugeordnet': () => 'Ticket zugeordnet',
 	ticket: (d) => `Zugbindung: ${TICKET[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
@@ -87,7 +87,7 @@ export default async function Rueckblick({params}) {
 							{wechsel.map((l, i) => (
 								<tr key={i}>
 									<td>{uhr(l.zeit)}</td>
-									<td>{uhr(l.ankunft?.erwartet)} <span className="leise">({l.ankunft?.abweichungMin >= 0 ? '+' : ''}{l.ankunft?.abweichungMin})</span></td>
+									<td>{l.ankunft?.erwartet ? <>{uhr(l.ankunft.erwartet)} <span className="leise">({l.ankunft.abweichungMin >= 0 ? '+' : ''}{l.ankunft.abweichungMin})</span></> : 'offen'}</td>
 									<td><Ampel farbe={l.ankunft?.ampel ?? 'unbekannt'} /></td>
 									<td>{TICKET[l.ticket?.zustand] ?? ''}</td>
 								</tr>

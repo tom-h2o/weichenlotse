@@ -4,6 +4,7 @@ import {reisenVon, passkeysVon} from '../lib/speicher.js';
 import {uhr, tag} from '../lib/zeit.js';
 import {Logo} from './logo.js';
 import {Wartet} from './wartet.js';
+import Ziehen from './ziehen.js';
 import {Kopf, Leiste, SchluesselSymbol, WeiterSymbol, PlusSymbol} from './rahmen.js';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function Start() {
 	);
 	return (
 		<>
+			<Ziehen />
 			<Kopf titel={<><Logo />Weichenlotse</>} gross />
 			{ohnePasskey && (
 				<Link className="hinweis" href="/zugang">

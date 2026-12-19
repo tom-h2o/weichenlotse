@@ -70,7 +70,7 @@ export async function nehmenAktion(id, optionId) {
 	const bisher = reise.abschnitte.at(-1);
 	const verfolgt = [
 		...(reise.zustand.verfolgt || []),
-		{name: 'bisheriger Plan', zuege: reise.abschnitte.slice(lage.aktuell).map((a) => a.zug), tripId: bisher.tripId, ziel: reise.zielHalt, ankunft: lage.ankunft.erwartet, beiWahl: lage.ankunft.erwartet, angekommen: false},
+		{name: 'bisheriger Plan', zuege: reise.abschnitte.slice(lage.aktuell).map((a) => a.zug), tripId: bisher.tripId, ziel: reise.zielHalt, ankunft: lage.ankunft.erwartet ?? bisher.planAn, beiWahl: lage.ankunft.erwartet ?? bisher.planAn, angekommen: false},
 		...lage.alternativen.filter((o) => o.id !== optionId).slice(0, 2).map((o) => ({
 			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
 			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
@@ -147,6 +147,27 @@ export async function neuBerechnenAktion(id) {
 	}
 	revalidatePath(`/reise/${id}`);
 	return {ok: true};
+}
+
+// Nach unten ziehen auf der Reiseseite: eine echte Runde, aber höchstens alle 20 Sekunden.
+// Häufigeres Ziehen zeigt nur den vorhandenen Stand.
+const ZIEHEN_SPERRE_MS = 20_000;
+export async function auffrischenAktion(id) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise || reise.status !== 'bereit') return {nurAnzeige: true};
+	const jetzt = Date.now();
+	if (jetzt < new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS) return {nurAnzeige: true};
+	const letzte = (await letzteLagen(id, 1))[0];
+	const alter = letzte ? jetzt - new Date(letzte.zeit).getTime() : Infinity;
+	if (alter < ZIEHEN_SPERRE_MS) return {gesperrt: true, stand: letzte.zeit};
+	try {
+		const r = await runde(reise);
+		revalidatePath(`/reise/${id}`);
+		return {ok: true, stand: r.lage.zeit};
+	} catch {
+		return {fehler: true, stand: letzte?.zeit ?? null};
+	}
 }
 
 // Push: öffentlichen Schlüssel holen, Gerät an- und abmelden, Probenachricht schicken.

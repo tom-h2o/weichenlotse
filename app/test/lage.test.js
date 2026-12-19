@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, planLage} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -139,7 +139,10 @@ const sucheAbA = [{halt: H('A'), zeit: z(26), verbindungen: [{abschnitte: [leg('
 test('verpasster Anschluss vom angehängten Zug: Zugbindung gilt', () => {
 	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(10), suchen: sucheAbA, bahn: {}, verlauf: [], jetzt: new Date(z(28)).getTime()});
 	assert.deepEqual(l.verpasst, {bahnhof: 'Bahnhof A'});
-	assert.equal(l.ankunft.erwartet, z(160));
+	// Der ICE 5 wäre schneller, ist mit geltender Zugbindung aber nicht erlaubt: Ankunft offen, ICE 5 „falls aufgehoben“.
+	assert.equal(l.ankunft.erwartet, null);
+	assert.equal(l.ankunft.offen, true);
+	assert.equal(l.ankunft.fallsFrei.ankunft, z(160));
 	assert.equal(l.ticket.zustand, 'gilt');
 	assert.ok(l.hinweise.includes(HINWEIS_GETRENNT));
 	assert.equal(l.plan[0].angehaengt, true);
@@ -148,7 +151,7 @@ test('verpasster Anschluss vom angehängten Zug: Zugbindung gilt', () => {
 
 test('eigene Rechnung zählt die Verspätung des Zubringers nicht', () => {
 	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(10), suchen: sucheAbA, bahn: {}, verlauf: [], jetzt: new Date(z(28)).getTime()});
-	assert.equal(l.ankunft.abweichungMin, 40);
+	assert.equal(l.ankunft.fallsFrei.abweichungMin, 40);
 	assert.equal(l.ticket.eigeneVersp, 0);
 	assert.equal(l.ticket.zustand, 'gilt');
 });
@@ -158,7 +161,8 @@ test('angehängter Zug fällt aus: Zugbindung gilt', () => {
 		leg('RB 6', 't6', false, 'Z', 10, 'A', 35), leg('ICE 5', 't5', true, 'A', 40, 'C', 160),
 	]}]}];
 	const l = berechne({reise: reiseZubringer(), laeufe: laeufeZubringer(0, true), suchen: sucheAbZ, bahn: {}, verlauf: [], jetzt: new Date(z(-10)).getTime()});
-	assert.equal(l.ankunft.erwartet, z(160));
+	assert.equal(l.ankunft.erwartet, null);
+	assert.equal(l.ankunft.fallsFrei.ankunft, z(160));
 	assert.equal(l.ticket.zustand, 'gilt');
 	assert.equal(l.ticket.eigeneVersp, 0);
 	assert.ok(l.hinweise.includes(HINWEIS_GETRENNT));
@@ -358,4 +362,89 @@ test('Plan geplatzt: Karte rot, Ankunft mit der schnellsten Alternative, nichts 
 	assert.equal(l.ankunft.hinweis, 'Anschluss in Bahnhof C fällt aus, schnellste Alternative: RE 4');
 	const ok = berechne({reise: r, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
 	assert.equal(ok.ankunft.geplatzt, false);
+});
+
+// Der Fall ICE 885 → ICE 552 → RB48 (19.12.2026): Man sitzt noch im ersten Zug, der zweite kommt laut
+// DB-Tafel so spät in Köln an, dass die RB48 weg ist. Hier: R 0 A → B, ICE 5 B → C, RB 8 C → D.
+const reiseDrei = (zustand = {}) => ({
+	abschnitte: [
+		{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(0), planAn: z(60)},
+		{zug: 'ICE 5', fern: true, aufTicket: true, tripId: 'i5', von: H('B'), nach: H('C'), planAb: z(80), planAn: z(200)},
+		{zug: 'RB 8', fern: false, aufTicket: true, tripId: 'r8', von: H('C'), nach: H('D'), planAb: z(222), planAn: z(251)},
+	],
+	startHalt: H('A'), zielHalt: H('D'), ankunft: z(251),
+	ticket: {art: 'sparpreis', ziel: null, planAn: z(251)}, zustand,
+});
+// ICE 5 ohne Echtzeit von Transitous, die Ankunft in C kommt aus der Tafel der Bahn (+26).
+const laeufeDrei = ({quelle = 'bahn'} = {}) => [
+	{halte: [halt('A', -2), halt('B', 60)], ausfall: false, echtzeit: true},
+	{halte: [{...halt('B', 78), echtzeit: false}, quelle === 'bahn'
+		? {...halt('C', 200, 26), echtzeit: true, quelle: 'bahn'}
+		: {...halt('C', 200, 26), echtzeit: true}], ausfall: false, echtzeit: false},
+	{halte: [halt('C', 220), halt('D', 251)], ausfall: false, echtzeit: true},
+];
+// Ab C: IC (Fernzug) 13 Minuten nach der Ankunft, an D +8; RB eine Stunde später, an D +60.
+const sucheAbC = [{halt: H('C'), zeit: z(30), verbindungen: [
+	{abschnitte: [leg('IC 60', 'ic60', true, 'C', 239, 'D', 259)]},
+	{abschnitte: [leg('RB 8', 'r8b', false, 'C', 282, 'D', 311)]},
+]}];
+const jetztDrei = new Date(z(30)).getTime();
+
+test('Bruch an einem späteren Umstieg: von dort wird gesucht, und zwar zuerst', () => {
+	const {orte} = planLage(reiseDrei(), laeufeDrei(), jetztDrei);
+	assert.equal(orte[0].halt.name, 'Bahnhof C');
+	assert.equal(orte[0].bruch, 1);
+	assert.equal(orte[0].an, z(226));
+});
+
+test('Anschluss laut Bahn nicht erreichbar: Zugbindung prüfen, oben die erlaubte Weiterfahrt, IC als „falls aufgehoben“', () => {
+	const l = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(l.ticket.zustand, 'pruefen');
+	assert.equal(l.ticket.bahnhof, 'Bahnhof C');
+	assert.equal(l.ankunft.geplatzt, true);
+	assert.equal(l.ankunft.erwartet, z(311));
+	assert.equal(l.ankunft.abweichungMin, 60);
+	assert.deepEqual(l.ankunft.fallsFrei, {zuege: 'IC 60', ankunft: z(259), abweichungMin: 8});
+	assert.equal(l.ankunft.hinweis, 'Anschluss in Bahnhof C nicht erreichbar, schnellste Alternative: RB 8');
+	const ic = l.alternativen.find((o) => o.abschnitte[0].zug === 'IC 60');
+	assert.equal(ic.erlaubt, false);
+	assert.equal(ic.vermerk, 'erst wenn die Zugbindung aufgehoben ist');
+	assert.equal(l.alternativen.find((o) => o.abschnitte[0].zug === 'RB 8').zusatzUmstiege, 0);
+	// Die Prognose der Bahn für den Zug zum Ticketziel zählt nicht, den erreicht man nicht mehr.
+	const mitBahn = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {'RB 8': {plan: z(251), zeit: z(251)}}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(mitBahn.ticket.bahnVersp, null);
+});
+
+test('nach Bestätigung mit dem Schalter: aufgehoben, oben der IC', () => {
+	const l = berechne({reise: reiseDrei({handschalter: true}), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(l.ticket.zustand, 'aufgehoben');
+	assert.equal(l.ankunft.erwartet, z(259));
+	assert.equal(l.ankunft.abweichungMin, 8);
+	assert.equal(l.ankunft.fallsFrei, null);
+});
+
+test('Bruch nur laut Transitous: eigene Rechnung, oben trotzdem die sicher erlaubte Weiterfahrt', () => {
+	const l = berechne({reise: reiseDrei(), laeufe: laeufeDrei({quelle: 'transitous'}), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(l.ticket.zustand, 'eigene');
+	assert.equal(l.ankunft.erwartet, z(311));
+	assert.equal(l.ankunft.fallsFrei.zuege, 'IC 60');
+});
+
+test('noch keine Weiterfahrt: Ankunft offen statt Planzeit', () => {
+	const l = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: [], bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(l.ankunft.erwartet, null);
+	assert.equal(l.ankunft.offen, true);
+	assert.equal(l.ankunft.abweichungMin, null);
+	assert.equal(l.ticket.eigeneVersp, null);
+	assert.equal(l.ankunft.hinweis, 'Anschluss in Bahnhof C nicht erreichbar, noch keine Weiterfahrt gefunden');
+	assert.ok(l.hinweise.some((h) => h.startsWith('Das Ziel ist heute womöglich nicht mehr erreichbar')));
+});
+
+test('"die nehme ich" ab dem späteren Bruch-Bahnhof: Plan bis dorthin bleibt', () => {
+	const r = reiseDrei();
+	const l = berechne({reise: r, laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	const rb = l.alternativen.find((o) => o.abschnitte[0].zug === 'RB 8');
+	const neu = uebernehmen(r, l, rb);
+	assert.deepEqual(neu.map((a) => [a.zug, a.von.name, a.nach.name]), [['R 0', 'Bahnhof A', 'Bahnhof B'], ['ICE 5', 'Bahnhof B', 'Bahnhof C'], ['RB 8', 'Bahnhof C', 'Bahnhof D']]);
+	assert.equal(neu[2].tripId, 'r8b');
 });

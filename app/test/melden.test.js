@@ -46,3 +46,23 @@ test('schnellere Verbindung nur erlaubt, ab 15 Minuten und mindestens knapp', ()
 test('beendete Reise meldet nichts', () => {
 	assert.equal(meldungen(lage({beendet: true, alternativen: [option()]})).neu.length, 0);
 });
+
+test('Anschluss laut Bahn nicht erreichbar: eine Meldung „Zugbindung prüfen“, einmal je Bahnhof', () => {
+	const pruefen = (bahnhof, erwartet = '2027-03-01T13:05:00.000Z') => lage({
+		ankunft: {erwartet, hinweis: `Anschluss in ${bahnhof} nicht erreichbar, schnellste Alternative: RB 8`,
+			fallsFrei: {zuege: 'IC 60', ankunft: '2027-03-01T12:13:00.000Z'}},
+		ticket: {zustand: 'pruefen', grund: 'Anschluss laut Bahn nicht erreichbar', bahnhof, handschalter: false},
+	});
+	const a = meldungen(pruefen('Köln Hbf'));
+	assert.equal(a.neu.length, 1);
+	assert.equal(a.neu[0].schluessel, 'ticket:pruefen:Köln Hbf');
+	assert.equal(a.neu[0].titel, 'Zugbindung prüfen');
+	assert.match(a.neu[0].text, /^Anschluss in Köln Hbf laut Bahn nicht erreichbar\. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist\. Ankunft jetzt 14:05\. Falls aufgehoben: IC 60, an 13:13\.$/);
+	assert.equal(meldungen(pruefen('Köln Hbf'), a.gemeldet).neu.length, 0);
+	assert.equal(meldungen(pruefen('Bonn Hbf'), a.gemeldet).neu[0].schluessel, 'ticket:pruefen:Bonn Hbf');
+});
+
+test('ohne Weiterfahrt: „Ankunft noch offen“ statt einer Uhrzeit', () => {
+	const a = meldungen(lage({ankunft: {erwartet: null, hinweis: 'Anschluss in Cstadt nicht erreichbar, noch keine Weiterfahrt gefunden'}}));
+	assert.equal(a.neu[0].text, 'noch keine Weiterfahrt gefunden. Ankunft noch offen.');
+});

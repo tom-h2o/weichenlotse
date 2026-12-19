@@ -145,8 +145,18 @@ button.schalter-zeile:active { transform: none; }
 .ankunft.knapp { --ton: var(--knapp-grund); }
 .ankunft.unwahrscheinlich { --ton: var(--unw-grund); }
 .ankunft .zeile { align-items: flex-start; }
+.ankunft .kopfzeile { align-items: center; margin-bottom: .3rem; }
+.ankunft .kopfzeile small { font-size: .85rem; font-weight: 600; color: var(--leise); }
 .ankunft .zeit { font-size: 3.6rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: .45rem; }
 .ankunft .zeit small { display: block; font-size: .85rem; font-weight: 600; letter-spacing: 0; color: var(--leise); margin-bottom: .3rem; }
+.ankunft .zeit .versatz { display: inline-block; vertical-align: .55em; margin-left: .35rem; padding: .1rem .55rem; border-radius: 999px; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+.versatz.spaet { background: var(--unw-grund); color: var(--unw); }
+.versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
+.ankunft .zeit .offen { color: var(--unw); }
+.ankunft .falls { margin: .35rem 0; }
+.ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.karte.ticket.pruefen { background: var(--knapp-grund); }
+.karte.ticket.pruefen > .leise { color: var(--knapp); }
 
 .ampel { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
 .ampel.sicher { background: var(--sicher-grund); color: var(--sicher); }
@@ -325,3 +335,22 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 .quelle { font-size: .7rem; font-weight: 600; letter-spacing: .02em; margin-left: .4rem; padding: .05rem .35rem; border-radius: 6px; background: color-mix(in srgb, var(--leise) 14%, transparent); color: var(--leise); white-space: nowrap; vertical-align: .08em; }
 .quelle.db { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); }
 .quelle.geschaetzt { font-style: italic; }
+
+/* Nach unten ziehen zum Aktualisieren */
+.ziehen {
+	position: fixed; z-index: 200; left: 50%; top: calc(env(safe-area-inset-top) + 6px);
+	width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+	background: var(--flaeche); color: var(--leise); box-shadow: 0 4px 14px rgb(0 0 0 / .14);
+	transition: opacity .15s; pointer-events: none;
+}
+.ziehen.bereit, .ziehen.laedt { color: var(--akzent); }
+.ziehen.laedt svg { animation: ziehen-dreh .8s linear infinite; }
+@keyframes ziehen-dreh { to { transform: rotate(360deg); } }
+.ziehen-meldung {
+	position: fixed; z-index: 200; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 72px);
+	padding: .45rem .9rem; border-radius: 999px; font-size: .9rem; font-weight: 600; white-space: nowrap;
+	background: var(--flaeche); color: var(--text); box-shadow: 0 4px 14px rgb(0 0 0 / .14);
+	animation: ziehen-ein .2s ease-out;
+}
+@keyframes ziehen-ein { from { opacity: 0; transform: translate(-50%, -8px); } }
+@media (prefers-reduced-motion: reduce) { .ziehen.laedt svg, .ziehen-meldung { animation: none; } }

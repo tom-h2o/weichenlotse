@@ -1,5 +1,5 @@
 // Wann sich die App per Push meldet. Reine Rechnung: aus der Lage und dem, was schon gemeldet wurde.
-// Vier Fälle: Zug fällt aus, Anschluss kippt, Zugbindung fällt oder steht kurz davor, schnellere erlaubte Verbindung.
+// Vier Fälle: Zug fällt aus, Anschluss kippt, Zugbindung fällt, ist zu prüfen oder steht kurz davor, schnellere erlaubte Verbindung.
 import {uhr} from './zeit.js';
 
 export const SCHNELLER_AB_MIN = 15;
@@ -17,13 +17,22 @@ export function meldungen(lage, gemeldet = []) {
 
 	// 1 und 2: Ausfall oder geplatzter Anschluss. Der Hinweis nennt den Grund und, falls gefunden, die Weiterfahrt.
 	const hinweis = lage.ankunft.hinweis;
+	const t = lage.ticket;
+	const ankunft = lage.ankunft.erwartet ? `Ankunft jetzt ${uhr(lage.ankunft.erwartet)}` : 'Ankunft noch offen';
+	const falls = lage.ankunft.fallsFrei ? ` Falls aufgehoben: ${lage.ankunft.fallsFrei.zuege}, an ${uhr(lage.ankunft.fallsFrei.ankunft)}.` : '';
 	if (hinweis) {
 		const grund = hinweis.split(',')[0];
-		melde(`bruch:${grund}`, grund, `${hinweis.slice(grund.length + 2) || 'Bitte in die App schauen'}. Ankunft jetzt ${uhr(lage.ankunft.erwartet)}.`);
+		// Laut Bahn nicht erreichbar: eine Meldung mit der Bitte, die Zugbindung zu prüfen, einmal je Bahnhof.
+		if (t.zustand === 'pruefen' && !schon.has(`bruch:${grund}`)) {
+			schon.add(`bruch:${grund}`);
+			melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen',
+				`Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
+		}
+		melde(`bruch:${grund}`, grund, `${hinweis.slice(grund.length + 2) || 'Bitte in die App schauen'}. ${ankunft}.${falls}`);
 	}
 
 	// 3: Zugbindung. "eigene" heißt: nach eigener Rechnung über der Schwelle, die Bahn sagt es noch nicht.
-	const t = lage.ticket;
+	if (t.zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen', `${t.grund}`);
 	if (t.zustand === 'aufgehoben' && !t.handschalter) melde('ticket:aufgehoben', 'Zugbindung aufgehoben', `${t.grund}. Fernzüge sind frei.`);
 	else if (t.zustand === 'eigene') melde('ticket:eigene', 'Zugbindung fällt voraussichtlich', `${t.grund}. Die Bahn meldet es noch nicht.`);
 	else if (t.zustand === 'gilt' && t.grund?.startsWith('Kurz davor')) melde('ticket:kurz', 'Zugbindung kurz vor dem Fall', t.grund);
