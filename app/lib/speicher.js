@@ -69,6 +69,21 @@ const TABELLEN = [
 		gueltig_bis timestamptz not null,
 		eingeloest timestamptz
 	)`,
+	// Passkeys: öffentlicher Schlüssel je Gerät oder Schlüsselbund. Proben gelten einmal und fünf Minuten.
+	`create table if not exists passkeys (
+		id text primary key,
+		person text not null,
+		schluessel text not null,
+		zaehler bigint not null default 0,
+		transporte text,
+		angelegt timestamptz not null default now(),
+		zuletzt timestamptz
+	)`,
+	`create table if not exists proben (
+		probe text primary key,
+		person text,
+		ablauf timestamptz not null
+	)`,
 ];
 
 const iso = (z) => z == null ? null : new Date(z).toISOString();
@@ -171,3 +186,20 @@ export const einladungOffen = async (h) => (await q(
 // Löst die Einladung genau einmal ein; liefert die Person oder null.
 export const einladungEinloesen = async (h) => (await q(
 	`update einladungen set eingeloest = now() where token_hash = $1 and eingeloest is null and gueltig_bis > now() returning person`, [h]))[0]?.person ?? null;
+
+// Passkeys und ihre einmaligen Proben (WebAuthn-Challenges).
+export const probeAnlegen = async (probe, person) => {
+	await q(`delete from proben where ablauf < now()`);
+	await q(`insert into proben (probe, person, ablauf) values ($1, $2, now() + interval '5 minutes')`, [probe, person]);
+};
+// Verbraucht die Probe; wahr nur beim ersten Mal, vor Ablauf und für dieselbe Person.
+export const probeEinloesen = async (probe, person) => (await q(
+	`delete from proben where probe = $1 and ablauf > now() and person is not distinct from $2 returning probe`, [probe, person])).length === 1;
+export const passkeyAnlegen = (id, person, schluessel, zaehler, transporte) => q(
+	`insert into passkeys (id, person, schluessel, zaehler, transporte) values ($1, $2, $3, $4, $5)
+		on conflict (id) do update set schluessel = excluded.schluessel, zaehler = excluded.zaehler, transporte = excluded.transporte`,
+	[id, person, schluessel, zaehler, transporte]);
+export const passkeyLaden = async (id) => (await q(`select id, person, schluessel, zaehler, transporte from passkeys where id = $1`, [id]))[0] ?? null;
+export const passkeysVon = (person) => q(`select id, angelegt, zuletzt from passkeys where person = $1 order by angelegt`, [person]);
+export const passkeyBenutzt = (id, zaehler) => q(`update passkeys set zaehler = $2, zuletzt = now() where id = $1`, [id, zaehler]);
+export const passkeyLoeschen = (id, person) => q(`delete from passkeys where id = $1 and person = $2`, [id, person]);

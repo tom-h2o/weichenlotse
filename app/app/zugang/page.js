@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import {verlangt} from '../../lib/zugang.js';
-import {zugaengeVon} from '../../lib/speicher.js';
+import {zugaengeVon, passkeysVon} from '../../lib/speicher.js';
+import {PasskeyAnlegen} from '../passkey.js';
+import {passkeyLoeschenAktion} from '../aktionen.js';
 import {tag} from '../../lib/zeit.js';
 import {Kurzbefehl, Einladen} from './formulare.js';
 
@@ -9,11 +11,25 @@ export const dynamic = 'force-dynamic';
 export default async function Zugang({searchParams}) {
 	const person = await verlangt();
 	const {neu} = await searchParams;
+	const passkeys = await passkeysVon(person);
 	const kurz = (await zugaengeVon(person)).find((z) => z.zweck === 'kurzbefehl');
 	return (
 		<>
 			<div className="kopf"><h1>Zugang</h1><Link href="/">Reisen</Link></div>
 			{neu && <p className="karte">Dieses Gerät ist jetzt als <strong>{person}</strong> angemeldet.</p>}
+			<h2>Passkey</h2>
+			<div className="karte">
+				<p>{passkeys.length
+					? 'Mit dem Passkey meldest du dich auf deinen Geräten per Face ID oder Touch ID wieder an.'
+					: 'Lege jetzt einen Passkey an. Damit meldest du dich später per Face ID oder Touch ID wieder an, auch auf einem neuen Gerät oder nach gelöschten Safari-Daten.'}</p>
+				{passkeys.map((p) => (
+					<form key={p.id} action={passkeyLoeschenAktion.bind(null, p.id)} className="zeile" style={{margin: '.4rem 0'}}>
+						<span className="leise">Passkey vom {tag(p.angelegt)}{p.zuletzt ? `, zuletzt benutzt ${tag(p.zuletzt)}` : ''}</span>
+						<button className="zweit klein">Entfernen</button>
+					</form>
+				))}
+				<PasskeyAnlegen vorhanden={passkeys.length > 0} />
+			</div>
 			<h2>Kurzbefehl</h2>
 			<div className="karte">
 				<p>Der einfache Kurzbefehl braucht keinen Code: <Link href="/kurzbefehl">Anleitung in sieben Schritten</Link>.</p>

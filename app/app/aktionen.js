@@ -3,6 +3,8 @@
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
+import * as passkey from '../lib/passkey.js';
+import {passkeyLoeschen} from '../lib/speicher.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken} from '../lib/speicher.js';
 import {uebernehmen} from '../lib/lage.js';
@@ -99,4 +101,26 @@ export async function einladenAktion(_vorher, formular) {
 	const fuer = personName(formular.get('name'));
 	if (!fuer) return {fehler: 'Bitte einen kurzen Namen aus Buchstaben angeben.'};
 	return {fuer, token: await einladen(wer, fuer)};
+}
+
+// Passkey anlegen: erst die Vorgaben holen, dann die Antwort des Geräts prüfen.
+export async function passkeyAnlegenStart() {
+	return passkey.anlegenStart(await verlangt());
+}
+export async function passkeyAnlegenFertig(antwort) {
+	const ok = await passkey.anlegenFertig(await verlangt(), antwort);
+	revalidatePath('/zugang');
+	return {ok};
+}
+export async function passkeyLoeschenAktion(id) {
+	await passkeyLoeschen(id, await verlangt());
+	revalidatePath('/zugang');
+}
+
+// Mit Passkey anmelden: ohne Zugang aufrufbar, die Prüfung der Signatur entscheidet.
+export async function passkeyAnmeldenStart() {
+	return passkey.anmeldenStart();
+}
+export async function passkeyAnmeldenFertig(antwort) {
+	return {ok: await passkey.anmeldenFertig(antwort)};
 }

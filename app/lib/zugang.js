@@ -95,3 +95,10 @@ export async function istZeitgeber() {
 	const wert = (await headers()).get('x-vercel-protection-bypass');
 	return Boolean(geheim && wert && gleich(geheim, wert));
 }
+
+// Nach einer geprüften Passkey-Anmeldung: neuer Code für dieses Gerät, wie beim Einlösen einer Einladung.
+export async function anmeldenAls(wer) {
+	const code = neuerCode();
+	await zugangAnlegen(hex(code), wer, 'passkey');
+	await merken(code);
+}
