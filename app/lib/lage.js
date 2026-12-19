@@ -1,7 +1,7 @@
 // Die Rechnung der App, ohne Netz und Datenbank: aus dem Plan der Reise, den aktuellen
 // Zugläufen, den gefundenen Verbindungen und der Prognose der Bahn entsteht die Lage, die
 // der Hauptbildschirm zeigt.
-import {gleicherHalt} from './quellen.js';
+import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, stundeOrt, tagOrt} from './zeit.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
@@ -14,7 +14,8 @@ const MAX_ERLAUBT = 3;
 const MAX_GESPERRT = 2;
 const MAX_SPAETER_MIN = 60;
 // So viele Verbindungen fragt eine Suche an; weniger Treffer heißt: mehr gibt es nicht.
-export const SUCHE_ANZAHL = 4;
+// Sechs statt vier, weil die Suche fürs Safety Net 15 Minuten früher beginnt.
+export const SUCHE_ANZAHL = 6;
 
 export const ampel = (puffer) => puffer == null ? 'unbekannt'
 	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : 'unwahrscheinlich';
@@ -98,9 +99,11 @@ function option(v, sucheHalt, eigenAn, namen) {
 		abschnitte: v.abschnitte.map((a) => ({
 			zug: a.zug, fern: a.fern, tripId: a.tripId,
 			von: {id: a.vonId, name: namen(a.vonId, a.von)}, nach: {id: a.nachId, name: namen(a.nachId, a.nach)},
-			planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an,
+			planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
 		})),
 		ankunft: letzter.an,
+		// Laut Fahrplan schon weg, dank Verspätung erreichbar: um wie viele Minuten.
+		dankVerspaetungMin: ms(erster.planAb) < ms(eigenAn) && ms(erster.ab) >= ms(eigenAn) ? minuten(erster.ab, erster.planAb) : null,
 		pufferMin: kleinster,
 		ersterPufferMin: puffer[0],
 		ampel: ampel(kleinster),
@@ -133,10 +136,10 @@ function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTic
 // eigene Prognose (PREVIEW/REAL). abfahrten/ankuenfte: {Index des Abschnitts: Eintrag der Tafel} am
 // Einstieg bzw. Ausstieg. Eine Prognose der Bahn hat Vorrang vor Transitous: Nach ihr richten sich der
 // DB Navigator und die Zugbindung. Steht auf der Tafel nur der Fahrplan, bleibt Transitous.
-// zwischen: {Index des Abschnitts: {index: Halt im Zuglauf, eintrag}} – Ankunft am nächsten Halt des laufenden Zugs.
+// zwischen: {Index des Abschnitts: [{index: Halt im Zuglauf, eintrag}]} – Ankunft an den kommenden Halten des laufenden Zugs.
 export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}, zwischen = {}} = {}) {
 	return laeufe.map((lauf, i) => {
-		const ab = abfahrten[i], an = ankuenfte[i], zw = zwischen[i];
+		const ab = abfahrten[i], an = ankuenfte[i], zw = [].concat(zwischen[i] ?? []);
 		if (!lauf) return ab?.ausfall ? {halte: [], ausfall: true, echtzeit: false} : lauf;
 		const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitte[i].von));
 		const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitte[i].nach));
@@ -148,11 +151,12 @@ export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte =
 			if (j === iAn && an?.ausfall) return {...h, ausfall: true};
 			if (j === iAb && prognose(ab)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
 			if (j === iAn && prognose(an)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
-			if (zw && j === zw.index && j > iAb && j < iAn) {
-				if (zw.eintrag.ausfall) return {...h, ausfall: true};
-				if (prognose(zw.eintrag) && h.planAn) {
-					const d = ms(zw.eintrag.zeit) - ms(h.planAn);
-					return {...h, an: zw.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
+			const z = zw.find((x) => x.index === j);
+			if (z && j > iAb && j < iAn) {
+				if (z.eintrag.ausfall) return {...h, ausfall: true};
+				if (prognose(z.eintrag) && h.planAn) {
+					const d = ms(z.eintrag.zeit) - ms(h.planAn);
+					return {...h, an: z.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
 				}
 			}
 			return h;
@@ -187,19 +191,59 @@ function zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit) {
 	});
 }
 
-// Im laufenden Zug der nächste Zwischenhalt (Index im Zuglauf), für den die Runde die Bahn fragt; sonst -1.
-export function naechsterHalt(abschnitt, lauf, jetzt = Date.now()) {
-	if (!lauf) return -1;
+// Im laufenden Zug die Zwischenhalte vor dem Ausstieg, die noch kommen (Indizes im Zuglauf).
+// Für sie fragt die Runde die Ankunftstafel der Bahn. Vor der Abfahrt: keine.
+export function kommendeHalte(abschnitt, lauf, jetzt = Date.now()) {
+	if (!lauf) return [];
 	const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitt.von));
 	const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitt.nach));
-	if (iAb < 0 || iAn < 0) return -1;
+	if (iAb < 0 || iAn < 0) return [];
 	const abH = lauf.halte[iAb];
-	if (ms(abH.ab ?? abH.planAb ?? abschnitt.planAb) > jetzt) return -1;
+	if (ms(abH.ab ?? abH.planAb ?? abschnitt.planAb) > jetzt) return [];
+	const kommend = [];
 	for (let j = iAb + 1; j < iAn; j++) {
 		const h = lauf.halte[j];
-		if (!h.ausfall && ms(h.an ?? h.planAn) > jetzt) return j;
+		if (!h.ausfall && ms(h.an ?? h.planAn) > jetzt) kommend.push(j);
 	}
-	return -1;
+	return kommend;
+}
+
+export const naechsterHalt = (abschnitt, lauf, jetzt = Date.now()) => kommendeHalte(abschnitt, lauf, jetzt)[0] ?? -1;
+
+// Safety Net für die Alternativen: Züge ohne Echtzeit bei Transitous gelten mit ihrer Fahrplanzeit
+// und scheinen weg, obwohl sie Verspätung haben. Die Suche beginnt deshalb früher, und für solche Züge
+// fragt die Runde die Abfahrtstafel der Bahn am Suchort.
+export const SAFETY_NET_VORLAUF_MIN = 15;
+const SAFETY_NET_NACHLAUF_MIN = 30;
+
+// Lohnt die Tafel? Ein erster Zug ohne Echtzeit fährt laut Fahrplan bis 30 Minuten nach der eigenen Ankunft.
+export function tafelNoetig(verbindungen, eigenAn) {
+	const grenze = ms(eigenAn) + SAFETY_NET_NACHLAUF_MIN * 60000;
+	return (verbindungen || []).some((v) => {
+		const a = v.abschnitte?.[0];
+		return a && !a.echtzeit && !a.ausfall && ms(a.planAb) <= grenze;
+	});
+}
+
+// Der erste Zug jeder Verbindung mit der Abfahrtstafel der Bahn: Ausfall, oder Abfahrt laut Prognose.
+// Ohne Echtzeit bei Transitous verschiebt sich die Ankunft um dieselbe Verspätung. Gefunden wird der Zug
+// über Nummer und Planzeit, damit ein gleichnamiger anderer Zug nicht passt.
+export function tafelAufVerbindungen(verbindungen, eintraege) {
+	if (!eintraege?.length) return verbindungen;
+	return verbindungen.map((v) => {
+		const a = v.abschnitte?.[0];
+		if (!a) return v;
+		const nummern = zugnummern(a.zugLang ?? a.zug);
+		const e = eintraege.find((x) => nummern.includes(x.nummer) && x.plan && Math.abs(ms(x.plan) - ms(a.planAb)) < 60000);
+		if (!e) return v;
+		let neu = a;
+		if (e.ausfall) neu = {...a, ausfall: true};
+		else if (e.zeit && e.zeitArt !== 'SCHEDULE') {
+			const d = ms(e.zeit) - ms(a.planAb);
+			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : new Date(ms(a.planAn) + d).toISOString()};
+		} else return v;
+		return {...v, abschnitte: [neu, ...v.abschnitte.slice(1)]};
+	});
 }
 
 // Der Plan mit aktuellen Zeiten, die Stelle, an der die Reise gerade steht, und die Orte,
@@ -405,7 +449,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		return {
 			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, abschnitte: o.abschnitte,
 			ankunft: o.ankunft, gewinnMin: erwartet ? minuten(erwartet, o.ankunft) : null,
-			pufferMin: o.pufferMin, ampel: o.ampel,
+			pufferMin: o.pufferMin, ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
 			zusatzUmstiege: Math.max(0, umstiegeOption - umstiegePlan),
 			erlaubt: recht.erlaubt, vermerk: recht.vermerk,
 			// Was ein verpasster Anschluss kostet. Ohne spätere Verbindung am selben Tag: letzte Verbindung.

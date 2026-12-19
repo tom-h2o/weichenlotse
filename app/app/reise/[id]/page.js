@@ -89,8 +89,9 @@ function Alternative({o, reiseId, erwartet}) {
 				</div>
 				<div>
 					Ab <strong>{o.ausstieg.name}</strong>{' '}
-					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}{i > 0 ? <><Zeit plan={a.planAb} ist={a.ab} /> {a.zug}</> : <><Zeit plan={a.planAb} ist={a.ab} /> mit {a.zug}</>}</span>)}
+					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}{i > 0 ? <><Zeit plan={a.planAb} ist={a.ab} /> {a.zug}</> : <><Zeit plan={a.planAb} ist={a.ab} />{a.quelleAb === 'bahn' && <Quelle q="db" />} mit {a.zug}</>}</span>)}
 				</div>
+				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">
 					{o.pufferMin} min Puffer
 					{o.zusatzUmstiege > 0 && ` · ${o.zusatzUmstiege} zusätzlicher Umstieg`}
@@ -104,7 +105,7 @@ function Alternative({o, reiseId, erwartet}) {
 				<div className="zug" key={i}>
 					<span className="name">{a.zug} <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span></span>
 					<span className="zeiten" />
-					<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} /> {a.von.name}</span>
+					<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} />{a.quelleAb === 'bahn' && <Quelle q="db" />} {a.von.name}</span>
 					<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /> {a.nach.name}</span>
 				</div>
 			))}

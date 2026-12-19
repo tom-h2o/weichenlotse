@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, tafelAufVerbindungen, tafelNoetig, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -342,6 +342,82 @@ test('naechsterHalt: im laufenden Zug der erste kommende Zwischenhalt, sonst kei
 	assert.equal(naechsterHalt(r.abschnitte[1], l, new Date(z(120)).getTime()), -1, 'noch nicht abgefahren');
 	assert.equal(naechsterHalt(r.abschnitte[1], l, new Date(z(165)).getTime()), -1, 'D vorbei, nächster ist der Ausstieg');
 	assert.equal(naechsterHalt(r.abschnitte[1], null, new Date(z(140)).getTime()), -1);
+});
+
+test('kommendeHalte: im laufenden Zug alle Zwischenhalte vor dem Ausstieg, die noch kommen', () => {
+	const r = reise();
+	const l = laufMitD();
+	l.halte.splice(2, 0, {...halt('D2', 168), echtzeit: false});
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, new Date(z(140)).getTime()), [1, 2]);
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, new Date(z(160)).getTime()), [2]);
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], l, new Date(z(120)).getTime()), [], 'noch nicht abgefahren');
+	assert.deepEqual(kommendeHalte(r.abschnitte[1], null, new Date(z(140)).getTime()), []);
+});
+
+test('Zwischenhalte laut Bahn: mehrere Halte auf einmal', () => {
+	const r = reise();
+	const l = laufMitD();
+	l.halte.splice(2, 0, {...halt('D2', 168), echtzeit: true});
+	const mit = bahnEinarbeiten(r.abschnitte, [laeufe(0)[0], l], {
+		zwischen: {1: [
+			{index: 1, eintrag: {plan: z(156), zeit: z(170), zeitArt: 'PREVIEW', ausfall: false}},
+			{index: 2, eintrag: {plan: z(168), zeit: z(180), zeitArt: 'PREVIEW', ausfall: false}},
+		]},
+	});
+	assert.equal(mit[1].halte[1].an, z(170));
+	assert.equal(mit[1].halte[2].an, z(180));
+	assert.equal(mit[1].halte[2].quelle, 'bahn');
+});
+
+// Safety Net: Ab C fährt RE 6 laut Fahrplan um 128, also vor der Ankunft des ICE (+14 → 134).
+// Transitous hat für RE 6 keine Echtzeit; die Tafel der Bahn sagt +12.
+const re6 = () => ({...leg('RE 6', 't6', false, 'C', 128, 'E', 170), echtzeit: false});
+const tafelRe6 = (zeit, ausfall = false) => [{nummer: '6', plan: z(128), zeit: z(zeit), zeitArt: 'PREVIEW', ausfall}];
+
+test('tafelNoetig: nur wenn der erste Zug ohne Echtzeit bis 30 Minuten nach der eigenen Ankunft fährt', () => {
+	assert.equal(tafelNoetig([{abschnitte: [re6()]}], z(134)), true);
+	assert.equal(tafelNoetig([{abschnitte: [{...re6(), echtzeit: true}]}], z(134)), false);
+	assert.equal(tafelNoetig([{abschnitte: [re6()]}], z(90)), false, 'fährt erst 38 Minuten später');
+	assert.equal(tafelNoetig([], z(134)), false);
+});
+
+test('tafelAufVerbindungen: Abfahrt laut Bahn, Ankunft um dieselbe Verspätung verschoben', () => {
+	const [v] = tafelAufVerbindungen([{abschnitte: [re6()]}], tafelRe6(140));
+	assert.equal(v.abschnitte[0].ab, z(140));
+	assert.equal(v.abschnitte[0].an, z(182));
+	assert.equal(v.abschnitte[0].planAb, z(128));
+	assert.equal(v.abschnitte[0].quelleAb, 'bahn');
+	// Mit Echtzeit von Transitous bleibt deren Ankunft, die Abfahrt kommt trotzdem von der Bahn.
+	const [w] = tafelAufVerbindungen([{abschnitte: [{...re6(), echtzeit: true, an: z(175)}]}], tafelRe6(140));
+	assert.equal(w.abschnitte[0].ab, z(140));
+	assert.equal(w.abschnitte[0].an, z(175));
+	// Ausfall laut Bahn.
+	const [x] = tafelAufVerbindungen([{abschnitte: [re6()]}], tafelRe6(128, true));
+	assert.equal(x.abschnitte[0].ausfall, true);
+	// Andere Planzeit: ein anderer Zug mit derselben Nummer, nichts ändern.
+	const [y] = tafelAufVerbindungen([{abschnitte: [re6()]}], [{...tafelRe6(140)[0], plan: z(188)}]);
+	assert.equal(y.abschnitte[0].ab, z(128));
+	// Nur Fahrplan auf der Tafel: nichts ändern.
+	const [q] = tafelAufVerbindungen([{abschnitte: [re6()]}], [{...tafelRe6(140)[0], zeitArt: 'SCHEDULE'}]);
+	assert.equal(q.abschnitte[0].ab, z(128));
+});
+
+test('Safety Net: ein Zug, der nur dank Verspätung erreichbar ist, wird Alternative', () => {
+	const r = reise(false, 'flexpreis');
+	const ohne = [{halt: H('C'), zeit: z(30), verbindungen: [{abschnitte: [re6()]}, {abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}];
+	const vorher = berechne({reise: r, laeufe: laeufe(14), suchen: ohne, bahn: {}, verlauf: [], jetzt});
+	assert.ok(!vorher.alternativen.some((o) => o.abschnitte[0].zug === 'RE 6'), 'laut Fahrplan schon weg');
+	const mit = [{...ohne[0], verbindungen: tafelAufVerbindungen(ohne[0].verbindungen, tafelRe6(140))}];
+	const l = berechne({reise: r, laeufe: laeufe(14), suchen: mit, bahn: {}, verlauf: [], jetzt});
+	const o = l.alternativen.find((x) => x.abschnitte[0].zug === 'RE 6');
+	assert.ok(o, 'RE 6 ist wieder drin');
+	assert.equal(o.dankVerspaetungMin, 12);
+	assert.equal(o.ersterPufferMin ?? o.pufferMin, 6);
+	assert.equal(o.abschnitte[0].quelleAb, 'bahn');
+	// Die Alternative zu RE 4: Die Ankunft rechnet mit der Verspätung.
+	assert.equal(o.ankunft, z(182));
+	const re4 = l.alternativen.find((x) => x.abschnitte[0].zug === 'RE 4');
+	assert.equal(re4.dankVerspaetungMin, null);
 });
 
 test('nächster Halt laut Bahn: Wert übernommen, danach von dort aus geschätzt', () => {
