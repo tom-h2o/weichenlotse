@@ -37,3 +37,22 @@ test('Einstellung schreiben überschreibt und lässt sich löschen', async () =>
 	await s.einstellungLoeschen('kurzbefehl');
 	assert.equal(await s.einstellung('kurzbefehl'), null);
 });
+
+test('Deutschland-Ticket je Person, Groß/Klein egal', async () => {
+	assert.equal(await s.hatDeutschlandticket('charlotte'), false);
+	await s.deutschlandticketSetzen('Charlotte', true);
+	assert.equal(await s.hatDeutschlandticket('charlotte'), true);
+	assert.equal(await s.hatDeutschlandticket('thomas'), false);
+	await s.deutschlandticketSetzen('charlotte', false);
+	assert.equal(await s.hatDeutschlandticket('charlotte'), false);
+});
+
+test('reiseAendern setzt Start, Ziel und Zeiten mit', async () => {
+	const id = await reise('thomas');
+	await s.reiseAendern(id, {spalten: {start: 'Z', ziel: 'F', abfahrt: '2027-01-01T09:30:00.000Z', ankunft: '2027-01-01T12:45:00.000Z'}});
+	const r = await s.reiseLaden(id, 'thomas');
+	assert.equal(r.start, 'Z');
+	assert.equal(r.ziel, 'F');
+	assert.equal(r.abfahrt, '2027-01-01T09:30:00.000Z');
+	assert.equal(r.ankunft, '2027-01-01T12:45:00.000Z');
+});

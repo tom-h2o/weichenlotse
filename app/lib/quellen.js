@@ -82,15 +82,24 @@ const abschnitt = (l) => ({
 	echtzeit: Boolean(l.realTime),
 });
 
-// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous.
-export async function verbindungen(von, nach, abfahrt, anzahl, signal) {
-	const roh = await transitous('v5/plan', {
+const ALLE_ZUEGE = 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN';
+const NAHVERKEHR = 'REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN';
+
+// Die Abfrage für v5/plan. ankunft: zeit ist die späteste Ankunft statt der frühesten Abfahrt.
+export function planParameter(von, nach, zeit, anzahl, {ankunft = false, nurNah = false} = {}) {
+	return {
 		fromPlace: von, toPlace: nach,
-		time: new Date(abfahrt).toISOString(),
-		transitModes: 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN',
+		time: new Date(zeit).toISOString(),
+		transitModes: nurNah ? NAHVERKEHR : ALLE_ZUEGE,
 		directModes: 'WALK',
 		numItineraries: String(anzahl),
-	}, signal);
+		...(ankunft ? {arriveBy: 'true'} : {}),
+	};
+}
+
+// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous.
+export async function verbindungen(von, nach, zeit, anzahl, signal, optionen = {}) {
+	const roh = await transitous('v5/plan', planParameter(von, nach, zeit, anzahl, optionen), signal);
 	return (roh.itineraries || []).map((i) => ({abschnitte: i.legs.filter((l) => l.tripId).map(abschnitt)}));
 }
 
@@ -108,6 +117,15 @@ export async function haltSuchen(name, signal) {
 	const bahn = halte.filter((t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m)));
 	const t = bahn.find((x) => glatt(x.name) === glatt(name)) ?? halte.find((x) => glatt(x.name) === glatt(name)) ?? bahn[0] ?? halte[0];
 	return t ? {id: t.id, name: t.name, ort: `${t.lat},${t.lon}`} : null;
+}
+
+// Vorschläge beim Tippen eines Bahnhofs: bis zu sechs Treffer, Bahnhöfe mit Zügen zuerst.
+export async function halteSuchen(text, signal) {
+	const roh = await transitous('v1/geocode', {text, type: 'STOP'}, signal);
+	const halte = roh.filter((t) => t.type === 'STOP');
+	const zug = (t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m));
+	return [...halte.filter(zug), ...halte.filter((t) => !zug(t))].slice(0, 6)
+		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`}));
 }
 
 // ---------- OpenBoards ----------

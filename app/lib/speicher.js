@@ -124,7 +124,12 @@ export const aktiveReisen = async (jetzt = new Date()) => (await q(
 		and abfahrt - interval '2 hours' <= $1 and ankunft + interval '8 hours' >= $1
 		order by abfahrt`, [iso(jetzt)])).map(reise);
 
-export async function reiseAendern(id, {status, daten, zustand}) {
+// spalten: {start, ziel, abfahrt, ankunft}, wenn sich Start oder Ziel der Reise ändern (Anhängen).
+export async function reiseAendern(id, {status, daten, zustand, spalten}) {
+	if (spalten) {
+		await q(`update reisen set start_name = $2, ziel_name = $3, abfahrt = $4, ankunft = $5 where id = $1`,
+			[id, spalten.start, spalten.ziel, iso(spalten.abfahrt), iso(spalten.ankunft)]);
+	}
 	if (status) await q(`update reisen set status = $2 where id = $1`, [id, status]);
 	if (daten) await q(`update reisen set daten = $2::jsonb where id = $1`, [id, JSON.stringify(daten)]);
 	if (zustand) await q(`update reisen set zustand = $2::jsonb where id = $1`, [id, JSON.stringify(zustand)]);
@@ -220,6 +225,10 @@ export const einstellungSchreiben = (name, wert) => q(
 	`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do update set wert = excluded.wert`, [name, wert]);
 export const einstellungLoeschen = (name) => q(`delete from einstellungen where name = $1`, [name]);
 export const einstellungSetzen = (name, wert) => q(`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do nothing`, [name, wert]);
+// Deutschland-Ticket je Person: setzt nur den Anfangswert der Suche beim Anhängen.
+const dticket = (person) => `dticket:${String(person).trim().toLowerCase()}`;
+export const hatDeutschlandticket = async (person) => (await einstellung(dticket(person))) === '1';
+export const deutschlandticketSetzen = (person, an) => an ? einstellungSchreiben(dticket(person), '1') : einstellungLoeschen(dticket(person));
 export const aboAnlegen = (person, {endpoint, p256dh, auth}) => q(
 	`insert into abos (endpoint, person, p256dh, auth) values ($1, $2, $3, $4)
 		on conflict (endpoint) do update set person = excluded.person, p256dh = excluded.p256dh, auth = excluded.auth`, [endpoint, person, p256dh, auth]);
