@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function Kurzbefehl() {
 	await verlangt();
 	const adresse = `https://${(await headers()).get('host')}/neu?text=`;
-	const link = kurzbefehlLink();
+	const link = await kurzbefehlLink();
 	return (
 		<>
 			<Kopf titel="Kurzbefehl einrichten" zurueck={{href: '/zugang', label: 'Zurück zu den Einstellungen'}} />

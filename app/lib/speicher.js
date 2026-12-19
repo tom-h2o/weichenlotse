@@ -215,6 +215,10 @@ export const passkeyLoeschen = (id, person) => q(`delete from passkeys where id 
 
 // Push-Abos und Einstellungen.
 export const einstellung = async (name) => (await q(`select wert from einstellungen where name = $1`, [name]))[0]?.wert ?? null;
+// Überschreibt, anders als einstellungSetzen, einen vorhandenen Wert.
+export const einstellungSchreiben = (name, wert) => q(
+	`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do update set wert = excluded.wert`, [name, wert]);
+export const einstellungLoeschen = (name) => q(`delete from einstellungen where name = $1`, [name]);
 export const einstellungSetzen = (name, wert) => q(`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do nothing`, [name, wert]);
 export const aboAnlegen = (person, {endpoint, p256dh, auth}) => q(
 	`insert into abos (endpoint, person, p256dh, auth) values ($1, $2, $3, $4)

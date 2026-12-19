@@ -4,8 +4,9 @@
 //   ZUGANGSCODES = "thomas:<code>,charlotte:<code>"   fest in Vercel eingetragene Codes
 //   PRUEFCODE    = "<code>"                           eigene Person "pruefer" nur zum Testen
 import {cookies, headers} from 'next/headers';
-import {redirect} from 'next/navigation';
+import {redirect, notFound} from 'next/navigation';
 import {createHash, timingSafeEqual, randomBytes} from 'node:crypto';
+import {istAdmin} from './admin.js';
 import {personZuHash, zugangAnlegen, zugaengeLoeschen, einladungAnlegen, einladungOffen, einladungEinloesen} from './speicher.js';
 
 const MIN_LAENGE = 16;
@@ -42,6 +43,13 @@ export async function person() {
 export async function verlangt() {
 	const p = await person();
 	if (!p) redirect('/anmelden');
+	return p;
+}
+
+// Für Seiten nur für Admins: Andere sehen eine 404, als gäbe es die Seite nicht.
+export async function verlangtAdmin() {
+	const p = await verlangt();
+	if (!istAdmin(p)) notFound();
 	return p;
 }
 
