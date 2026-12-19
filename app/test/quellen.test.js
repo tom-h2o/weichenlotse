@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {planParameter, echtzeitAmHalt} from '../lib/quellen.js';
+import {planParameter, echtzeitAmHalt, tafelEintrag} from '../lib/quellen.js';
 
 test('planParameter: Standard wie bisher, ohne arriveBy', () => {
 	const p = planParameter('a', 'b', '2027-01-01T10:00:00Z', 4);
@@ -22,4 +22,18 @@ test('echtzeitAmHalt: NO_RT_DATA heißt nur Fahrplan, ohne Angabe zählt der Zug
 	assert.equal(echtzeitAmHalt({arrivalTimestampReason: 'PREDICTED'}), true);
 	assert.equal(echtzeitAmHalt({departureTimestampReason: 'PROPAGATED'}), true);
 	assert.equal(echtzeitAmHalt({}), undefined);
+});
+
+test('tafelEintrag: echte Antworten der Bahn (19.12.2026)', () => {
+	// RE8 ab Würzburg, Halt entfällt.
+	const re8 = tafelEintrag({cancelled: true, time: '2026-12-19T21:37:00+01:00', timeSchedule: '2026-12-19T21:37:00+01:00', timeType: 'SCHEDULE',
+		platform: {name: '2'}, platformSchedule: {name: '2'}, transport: {category: 'ARV', journeyNumber: 19087}});
+	assert.equal(re8.ausfall, true);
+	assert.equal(re8.nummer, '19087');
+	assert.equal(re8.zeitArt, 'SCHEDULE');
+	// ICE 552 ab Hannover, +26 laut Prognose.
+	const ice = tafelEintrag({time: '2026-12-19T21:06:00+01:00', timeSchedule: '2026-12-19T20:40:00+01:00', timeType: 'PREVIEW', transport: {category: 'ICE', journeyNumber: 552}});
+	assert.equal(ice.ausfall, false);
+	assert.equal(ice.zeit, '2026-12-19T21:06:00+01:00');
+	assert.equal(ice.zeitArt, 'PREVIEW');
 });

@@ -140,16 +140,16 @@ export async function halteSuchen(text, signal) {
 
 export const hatBahnZugang = () => Boolean(process.env.DB_CLIENT_ID && process.env.DB_API_KEY);
 
-const tafelEintrag = (a) => ({
+export const tafelEintrag = (a) => ({
 	zug: `${a.transport?.category ?? ''} ${a.transport?.journeyNumber ?? ''}`.trim(),
 	nummer: a.transport?.journeyNumber != null ? String(a.transport.journeyNumber) : null,
 	plan: a.timeSchedule ?? null,
 	zeit: a.time ?? null,
 	gleisPlan: a.platformSchedule?.name ?? null,
 	gleis: a.platform?.name ?? null,
-	// Art der Zeit, falls die Tafel sie nennt (etwa SCHEDULE ohne Prognose). Feldname ungeprüft.
+	// SCHEDULE: nur Fahrplan, PREVIEW: Prognose (gesehen am 19.12.2026).
 	zeitArt: a.timeType ?? null,
-	// Bisher fiel in keiner gesehenen Antwort ein Zug aus; diese Feldnamen sind ungeprüft.
+	// Geprüft am 19.12.2026 (RE8 19087, Würzburg, Halt entfällt): "cancelled": true.
 	ausfall: Boolean(a.cancelled ?? a.canceled ?? false) || /CANCEL/i.test(a.journeyInfo?.type ?? ''),
 });
 
