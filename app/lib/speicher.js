@@ -157,6 +157,17 @@ export const verlauf = async (reiseId) => (await q(
 	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen,
 		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet)}));
 
+// Halte der Züge aus den Runden, Zeile je Runde und Halt. Mit trip, name, plan nur der eine Halt; mit seit nur jüngere Runden.
+const HALT_WERTE = `select l.zeit, p->>'tripId' as trip, h->>'name' as name, h->>'plan' as plan, h->>'zeit' as erwartet,
+		h->>'quelle' as quelle, coalesce((h->>'ausfall')::boolean, false) as ausfall
+	from lagen l, jsonb_array_elements(l.lage->'plan') p, jsonb_array_elements(coalesce(p->'halte', '[]'::jsonb)) h
+	where l.reise = $1 and p->>'tripId' is not null`;
+const haltZeile = (z) => ({zeit: iso(z.zeit), trip: z.trip, name: z.name, plan: z.plan, erwartet: z.erwartet, quelle: z.quelle, ausfall: Boolean(z.ausfall)});
+export const haltRunden = async (reiseId, trip, name, plan) => (await q(
+	`${HALT_WERTE} and p->>'tripId' = $2 and h->>'name' = $3 and (h->>'plan')::timestamptz = $4::timestamptz order by l.zeit`, [reiseId, trip, name, plan])).map(haltZeile);
+export const haltWerteSeit = async (reiseId, seit) => (await q(
+	`${HALT_WERTE} and l.zeit >= $2 order by l.zeit`, [reiseId, new Date(seit)])).map(haltZeile);
+
 // Je Zug die Halte aus der letzten Runde, die ihn kannte: Zeiten an den Halten, für die Kurve im Rückblick.
 export const halteVerlauf = async (reiseId) => (await q(
 	`select distinct on (p->>'tripId') p->>'tripId' as trip, p->>'zug' as zug, p->'halte' as halte, zeit

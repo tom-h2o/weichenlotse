@@ -20,6 +20,11 @@ export const uhr = (iso) => iso
 	? new Date(iso).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: ZONE})
 	: '--:--';
 
+// Datum mit Jahr, etwa für Formulare: 19.12.2026
+export const datum = (iso) => iso
+	? new Date(iso).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: ZONE})
+	: '';
+
 export const tag = (iso) => iso
 	? new Date(iso).toLocaleDateString('de-DE', {weekday: 'short', day: '2-digit', month: '2-digit', timeZone: ZONE})
 	: '';

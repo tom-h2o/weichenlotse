@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, verlauf, protokollVon, halteVerlauf} from '../../../../lib/speicher.js';
+import {reiseLaden, verlauf, protokollVon, halteVerlauf, letzteLagen, hatDeutschlandticket} from '../../../../lib/speicher.js';
+import {entschaedigung, DTICKET} from '../../../../lib/entschaedigung.js';
+import Kopieren from '../../../kopieren.js';
 import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
@@ -26,12 +28,51 @@ const ART = {
 	gemeldet: () => 'Push-Meldung verschickt',
 };
 
+const plus = (m) => `${m >= 0 ? '+' : '−'}${Math.abs(m)} min`;
+const euro = (b) => b.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+
+// Fahrgastrechte: Prozent des Fahrpreises am Ticketziel, Deutschlandticket je Fall, Text für das Formular.
+function Entschaedigung({e}) {
+	const t = e.ticket, f = e.formular;
+	const anspruch = t.prozent > 0 || e.dticket.some((d) => d.anspruch);
+	const text = [`Datum: ${f.datum}`, `Start: ${f.start}`, `Ziel: ${f.ziel}`, `Züge: ${f.zuege.join(', ')}`,
+		`Planmäßige Ankunft: ${uhr(f.planAn)}`, `Tatsächliche Ankunft: ${uhr(f.istAn)}`].join('\n');
+	return (
+		<>
+			<h2>Entschädigung</h2>
+			<div className="karte entschaedigung">
+				{t.verspMin == null
+					? <div className="leise">Die Ankunft am Ticketziel {t.ziel} ließ sich nicht bestimmen.</div>
+					: t.prozent > 0
+						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
+						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
+				{t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
+				{e.dticket.map((d, k) => (
+					<div key={k} className="dticket-fall">
+						Deutschlandticket, {d.zuege.join(', ')} bis {d.ziel}: {d.anspruch
+							? <><strong className="spaet">{plus(d.verspMin)}</strong> → <strong>{euro(DTICKET.jeFall)}</strong></>
+							: <span className="leise">kein Anspruch{d.verspMin != null ? ` (${plus(d.verspMin)}, ab 60 min)` : ''}</span>}
+					</div>
+				))}
+				{e.dticket.some((d) => d.anspruch) && <div className="leise">Beim Deutschlandticket gibt es {euro(DTICKET.jeFall)} je Fall. Ausgezahlt wird erst ab {euro(DTICKET.auszahlungAb)} zusammen, Fälle lassen sich sammeln.</div>}
+				{anspruch && (
+					<>
+						<p className="leise">Kein Geld gibt es, wenn die Verspätung auf höhere Gewalt zurückgeht, etwa Unwetter oder Personen im Gleis (so seit 7. Juni 2023). Ein Streik bei der Bahn zählt nicht dazu. Beantragen geht im DB Navigator oder mit dem Fahrgastrechte-Formular.</p>
+						<pre className="formular">{text}</pre>
+						<Kopieren text={text} label="Angaben kopieren" />
+					</>
+				)}
+			</div>
+		</>
+	);
+}
+
 export default async function Rueckblick({params}) {
 	const person = await verlangt();
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	const [lagen, protokoll, zuege] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id)]);
+	const [lagen, protokoll, zuege, [letzte], dticket] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id), letzteLagen(id, 1), hatDeutschlandticket(person)]);
 	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte, ziel: reise.ziel});
 
 	// Nur die Zeilen, in denen sich die Anzeige geändert hat.
@@ -40,6 +81,7 @@ export default async function Rueckblick({params}) {
 		return !v || uhr(v.ankunft?.erwartet) !== uhr(l.ankunft?.erwartet) || v.ankunft?.ampel !== l.ankunft?.ampel || v.ticket?.zustand !== l.ticket?.zustand || v.zugVersp !== l.zugVersp;
 	});
 	const ankunft = reise.zustand.ankunft ?? null;
+	const geld = entschaedigung({reise, plan: letzte?.lage?.plan, ankunft, dticket});
 	const verfolgt = reise.zustand.verfolgt ?? [];
 	return (
 		<>
@@ -51,6 +93,8 @@ export default async function Rueckblick({params}) {
 					? <><div className="gross">Angekommen um {uhr(ankunft)}</div><div>{spaeterText(minuten(ankunft, reise.ankunft))}</div></>
 					: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
 			</div>
+
+			{geld && <Entschaedigung e={geld} />}
 
 			<h2>Verspätung im Verlauf</h2>
 			<div className="karte">

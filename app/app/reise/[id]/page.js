@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../lib/zugang.js';
-import {reiseLaden, letzteLagen, hatDeutschlandticket} from '../../../lib/speicher.js';
+import {reiseLaden, letzteLagen, hatDeutschlandticket, haltWerteSeit} from '../../../lib/speicher.js';
+import {haltTendenzen, fortschritt} from '../../../lib/halt.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
-import {Ampel, Abweichung, Zeit} from '../../teile.js';
+import {Ampel, Abweichung, Zeit, Quelle} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -38,19 +39,29 @@ function Versatz({min}) {
 	return <span className={`versatz ${min > 0 ? 'spaet' : min < 0 ? 'frueh' : 'puenktlich'}`}>{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
 }
 
-// Woher eine Zeit stammt, klein hinter der Zeit.
-const QUELLEN = {
-	db: ['DB', 'Prognose der Deutschen Bahn'],
-	transitous: ['Transitous', 'Echtzeit von Transitous'],
-	geschaetzt: ['geschätzt', 'aus der Verspätung der Halte davor und danach geschätzt'],
-	fahrplan: ['Fahrplan', 'keine Echtzeit, nur der Fahrplan'],
-};
-function Quelle({q}) {
-	const [kurz, lang] = QUELLEN[q] ?? [];
-	return kurz ? <span className={`quelle ${q}`} title={lang}>{kurz}</span> : null;
+// Der Name eines Halts, im aktuellen Plan als Link auf seine Seite.
+const HaltName = ({name, href}) => href ? <Link className="haltlink" href={href}>{name}</Link> : name;
+const PFEIL = {steigt: ['↑', 'Prognose steigt'], sinkt: ['↓', 'Prognose sinkt']};
+const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}>{PFEIL[r][0]}</span> : null;
+
+// Wo der Zug gerade ist: Spur vom Einstieg zum Ausstieg, Striche an den Halten, das grüne Signal als Punkt.
+function Fahrt({f}) {
+	const prozent = (a) => `${(a * 100).toFixed(1)}%`;
+	return (
+		<div className="fahrt">
+			<div className="fahrt-spur" aria-hidden="true">
+				<span className="fahrt-weg" style={{width: prozent(f.anteil)}} />
+				{f.striche.map((s, k) => <span key={k} className={`fahrt-strich${s.vorbei ? ' vorbei' : ''}${k === 0 || k === f.striche.length - 1 ? ' ende' : ''}`} style={{left: prozent(s.anteil)}} />)}
+				<span className="fahrt-punkt" style={{left: prozent(f.anteil)}} />
+			</div>
+			{f.naechster && <div className="fahrt-text">nächster Halt <strong>{f.naechster.name}</strong> {uhr(f.naechster.zeit)}</div>}
+		</div>
+	);
 }
 
-function Zug({p, jetzt, dticket}) {
+// link: Grundadresse der Haltseiten dieses Zugs (nur im aktuellen Plan); tendenzen: Pfeil je Halt; fahrt: Fortschritt.
+function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null}) {
+	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
 			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">{p.haltFehlt ? `hält nicht in ${p.nach.name}` : 'fällt aus'}</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
@@ -58,8 +69,9 @@ function Zug({p, jetzt, dticket}) {
 			<span className="zeiten">{p.echtzeit || p.status === 'fertig' || p.ausfall
 				? <><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</>
 				: <span className="leise">ohne Echtzeit</span>}</span>
-			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
-			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
+			{fahrt && <Fahrt f={fahrt} />}
+			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> <HaltName name={p.von.name} href={haltLink(0)} />{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
+			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> <HaltName name={p.nach.name} href={haltLink((p.halte?.length ?? 1) - 1)} />{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
 			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
 			{p.halte?.length > 2 && (
@@ -69,7 +81,7 @@ function Zug({p, jetzt, dticket}) {
 						{p.halte.map((h, i) => (
 							<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
 								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={h.quelle} /></span>
-								<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
+								<span><HaltName name={h.name} href={haltLink(i)} />{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
 							</li>
 						))}
 					</ol>
@@ -199,6 +211,10 @@ export default async function Reise({params}) {
 
 	const alter = jetzt - new Date(lage.zeit).getTime();
 	const t = lage.ticket;
+	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
+	const lageMs = new Date(lage.zeit).getTime();
+	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
+	const tendenzen = lage.plan.map((p) => p.tripId && p.halte?.length ? haltTendenzen(alt, p.tripId, p.halte, lageMs) : []);
 	return (
 		<>
 			<Auffrischen />
@@ -243,7 +259,8 @@ export default async function Reise({params}) {
 			<div className="karte">
 				{lage.plan.map((p, i) => (
 					<div key={i}>
-						<Zug p={p} jetzt={new Date(lage.zeit)} dticket={dticket} />
+						<Zug p={p} jetzt={new Date(lage.zeit)} dticket={dticket} link={`/reise/${id}/halt/${i}`} tendenzen={tendenzen[i]}
+							fahrt={p.status === 'läuft' && !p.ausfall ? fortschritt(p.halte, jetzt) : null} />
 						{p.umstieg && (
 							<div className="umstieg">
 								Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}

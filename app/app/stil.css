@@ -417,3 +417,47 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-zeiger .kurve-punkt { animation: none; opacity: 1; }
 .zeichen .kurve-linie { animation: none; stroke-dasharray: none; }
 .kurve-tabelle { margin-top: .75rem; font-size: .9rem; } .kurve-tabelle summary { color: var(--leise); cursor: pointer; }
+
+/* Kurve an einem Halt */
+.kurve-punkt.ziel.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 2; }
+.kurve-zeichen-punkt.ziel { fill: var(--reihe-ziel); }
+.kurve-zeichen-punkt.hohl { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 1.5; }
+.kurve-zeiger-linie { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
+
+/* Halte als Links, Pfeile für die Tendenz */
+.haltlink { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: .18em; }
+.haltlink:hover { text-decoration-color: currentColor; }
+.pfeil { font-weight: 700; margin-left: .3rem; }
+.pfeil.steigt { color: var(--unw); }
+.pfeil.sinkt { color: var(--sicher); }
+
+/* Seite eines Halts */
+.halt-stand .haltzeile { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.halt-stand .versatz { padding: .1rem .55rem; border-radius: 999px; font-weight: 700; font-size: .9rem; }
+.halt-vergleich { margin-top: .4rem; font-variant-numeric: tabular-nums; }
+table.abfragen td { font-variant-numeric: tabular-nums; }
+table.abfragen tr.fahrplan td { color: var(--leise); }
+.halt-nachbarn { display: flex; justify-content: space-between; gap: 1rem; margin: 1rem 0; }
+.halt-nachbarn a { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* Wo bin ich: Spur vom Einstieg zum Ausstieg, das grüne Signal aus dem Logo als Punkt */
+.fahrt { grid-column: 1 / -1; margin: .5rem 0 .4rem; }
+.fahrt-spur { position: relative; height: 4px; margin: 9px 8px; border-radius: 2px; background: var(--linie); }
+.fahrt-weg { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--sicher); }
+.fahrt-strich { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--leise); opacity: .55; }
+.fahrt-strich.vorbei { background: var(--sicher); opacity: 1; }
+.fahrt-strich.ende { top: -4px; height: 12px; }
+.fahrt-punkt { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #4fe0a0;
+	box-shadow: 0 0 0 2px #1d3a5f, 0 0 0 6px rgb(79 224 160 / .28); }
+.fahrt-text { font-size: .85rem; color: var(--leise); }
+.fahrt-text strong { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .fahrt-punkt { animation: signal 2.4s ease-in-out infinite; } }
+@keyframes signal { 50% { box-shadow: 0 0 0 2px #1d3a5f, 0 0 0 9px rgb(79 224 160 / .06); } }
+
+/* Entschädigung im Rückblick */
+.entschaedigung > * + * { margin-top: .35rem; }
+.entschaedigung .formular { margin: .6rem 0 .5rem; padding: .6rem .7rem; border-radius: 10px; background: color-mix(in srgb, var(--leise) 10%, transparent); font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.kurve-runde { fill: var(--reihe-ziel); }
+.kurve-runde.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 1.5; }
+.kurve-runde.aktiv { stroke: var(--flaeche); stroke-width: 2; }
+@media (prefers-reduced-motion: no-preference) { .kurve-runde { opacity: 0; animation: kurve-ein .3s ease-out .9s forwards; } }

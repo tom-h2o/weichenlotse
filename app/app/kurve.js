@@ -6,9 +6,9 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 const ZONE = 'Europe/Berlin';
 const HOEHE = 240;
 const RAND = {links: 34, rechts: 40, oben: 24, unten: 26};
-const ms = (iso) => new Date(iso).getTime();
-const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: ZONE});
-const vz = (m) => m == null ? '–' : `${m > 0 ? '+' : m < 0 ? '−' : '±'}${Math.abs(m)}`;
+export const ms = (iso) => new Date(iso).getTime();
+export const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: ZONE});
+export const vz = (m) => m == null ? '–' : `${m > 0 ? '+' : m < 0 ? '−' : '±'}${Math.abs(m)}`;
 
 // Abstand der Ortszeit zu UTC in ms, für Achsenstriche auf vollen Viertel- oder Stunden der Uhr.
 function versatz(t) {
@@ -16,7 +16,7 @@ function versatz(t) {
 	return new Date(s + ' UTC').getTime() - Math.floor(t / 60000) * 60000;
 }
 
-function zeitStriche(von, bis, breite) {
+export function zeitStriche(von, bis, breite) {
 	const max = Math.max(2, Math.floor(breite / 64));
 	const schritt = [15, 30, 60, 120, 180, 240, 360].map((m) => m * 60000).find((s) => (bis - von) / s <= max) ?? 720 * 60000;
 	const off = versatz(von);
@@ -26,7 +26,7 @@ function zeitStriche(von, bis, breite) {
 }
 
 // Unten nur so viel Platz wie nötig (etwas Luft unter null), oben bis zum nächsten runden Strich.
-function wertSkala(min, max) {
+export function wertSkala(min, max) {
 	const schritt = [5, 10, 15, 20, 30, 60].find((s) => (max - Math.min(min, 0)) / s <= 4) ?? 120;
 	const unten = Math.min(min, 0) - Math.max(3, schritt * 0.15), oben = Math.ceil(max / schritt) * schritt;
 	const striche = [];
@@ -42,7 +42,7 @@ const Zeichen = ({art}) => (
 	</svg>
 );
 
-const pfad = (punkte) => punkte.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+export const pfad = (punkte) => punkte.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
 
 export default function Kurve({kurve}) {
 	const huelle = useRef(null);

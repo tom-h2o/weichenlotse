@@ -1,11 +1,8 @@
 'use client';
-import {useActionState, useState} from 'react';
+import {useActionState} from 'react';
 import {kurzbefehlAktion, einladenAktion} from '../aktionen.js';
+import Kopieren from '../kopieren.js';
 
-function Kopieren({text}) {
-	const [fertig, setFertig] = useState(false);
-	return <button type="button" className="zweit klein" onClick={async () => { await navigator.clipboard.writeText(text); setFertig(true); }}>{fertig ? 'Kopiert' : 'Kopieren'}</button>;
-}
 
 export function Kurzbefehl() {
 	const [stand, los, laeuft] = useActionState(kurzbefehlAktion, null);
