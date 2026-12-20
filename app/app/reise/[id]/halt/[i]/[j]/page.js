@@ -5,10 +5,10 @@ import {verlangt} from '../../../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, haltRunden} from '../../../../../../lib/speicher.js';
 import {haltVerlauf} from '../../../../../../lib/halt.js';
 import {uhr, minuten} from '../../../../../../lib/zeit.js';
-import {Quelle} from '../../../../../teile.js';
+import {Quelle, Versatz} from '../../../../../teile.js';
 import HaltKurve from '../../../../../haltkurve.js';
 import Auffrischen from '../../../../../auffrischen.js';
-import {Kopf, Leiste} from '../../../../../rahmen.js';
+import {Kopf, Leiste, ZurueckSymbol, WeiterSymbol} from '../../../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,15 +47,15 @@ export default async function Halt({params, searchParams}) {
 	return (
 		<>
 			<Auffrischen />
-			<Kopf titel={`${h.name} · ${p.zug}`} zurueck={{href: `/reise/${id}`, label: 'Zurück zur Reise'}} />
-			<p className="leise">{rolle}{p.richtung ? ` · Richtung ${p.richtung}` : ''}</p>
+			<Kopf titel={h.name} zurueck={{href: `/reise/${id}`, label: 'Zurück zur Reise'}} />
+			<p className="leise einzug">{p.zug} · {rolle}{p.richtung ? ` · Richtung ${p.richtung}` : ''}</p>
 
 			<div className={`karte halt-stand${h.ausfall ? ' entfaellt' : ''}`}>
 				{h.ausfall
 					? <div className="gross spaet">Halt entfällt</div>
 					: <div className="haltzeile">
 						<span className="gross">{uhr(h.zeit)}</span>
-						{versp != null && <span className={`versatz ${versp > 0 ? 'spaet' : versp < 0 ? 'frueh' : 'puenktlich'}`}>{versp === 0 ? 'pünktlich' : `${vz(versp)} min`}</span>}
+						<Versatz min={versp} />
 						<Quelle q={h.quelle} />
 					</div>}
 				<div className="leise">
@@ -107,8 +107,8 @@ export default async function Halt({params, searchParams}) {
 			</div>
 
 			<nav className="halt-nachbarn" aria-label="Andere Halte">
-				{zurueck ? <Link href={link(zurueck)} replace>← {zurueck.name}{zurueck.zug !== p.zug ? ` (${zurueck.zug})` : ''}</Link> : <span />}
-				{vor ? <Link href={link(vor)} replace>{vor.name}{vor.zug !== p.zug ? ` (${vor.zug})` : ''} →</Link> : <span />}
+				{zurueck ? <Link className="karte" href={link(zurueck)} replace><ZurueckSymbol /><span><span className="leise">Halt davor{zurueck.zug !== p.zug ? ` · ${zurueck.zug}` : ''}</span><strong>{zurueck.name}</strong></span></Link> : <span />}
+				{vor ? <Link className="karte vor" href={link(vor)} replace><span><span className="leise">Halt danach{vor.zug !== p.zug ? ` · ${vor.zug}` : ''}</span><strong>{vor.name}</strong></span><WeiterSymbol /></Link> : <span />}
 			</nav>
 			<Leiste aktiv="reisen" />
 		</>

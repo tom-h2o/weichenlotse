@@ -39,7 +39,7 @@ export default async function Start() {
 			<Ziehen />
 			<Kopf titel={<><Logo />Weichenlotse</>} gross />
 			{ohnePasskey && (
-				<Link className="hinweis" href="/zugang">
+				<Link className="hinweis" href="/zugang#konto">
 					<SchluesselSymbol />
 					<span><strong>Passkey anlegen</strong><span className="leise">Später per Face ID wieder anmelden</span></span>
 					<WeiterSymbol />

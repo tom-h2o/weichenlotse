@@ -10,7 +10,7 @@ import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {Ampel, spaeterText} from '../../../teile.js';
-import {loeschenAktion} from '../../../aktionen.js';
+import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
@@ -169,9 +169,9 @@ export default async function Rueckblick({params}) {
 						</tbody>
 					</table>
 				)}
-				<p className="leise">{lagen.length} Runden gerechnet, gezeigt sind nur die Wechsel.</p>
+				{lagen.length > 0 && <p className="leise">{lagen.length} {lagen.length === 1 ? 'Runde' : 'Runden'} gerechnet, gezeigt sind nur die Wechsel.</p>}
 			</div>
-			<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+			<ReiseLoeschen id={id} />
 			<Leiste aktiv="reisen" />
 		</>
 	);

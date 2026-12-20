@@ -10,10 +10,32 @@ export function Abweichung({min}) {
 	return <span className={min > 0 ? 'spaet' : 'frueh'}>{min > 0 ? `+${min}` : min} min</span>;
 }
 
-// "12:30" oder, wenn es vom Plan abweicht, "12:41 (Plan 12:30)".
+// Abweichung als Plakette neben einer großen Uhrzeit: +8 min, −3 min, pünktlich.
+export function Versatz({min}) {
+	if (min == null) return null;
+	return <span className={`versatz ${min > 0 ? 'spaet' : min < 0 ? 'frueh' : 'puenktlich'}`}>{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
+}
+
+// "12:30" oder, wenn es vom Plan abweicht, "12:41" und daneben die Planzeit durchgestrichen.
 export function Zeit({plan, ist}) {
 	if (!ist || uhr(ist) === uhr(plan)) return <>{uhr(plan)}</>;
-	return <><span className={new Date(ist) > new Date(plan) ? 'spaet' : 'frueh'}>{uhr(ist)}</span> <span className="leise">(Plan {uhr(plan)})</span></>;
+	return (
+		<span className="zeit-paar">
+			<span className={new Date(ist) > new Date(plan) ? 'spaet' : 'frueh'}>{uhr(ist)}</span>
+			<s className="planzeit"><span className="sr-only">statt </span>{uhr(plan)}</s>
+		</span>
+	);
+}
+
+// Umstieg zwischen zwei Zügen: Puffer und Ampel in einer Zeile, der Bahnhof darunter.
+export function Umstieg({u}) {
+	const text = u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`;
+	return (
+		<div className="umstieg">
+			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span></span>
+			<Ampel farbe={u.ampel} />
+		</div>
+	);
 }
 
 export const spaeterText = (min) => min === 0 ? 'wie geplant'

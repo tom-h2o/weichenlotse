@@ -47,7 +47,7 @@ export function Benachrichtigungen() {
 				<li>In Safari unten auf <strong>Teilen</strong> tippen.</li>
 				<li><strong>Zum Home-Bildschirm</strong> wählen und hinzufügen.</li>
 				<li>Die App vom Home-Bildschirm öffnen und dort mit dem Passkey anmelden.</li>
-				<li>Wieder hierher: Zugang → Benachrichtigungen.</li>
+				<li>Wieder hierher: Einstellungen → Benachrichtigungen.</li>
 			</ol>
 		</>
 	);
@@ -57,7 +57,7 @@ export function Benachrichtigungen() {
 		<>
 			{stand === 'an' && <p className="frueh">Auf diesem Gerät eingeschaltet.</p>}
 			{meldung && <p className="leise" role="status">{meldung}</p>}
-			<p style={{display: 'flex', gap: '.5rem', flexWrap: 'wrap'}}>
+			<p className="knoepfe">
 				{stand === 'aus' && <button type="button" disabled={laeuft} onClick={einschalten}>Benachrichtigungen einschalten</button>}
 				{stand === 'an' && <button type="button" disabled={laeuft} onClick={probe}>Probe schicken</button>}
 				{stand === 'an' && <button type="button" className="zweit" disabled={laeuft} onClick={ausschalten}>Ausschalten</button>}

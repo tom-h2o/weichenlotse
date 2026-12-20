@@ -23,11 +23,9 @@ export default async function Admin() {
 	return (
 		<>
 			<Kopf titel="Admin" zurueck={{href: '/zugang', label: 'Zurück zu den Einstellungen'}} />
-			<Link className="hinweis" href="/status">
-				<span className="punkt an" aria-hidden="true" />
-				<span><strong>Status prüfen</strong><span className="leise">Datenbank, Quellen, Zeitgeber, Push</span></span>
-				<WeiterSymbol />
-			</Link>
+			<nav className="liste" aria-label="Status">
+				<Link href="/status"><span><strong>Status prüfen</strong><span className="leise">Datenbank, Quellen, Zeitgeber, Push</span></span><WeiterSymbol /></Link>
+			</nav>
 
 			<div className="kacheln">
 				<div className="karte"><span className="gross">{suchen}</span><span className="leise"> von 600 Suchen heute</span></div>

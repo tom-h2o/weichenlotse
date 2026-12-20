@@ -92,7 +92,7 @@ p { margin: .4rem 0; }
 
 /* Karten */
 .karte { background: var(--flaeche); border-radius: var(--rund); padding: 1rem 1.1rem; margin: .65rem 0; box-shadow: var(--schatten); }
-.karte.gesperrt { opacity: .62; }
+.karte.gesperrt { background: transparent; box-shadow: inset 0 0 0 1.5px var(--linie); }
 a.karte { display: block; color: inherit; text-decoration: none; transition: transform .15s; }
 a.karte:active { transform: scale(.985); }
 
@@ -125,6 +125,7 @@ button.schalter-zeile {
 	background: none; box-shadow: none; color: var(--text); font-weight: 400;
 }
 button.schalter-zeile:active { transform: none; }
+.karte > .schalter-zeile:first-child { margin-top: -.2rem; padding-top: 0; border-top: 0; }
 .schalter-zeile strong { display: block; font-weight: 600; }
 .schalter-zeile .leise { display: block; }
 .schalter {
@@ -179,8 +180,14 @@ button.schalter-zeile:active { transform: none; }
 .zug .name { font-weight: 600; }
 .zug .zeiten { font-variant-numeric: tabular-nums; text-align: right; }
 .zug .halt { grid-column: 1 / -1; color: var(--leise); font-size: .9rem; }
-.zug.fertig { opacity: .55; }
-.umstieg { font-size: .9rem; padding: .35rem 0; border-top: 1px dashed var(--linie); display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.zug.fertig, .zug.fertig .name { color: var(--leise); font-weight: 500; }
+.zug.fertig .spaet, .zug.fertig .frueh { color: inherit; font-weight: 500; }
+/* Umstieg zwischen zwei Zügen: Puffer links, Ampel rechts, Bahnhof darunter */
+.umstieg { font-size: .9rem; margin: .6rem 0; padding: .55rem .75rem; border-radius: 12px; background: color-mix(in srgb, var(--leise) 8%, transparent); display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+.umstieg-text .leise { display: block; font-size: .82rem; }
+/* Ist-Zeit und durchgestrichene Planzeit */
+.zeit-paar { white-space: nowrap; }
+.planzeit { margin-left: .3rem; color: var(--leise); font-size: .85em; font-weight: 400; }
 .zeile { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
 .gross { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
@@ -198,10 +205,21 @@ button, .knopf {
 	transition: transform .15s;
 }
 button:active, .knopf:active { transform: scale(.97); }
-button.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
-button.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
+/* Zweitrangig, klein, Gefahr: gelten für Knöpfe und für Links, die wie Knöpfe aussehen (.knopf). */
+.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
+.gefahr { background: var(--unw-grund); color: var(--unw); border-color: transparent; box-shadow: none; }
+.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
+.breit { width: 100%; }
+button:disabled { opacity: .6; cursor: default; }
+.knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.loeschen { margin-top: 1.6rem; }
+.trenner { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--linie); }
+.einzug { margin-left: .3rem; margin-right: .3rem; }
+label.feld { display: grid; gap: .35rem; margin: .4rem 0; font-weight: 600; font-size: .9rem; }
+label.feld input { font-weight: 400; font-size: 1rem; }
+::placeholder { color: var(--leise); opacity: .6; }
 textarea, input:not([type]), input[type=password], input[type=text], input[type=url] { width: 100%; font: inherit; padding: .8rem .9rem; border-radius: 16px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
-textarea { min-height: 13rem; }
+textarea { min-height: 13rem; resize: vertical; }
 label.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
 label.wahl:first-of-type { border-top: 0; }
 input[type=checkbox], input[type=radio] { width: 1.3rem; height: 1.3rem; margin-top: .15rem; flex: none; }
@@ -260,6 +278,9 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 
 /* Anleitung zum Selbstbauen, eingeklappt unter dem fertigen Kurzbefehl */
 details.selbst > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+.karte details.selbst { margin-top: .6rem; border-top: 1px solid var(--linie); }
+.karte details.selbst > summary { padding: .7rem 0 .2rem; }
+.karte h3 { margin: 1rem 0 .3rem; }
 details.selbst > summary::before { content: '▸'; }
 details.selbst[open] > summary::before { content: '▾'; }
 
@@ -273,6 +294,8 @@ details.selbst[open] > summary::before { content: '▾'; }
 .eintrag:last-child { padding-bottom: 0; }
 .eintrag .plakette { margin-left: .5rem; vertical-align: .1rem; }
 .eintrag.zeile { align-items: center; }
+.eintrag > .zeile { flex-wrap: nowrap; }
+.eintrag > .zeile > strong { min-width: 0; }
 .pruefung { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: start; }
 .pruefung strong, .pruefung .leise, .pruefung .fehlertext { display: block; }
 .pruefung .ms { font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -322,8 +345,6 @@ a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px
 
 /* Anhängen: Einstiege unter dem Plan, Bahnhofsvorschläge, Ergebnisse */
 .einstiege { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0 1.2rem; }
-.knopf.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
-.knopf.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
 .knopf svg { width: 16px; height: 16px; }
 .wahl:has(> input:disabled) { opacity: 1; }
 div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
@@ -425,7 +446,7 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-zeiger-linie { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
 
 /* Halte als Links, Pfeile für die Tendenz */
-.haltlink { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: .18em; }
+.haltlink { color: inherit; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; }
 .haltlink:hover { text-decoration-color: currentColor; }
 .pfeil { font-weight: 700; margin-left: .3rem; }
 .pfeil.steigt { color: var(--unw); }
@@ -437,8 +458,12 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .halt-vergleich { margin-top: .4rem; font-variant-numeric: tabular-nums; }
 table.abfragen td { font-variant-numeric: tabular-nums; }
 table.abfragen tr.fahrplan td { color: var(--leise); }
-.halt-nachbarn { display: flex; justify-content: space-between; gap: 1rem; margin: 1rem 0; }
-.halt-nachbarn a { min-height: 44px; display: inline-flex; align-items: center; }
+.halt-nachbarn { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1rem 0; }
+.halt-nachbarn a { margin: 0; padding: .75rem .8rem; min-height: 44px; display: flex; align-items: center; gap: .5rem; }
+.halt-nachbarn a.vor { justify-content: space-between; text-align: right; }
+.halt-nachbarn a svg { flex: none; width: 18px; color: var(--leise); }
+.halt-nachbarn strong { display: block; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
+.halt-nachbarn .leise { display: block; font-size: .78rem; }
 
 /* Wo bin ich: Spur vom Einstieg zum Ausstieg, das grüne Signal aus dem Logo als Punkt */
 .fahrt { grid-column: 1 / -1; margin: .5rem 0 .4rem; }
@@ -461,3 +486,31 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .kurve-runde.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 1.5; }
 .kurve-runde.aktiv { stroke: var(--flaeche); stroke-width: 2; }
 @media (prefers-reduced-motion: no-preference) { .kurve-runde { opacity: 0; animation: kurve-ein .3s ease-out .9s forwards; } }
+
+/* Alternativen: aufklappbar, mit Pfeil rechts neben der Ampel */
+.klappe .rechts { display: inline-flex; align-items: center; gap: .35rem; }
+.klappe-zeichen { display: inline-grid; color: var(--leise); transition: transform .2s; }
+.klappe-zeichen svg { width: 16px; height: 16px; }
+.klappe[open] .klappe-zeichen { transform: rotate(90deg); }
+.klappe .weg { margin: .15rem 0 .2rem; }
+.klappe form { margin-top: .9rem; }
+@media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }
+
+/* Zwei Werte nebeneinander, etwa eigene Rechnung und Prognose der Bahn */
+dl.werte { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .7rem 0 .4rem; }
+dl.werte > div { padding: .5rem .65rem; border-radius: 12px; background: color-mix(in srgb, var(--leise) 8%, transparent); }
+dl.werte dt { font-size: .78rem; color: var(--leise); }
+dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* Liste von Links als Gruppe, wie in den iOS-Einstellungen */
+.liste { background: var(--flaeche); border-radius: var(--rund); box-shadow: var(--schatten); margin: .65rem 0; overflow: hidden; }
+.liste > a { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 56px; padding: .7rem 1rem .7rem 1.1rem; color: var(--text); text-decoration: none; }
+.liste > a + a { border-top: 1px solid var(--linie); }
+.liste > a:active { background: color-mix(in srgb, var(--akzent) 8%, transparent); }
+.liste > a strong { display: block; font-weight: 600; }
+.liste > a .leise { display: block; font-size: .85rem; }
+.liste > a > svg:last-child { margin-left: auto; flex: none; width: 18px; color: var(--leise); }
+
+/* Neu berechnen: Stand links, Knopf rechts */
+.neu-rechnen { margin: .65rem .3rem; }
+.neu-rechnen .zeile { align-items: center; }
