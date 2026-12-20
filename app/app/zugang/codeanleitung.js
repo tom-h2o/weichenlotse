@@ -3,8 +3,8 @@ const Feld = ({children}) => <code>{children}</code>;
 
 export function CodeAnleitung({adresse}) {
 	return (
-		<details className="selbst">
-			<summary>So trägst du den Code im Kurzbefehl ein</summary>
+		<>
+			<h3>So trägst du den Code im Kurzbefehl ein</h3>
 			<ol className="kb-liste">
 				<li>Oben auf <strong>Code erzeugen</strong> tippen und mit <strong>Kopieren</strong> die ganze Zeile <Feld>Bearer …</Feld> übernehmen. Sie ist nur dieses eine Mal zu sehen.</li>
 				<li>In der App <strong>Kurzbefehle</strong> oben rechts auf <strong>+</strong> tippen. Unten auf <strong>ⓘ</strong>, <strong>Im Share-Sheet anzeigen</strong> einschalten und bei „Empfängt …“ nur <strong>Text</strong> angehakt lassen.</li>
@@ -26,6 +26,6 @@ export function CodeAnleitung({adresse}) {
 				Klappt es nicht, statt der letzten beiden Aktionen kurz <strong>Ergebnis anzeigen</strong> einsetzen.
 				„kein Zugang“ heißt: Code falsch oder „Bearer “ fehlt. „ok: false“ mit einer Meldung heißt: Der Code stimmt, aber der Text ließ sich nicht lesen.
 			</p>
-		</details>
+		</>
 	);
 }

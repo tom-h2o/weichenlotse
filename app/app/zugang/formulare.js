@@ -33,8 +33,9 @@ export function Einladen() {
 					<p><Kopieren text={link} /></p>
 				</>
 			)}
-			<p><label htmlFor="name">Name</label></p>
-			<p><input id="name" name="name" autoCapitalize="none" autoCorrect="off" required /></p>
+			<label className="feld" htmlFor="name">Name
+				<input id="name" name="name" autoCapitalize="none" autoCorrect="off" required />
+			</label>
 			<p><button disabled={laeuft}>Einladung erzeugen</button></p>
 		</form>
 	);

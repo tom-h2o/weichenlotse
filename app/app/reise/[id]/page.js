@@ -8,12 +8,13 @@ import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
-import {Ampel, Abweichung, Zeit, Quelle} from '../../teile.js';
+import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
-import {Kopf, Leiste} from '../../rahmen.js';
-import {nehmenAktion, loeschenAktion, zurueckAktion} from '../../aktionen.js';
+import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
+import {nehmenAktion, zurueckAktion} from '../../aktionen.js';
+import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 
 export const dynamic = 'force-dynamic';
@@ -32,12 +33,6 @@ const TICKET = {
 	flex: 'Flexpreis: keine Zugbindung',
 };
 const TICKET_FARBE = {gilt: 'unbekannt', pruefen: 'knapp', eigene: 'knapp', aufgehoben: 'sicher', flex: 'sicher'};
-
-// Abweichung vom Fahrplan als Zahl neben der Uhrzeit: +8 min, −3 min, pünktlich.
-function Versatz({min}) {
-	if (min == null) return null;
-	return <span className={`versatz ${min > 0 ? 'spaet' : min < 0 ? 'frueh' : 'puenktlich'}`}>{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
-}
 
 // Der Name eines Halts, im aktuellen Plan als Link auf seine Seite.
 const HaltName = ({name, href}) => href ? <Link className="haltlink" href={href}>{name}</Link> : name;
@@ -94,15 +89,15 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null}) {
 function Alternative({o, reiseId, erwartet}) {
 	const gewinn = erwartet ? minuten(erwartet, o.ankunft) : null;
 	return (
-		<details className={`karte ${o.erlaubt ? '' : 'gesperrt'}`}>
+		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
 			<summary>
 				<div className="zeile">
 					<span><span className="gross">{uhr(o.ankunft)}</span> <span className={gewinn > 0 ? 'frueh' : 'leise'}>{gewinn == null ? '' : gewinn > 0 ? `${gewinn} min früher` : gewinn < 0 ? `${-gewinn} min später` : 'gleiche Ankunft'}</span></span>
-					<Ampel farbe={o.ampel} />
+					<span className="rechts"><Ampel farbe={o.ampel} /><span className="klappe-zeichen" aria-hidden="true"><WeiterSymbol /></span></span>
 				</div>
-				<div>
-					Ab <strong>{o.ausstieg.name}</strong>{' '}
-					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}{i > 0 ? <><Zeit plan={a.planAb} ist={a.ab} /> {a.zug}</> : <><Zeit plan={a.planAb} ist={a.ab} />{a.quelleAb === 'bahn' && <Quelle q="db" />} mit {a.zug}</>}</span>)}
+				{/* Der Ausstieg steht schon in der Überschrift der Gruppe. */}
+				<div className="weg">
+					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} />{i === 0 && a.quelleAb === 'bahn' && <Quelle q="db" />} <strong>{a.zug}</strong></span>)}
 				</div>
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">
@@ -123,7 +118,7 @@ function Alternative({o, reiseId, erwartet}) {
 				</div>
 			))}
 			<p className="leise">Eigene Ankunft in {o.ausstieg.name}: {uhr(o.eigenAn)}</p>
-			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button>Die nehme ich</button></form>
+			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button className="breit">Die nehme ich</button></form>
 		</details>
 	);
 }
@@ -141,12 +136,7 @@ function Gebucht({g, id, jetzt, dticket}) {
 				<div key={i} className={p.imPlan ? '' : 'nicht-im-plan'}>
 					{!p.imPlan && <div className="vermerk">{p.bis ? `nur noch bis ${p.bis} im Plan` : 'nicht mehr im Plan'}</div>}
 					<Zug p={p} jetzt={jetzt} dticket={dticket} />
-					{p.umstieg && (
-						<div className="umstieg">
-							Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}
-							<Ampel farbe={p.umstieg.ampel} />
-						</div>
-					)}
+					{p.umstieg && <Umstieg u={p.umstieg} />}
 				</div>
 			))}
 			{g.zurueck
@@ -202,8 +192,10 @@ export default async function Reise({params}) {
 					))}
 				</div>
 				<Einstiege reise={reise} />
-				<p><Link href={`/reise/${id}/ticket`}>Ticketzuordnung ändern</Link></p>
-				<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+				<nav className="liste" aria-label="Mehr zur Reise">
+					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
+				</nav>
+				<ReiseLoeschen id={id} />
 				<Leiste aktiv="reisen" />
 			</>
 		);
@@ -245,10 +237,13 @@ export default async function Reise({params}) {
 				{t.grund && <div className="leise">{t.grund}</div>}
 				{t.zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
 				{t.art !== 'flexpreis' && (
-					<div className="leise">
-						Am Ticketziel {t.ziel}: eigene Rechnung {t.eigeneVersp == null ? 'unklar' : `${t.eigeneVersp >= 0 ? '+' : ''}${t.eigeneVersp} min`},
-						Prognose der Bahn {t.bahnVersp == null ? 'liegt nicht vor' : `${t.bahnVersp >= 0 ? '+' : ''}${t.bahnVersp} min`}. Die Zugbindung fällt ab +20 min.
-					</div>
+					<>
+						<dl className="werte">
+							<div><dt>Eigene Rechnung</dt><dd>{t.eigeneVersp == null ? 'unklar' : `${t.eigeneVersp >= 0 ? '+' : '−'}${Math.abs(t.eigeneVersp)} min`}</dd></div>
+							<div><dt>Prognose der Bahn</dt><dd>{t.bahnVersp == null ? 'liegt nicht vor' : `${t.bahnVersp >= 0 ? '+' : '−'}${Math.abs(t.bahnVersp)} min`}</dd></div>
+						</dl>
+						<div className="leise">Verspätung am Ticketziel {t.ziel}. Die Zugbindung fällt ab +20 min.</div>
+					</>
 				)}
 				{t.art !== 'flexpreis' && t.zustand !== 'pruefen' && (
 					<Handschalter id={id} an={!!t.handschalter} />
@@ -261,12 +256,7 @@ export default async function Reise({params}) {
 					<div key={i}>
 						<Zug p={p} jetzt={new Date(lage.zeit)} dticket={dticket} link={`/reise/${id}/halt/${i}`} tendenzen={tendenzen[i]}
 							fahrt={p.status === 'läuft' && !p.ausfall ? fortschritt(p.halte, jetzt) : null} />
-						{p.umstieg && (
-							<div className="umstieg">
-								Umstieg in {p.umstieg.bahnhof.name}: {p.umstieg.verpasst ? 'Anschluss ist abgefahren' : p.umstieg.ausfall ? 'Anschluss fällt aus' : `${p.umstieg.pufferMin} min`}
-								<Ampel farbe={p.umstieg.ampel} />
-							</div>
-						)}
+						{p.umstieg && <Umstieg u={p.umstieg} />}
 					</div>
 				))}
 			</div>
@@ -284,10 +274,12 @@ export default async function Reise({params}) {
 				</section>
 			))}
 
-			<NeuBerechnen id={id} />
-			<p className="leise">
-				Stand {uhr(lage.zeit)} · <Link href={`/reise/${id}/rueckblick`}>Verlauf</Link> · <Link href={`/reise/${id}/ticket`}>Ticket ändern</Link>
-			</p>
+			<h2>Mehr</h2>
+			<NeuBerechnen id={id} stand={uhr(lage.zeit)} />
+			<nav className="liste" aria-label="Mehr zur Reise">
+				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
+				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
+			</nav>
 			<Leiste aktiv="reisen" />
 		</>
 	);

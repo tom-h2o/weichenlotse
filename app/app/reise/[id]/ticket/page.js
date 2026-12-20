@@ -3,7 +3,8 @@ import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
-import {ticketAktion, loeschenAktion} from '../../../aktionen.js';
+import {ticketAktion} from '../../../aktionen.js';
+import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
@@ -46,12 +47,12 @@ export default async function Ticket({params}) {
 					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={reise.ticket.art !== 'flexpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">mit Zugbindung</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={reise.ticket.art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
 				</div>
-				<p><button>Speichern und beobachten</button></p>
+				<p><button className="breit">Speichern und beobachten</button></p>
 			</form>
 			<h2>Fehlt ein Stück?</h2>
-			<p className="leise">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
+			<p className="leise einzug">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
 			<Einstiege reise={reise} />
-			<form action={loeschenAktion.bind(null, id)}><button className="zweit klein">Reise löschen</button></form>
+			<ReiseLoeschen id={id} />
 			<Leiste aktiv="reisen" />
 		</>
 	);

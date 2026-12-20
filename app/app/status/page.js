@@ -32,7 +32,7 @@ export default async function Status() {
 					</div>
 				))}
 			</div>
-			<p style={{display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginTop: '1rem'}}>
+			<p className="knoepfe">
 				<Link className="knopf" href="/status" prefetch={false}>Neu prüfen</Link>
 				<ProbeKnopf />
 			</p>
