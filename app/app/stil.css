@@ -23,6 +23,9 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* App-Schale: Das Dokument steht still, nur .schale scrollt. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.schale { position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
 body { margin: 0; background: var(--grund); color: var(--text); font: 17px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
 main { max-width: 36rem; margin: 0 auto; padding: 0 1rem 1rem; }
 /* Seiten ohne Kopfleiste (Anmelden, Einladung, Laden) halten selbst Abstand zur Statusleiste. */
@@ -64,8 +67,6 @@ p { margin: .4rem 0; }
 	position: fixed; z-index: 20; left: 0; right: 0; bottom: max(.9rem, env(safe-area-inset-bottom));
 	max-width: 36rem; margin: 0 auto; padding: 0 1rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem;
 	pointer-events: none;
-	/* Eigene Ebene: Safari setzt die Leiste so beim Scrollen und Neuladen zuverlässiger an den Rand. */
-	transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden;
 }
 .leiste > * { pointer-events: auto; }
 .tabs { display: flex; gap: .15rem; padding: .3rem; border-radius: 999px; }

@@ -7,6 +7,8 @@ import {auffrischenAktion} from './aktionen.js';
 
 const SCHWELLE = 70;
 const HOECHSTENS = 110;
+// Gescrollt wird in der App-Schale, nicht im Fenster.
+const oben = () => (document.getElementById('schale')?.scrollTop ?? window.scrollY) <= 0;
 const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'});
 
 export default function Ziehen({id = null}) {
@@ -42,12 +44,12 @@ export default function Ziehen({id = null}) {
 			fertig(text);
 		};
 		const beginn = (e) => {
-			start.current = !laedtRef.current && window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+			start.current = !laedtRef.current && oben() && e.touches.length === 1 ? e.touches[0].clientY : null;
 		};
 		const bewegen = (e) => {
 			if (start.current == null) return;
 			const dy = e.touches[0].clientY - start.current;
-			if (dy <= 0 || window.scrollY > 0) { zugRef.current = 0; setZug(0); return; }
+			if (dy <= 0 || !oben()) { zugRef.current = 0; setZug(0); return; }
 			zugRef.current = Math.min(HOECHSTENS, dy * 0.5);
 			setZug(zugRef.current);
 		};

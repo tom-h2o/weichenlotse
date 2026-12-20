@@ -14,14 +14,18 @@ export default function Layout({children}) {
 	return (
 		<html lang="de">
 			<body>
-				{/* Nur beim ersten Laden sichtbar. Spätere Wechsel laufen als Übergang: Die alte Ansicht bleibt stehen. */}
-				<Suspense fallback={<main><Laden /></main>}>
-					<main>{children}</main>
-					<footer>
-						Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
-						Alle Angaben ohne Gewähr.
-					</footer>
-				</Suspense>
+				{/* App-Schale: Nicht das Dokument scrollt, sondern dieser Bereich. Safari setzt fest positionierte
+				    Elemente (die Leiste unten) sonst zeitweise falsch, wenn sich die Seitenhöhe beim Neuladen ändert. */}
+				<div className="schale" id="schale">
+					{/* Nur beim ersten Laden sichtbar. Spätere Wechsel laufen als Übergang: Die alte Ansicht bleibt stehen. */}
+					<Suspense fallback={<main><Laden /></main>}>
+						<main>{children}</main>
+						<footer>
+							Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
+							Alle Angaben ohne Gewähr.
+						</footer>
+					</Suspense>
+				</div>
 			</body>
 		</html>
 	);
