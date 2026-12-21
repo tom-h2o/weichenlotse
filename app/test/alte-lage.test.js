@@ -1,0 +1,60 @@
+// Gespeicherte Lagen von vor dem Umbau (Stand 194c597, mit der damaligen Rechnung aus den Fixtures erzeugt):
+// ohne Stufe, ohne Weiterfahrt, ohne inGefahr und weitere, Zugbindung „eigene“. Alles, was Reiseseite, Push
+// und Rückblick daraus deuten, muss gehen und darf nichts Falsches behaupten. Das JSX selbst prüft nur der Build.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {nachAusstieg} from '../lib/lage.js';
+import {uhr} from '../lib/zeit.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz} from '../lib/deutung.js';
+import {z} from './fixtures.js';
+
+const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
+
+test('alte Lagen haben die alte Form', () => {
+	for (const l of Object.values(alte)) {
+		assert.equal(l.ankunft.weiter, undefined);
+		assert.equal(l.inGefahr, undefined);
+		assert.equal(l.weitere, undefined);
+		assert.equal(l.plan[0].umstieg.stufe, undefined);
+	}
+	assert.equal(alte.gefaehrdet.ticket.zustand, 'eigene');
+});
+
+test('alte Lagen: was die Reiseseite daraus deutet', () => {
+	for (const [name, roh] of Object.entries(alte)) {
+		const l = ohneBeantworteteFrage(roh, {});
+		const k = kopf(l), karte = ankunftsKarte(l), rat = empfehlung(l), bindung = zugbindungZeilen(l);
+		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung].filter(Boolean).join(' ');
+		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
+		// Die Liste: auch ohne weitere und mit Optionen, die nur eine Ampel haben.
+		for (const g of [...nachAusstieg(l.alternativen), ...nachAusstieg(l.weitere ?? [])]) {
+			for (const o of g.optionen) {
+				assert.ok(['sicher', 'knapp', 'gefaehrdet', 'nicht_erreichbar'].includes(stufeVon(o)), name);
+				assert.match(versatz(o.versatzMin ?? Math.round((new Date(o.ankunft) - new Date(l.ankunft.plan)) / 60000)), /^[+−±]/);
+			}
+		}
+		assert.ok(['gilt', 'pruefen', 'aufgehoben', 'flex'].includes(ticketZustand(l.ticket)), name);
+		// Text der Liste, wenn sie leer ist: alte Lagen kennen nur geplatzt.
+		assert.equal(typeof (l.inGefahr ?? l.ankunft.geplatzt), 'boolean');
+	}
+});
+
+test('alte Lagen: Kopfwort und Empfehlung im Einzelnen', () => {
+	assert.equal(kopf(alte.ruhig).text, 'Anschluss sicher');
+	assert.equal(empfehlung(alte.ruhig).text, 'Bis Bahnhof C sitzen bleiben, dann RE 2.');
+	// Damals riss der Plan schon bei 3 min Puffer; heute heißt das gefährdet.
+	assert.equal(kopf(alte.gefaehrdet).text, 'Anschluss in Bahnhof C gefährdet');
+	assert.equal(ankunftsKarte(alte.gefaehrdet).rechts.art, 'fruehestens');
+	assert.equal(ticketZustand(alte.gefaehrdet.ticket), 'pruefen');
+	// Verpasst, die Weiterfahrt nur als Ankunft bekannt: keine falsche „Noch keine Weiterfahrt“.
+	assert.equal(kopf(alte.verpasst).text, 'Anschluss in Bahnhof C verpasst');
+	assert.equal(empfehlung(alte.verpasst).text, `RE 2 ist weg. Die Weiterfahrt steht unten, frühestens an ${uhr(z(210))}.`);
+});
+
+test('alte Lagen: Rückblick-Tabelle', () => {
+	const runden = Object.values(alte).map((l, i) => ({...l, zeit: z(30 + i), zug: l.plan[l.aktuell].zug}));
+	const zeilen = anzeigeWechsel(runden);
+	assert.equal(zeilen.length, runden.length);
+	for (const x of zeilen) assert.ok(x.ticket === null || ['gilt', 'pruefen', 'aufgehoben', 'flex'].includes(x.ticket));
+});
