@@ -18,8 +18,26 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, reise.zielHalt);
 	const iEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
 	const ende = plan[iEnde] ?? null;
-	const ist = ticketBisZiel ? ankunft : ende?.an ?? null;
-	const soll = ticket.planAn ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
+	let ist = ticketBisZiel ? ankunft : ende?.an ?? null;
+	let soll = ticket.planAn ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
+	let hinweis = null;
+	// Das Ticketziel liegt nicht mehr auf dem gefahrenen Weg: Zeit an diesem Halt, sonst das Reiseziel.
+	if (!ticketBisZiel && iEnde < 0) {
+		let treffer = null;
+		for (const p of plan) {
+			const h = (p.halte ?? []).find((x) => gleicherHalt(x, ticket.ziel));
+			if (h) { treffer = {p, h}; break; }
+		}
+		if (treffer) {
+			ist = treffer.h.zeit ?? null;
+			soll = ticket.planAn ?? treffer.h.plan ?? null;
+			hinweis = `Gerechnet mit der Zeit von ${treffer.p.zug} in ${treffer.h.name}.`;
+		} else {
+			ist = ankunft;
+			soll = reise.ankunft;
+			hinweis = 'Gerechnet bis zum Reiseziel, das Ticketziel lag nicht mehr auf dem Weg.';
+		}
+	}
 	const verspMin = minuten(ist, soll);
 	const ticketZuege = plan.filter((p) => !p.angehaengt);
 
@@ -39,7 +57,7 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	}
 
 	return {
-		ticket: {ziel: ticket.ziel?.name ?? reise.ziel, planAn: soll, istAn: ist, verspMin, prozent: prozent(verspMin), art: ticket.art},
+		ticket: {ziel: ticket.ziel?.name ?? reise.ziel, planAn: soll, istAn: ist, verspMin, prozent: prozent(verspMin), art: ticket.art, hinweis},
 		dticket: faelle,
 		formular: {
 			datum: datum(reise.abfahrt),

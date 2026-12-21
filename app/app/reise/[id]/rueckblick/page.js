@@ -9,13 +9,14 @@ import Kopieren from '../../../kopieren.js';
 import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
-import {Ampel, spaeterText} from '../../../teile.js';
+import {spaeterText} from '../../../teile.js';
+import {anzeigeWechsel, versatz} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
-const TICKET = {gilt: 'gilt', pruefen: 'laut Bahn wohl aufgehoben, zu prüfen', eigene: 'eigene Rechnung: aufgehoben', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
+const TICKET = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
 const ART = {
 	'ticket-zugeordnet': () => 'Ticket zugeordnet',
 	ticket: (d) => `Zugbindung: ${TICKET[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
@@ -23,7 +24,8 @@ const ART = {
 	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
-	angekommen: (d) => `Angekommen um ${uhr(d.ankunft)}`,
+	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
+	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? 'anderer Zug' : 'nicht erreicht'}`,
 	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	gemeldet: () => 'Push-Meldung verschickt',
 };
@@ -47,6 +49,7 @@ function Entschaedigung({e}) {
 						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
 						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
 				{t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
+				{t.hinweis && <div className="leise">{t.hinweis}</div>}
 				{e.dticket.map((d, k) => (
 					<div key={k} className="dticket-fall">
 						Deutschlandticket, {d.zuege.join(', ')} bis {d.ziel}: {d.anspruch
@@ -75,11 +78,8 @@ export default async function Rueckblick({params}) {
 	const [lagen, protokoll, zuege, [letzte], dticket] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id), letzteLagen(id, 1), hatDeutschlandticket(person)]);
 	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte, ziel: reise.ziel});
 
-	// Nur die Zeilen, in denen sich die Anzeige geändert hat.
-	const wechsel = lagen.filter((l, i) => {
-		const v = lagen[i - 1];
-		return !v || uhr(v.ankunft?.erwartet) !== uhr(l.ankunft?.erwartet) || v.ankunft?.ampel !== l.ankunft?.ampel || v.ticket?.zustand !== l.ticket?.zustand || v.zugVersp !== l.zugVersp;
-	});
+	// Nur die Zeilen, in denen sich die Anzeige geändert hat; mit dem Kopfwort der Reiseseite.
+	const wechsel = anzeigeWechsel(lagen);
 	const ankunft = reise.zustand.ankunft ?? null;
 	const geld = entschaedigung({reise, plan: letzte?.lage?.plan, ankunft, dticket});
 	const verfolgt = reise.zustand.verfolgt ?? [];
@@ -155,15 +155,15 @@ export default async function Rueckblick({params}) {
 				{!wechsel.length && <span className="leise">Noch keine Runde gerechnet.</span>}
 				{wechsel.length > 0 && (
 					<table>
-						<thead><tr><th>Uhrzeit</th><th>Ankunft</th><th>Zug</th><th>Ampel</th><th>Zugbindung</th></tr></thead>
+						<thead><tr><th>Uhrzeit</th><th>Ankunft</th><th>Zug</th><th>Anschluss</th><th>Zugbindung</th></tr></thead>
 						<tbody>
 							{wechsel.map((l, i) => (
 								<tr key={i}>
 									<td>{uhr(l.zeit)}</td>
-									<td>{l.ankunft?.erwartet ? <>{uhr(l.ankunft.erwartet)} <span className="leise">({l.ankunft.abweichungMin >= 0 ? '+' : ''}{l.ankunft.abweichungMin})</span></> : 'offen'}</td>
-									<td>{l.zugVersp != null ? <>{l.zugVersp >= 0 ? '+' : ''}{l.zugVersp}<br /><span className="leise">{l.zug}</span></> : ''}</td>
-									<td><Ampel farbe={l.ankunft?.ampel ?? 'unbekannt'} /></td>
-									<td>{TICKET[l.ticket?.zustand] ?? ''}</td>
+									<td>{l.erwartet ? <>{uhr(l.erwartet)} <span className="leise">({versatz(l.abweichungMin)})</span></> : 'offen'}</td>
+									<td>{l.zugVersp != null ? <>{versatz(l.zugVersp)}<br /><span className="leise">{l.zug}</span></> : ''}</td>
+									<td>{l.kopf.text ? <span className={`ampel ${l.kopf.farbe}`}>{l.kopf.text}</span> : ''}</td>
+									<td>{TICKET[l.ticket] ?? ''}</td>
 								</tr>
 							))}
 						</tbody>

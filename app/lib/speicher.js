@@ -132,8 +132,26 @@ export async function reiseAendern(id, {status, daten, zustand, spalten}) {
 	}
 	if (status) await q(`update reisen set status = $2 where id = $1`, [id, status]);
 	if (daten) await q(`update reisen set daten = $2::jsonb where id = $1`, [id, JSON.stringify(daten)]);
-	if (zustand) await q(`update reisen set zustand = $2::jsonb where id = $1`, [id, JSON.stringify(zustand)]);
+	// Antworten auf die Rückfrage und den Handschalter setzt nur die Person (antwortSetzen, handschalterSetzen).
+	// Wer den ganzen Zustand schreibt, etwa eine Runde mit ihrer Kopie vom Anfang, lässt sie, wie sie in der
+	// Datenbank stehen: Sonst ginge eine Antwort verloren, die während der Runde kam.
+	if (zustand) {
+		await q(`update reisen set zustand = $2::jsonb
+			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter'))
+			where id = $1`, [id, JSON.stringify(zustand)]);
+	}
 }
+
+// Eine Antwort auf die Rückfrage, ohne den übrigen Zustand anzufassen.
+export const antwortSetzen = (id, schluessel, antwort) => q(
+	`update reisen set zustand = zustand || jsonb_build_object('antworten',
+		(case when jsonb_typeof(zustand->'antworten') = 'object' then zustand->'antworten' else '{}'::jsonb end)
+		|| jsonb_build_object($2::text, $3::text))
+	where id = $1`, [id, schluessel, antwort]);
+
+// Der Handschalter der Zugbindung, ohne den übrigen Zustand anzufassen.
+export const handschalterSetzen = (id, an) => q(
+	`update reisen set zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
 
 export const reiseLoeschen = async (id, person) => {
 	await q(`delete from reisen where id = $1 and person = $2`, [id, person]);
@@ -150,12 +168,16 @@ export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
 	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
 
 // Der Verlauf für den Rückblick, ohne die großen Rohdaten.
+// Der Plan ohne die Halte der Züge: genug für das Kopfwort im Rückblick.
 export const verlauf = async (reiseId) => (await q(
 	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen,
-		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug
+		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug,
+		(lage->>'aktuell')::int as aktuell, lage->'verpasst' as verpasst,
+		(select jsonb_agg(p - 'halte') from jsonb_array_elements(coalesce(lage->'plan', '[]'::jsonb)) p) as plan
 		from lagen where reise = $1 order by zeit`, [reiseId]))
 	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen,
-		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet)}));
+		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet),
+		aktuell: z.aktuell ?? 0, verpasst: z.verpasst ?? null, plan: z.plan ?? []}));
 
 // Halte der Züge aus den Runden, Zeile je Runde und Halt. Mit trip, name, plan nur der eine Halt; mit seit nur jüngere Runden.
 const HALT_WERTE = `select l.zeit, p->>'tripId' as trip, h->>'name' as name, h->>'plan' as plan, h->>'zeit' as erwartet,

@@ -1,0 +1,431 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {berechne, uebernehmen} from '../lib/lage.js';
+import {uhr} from '../lib/zeit.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel} from '../lib/deutung.js';
+import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
+
+const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
+// Zwei Umstiege: R 0 A → B, ICE 5 B → C, RB 8 C → D (wie reiseDrei in lage.test.js), beide mit Puffer 20.
+const reiseZwei = () => ({
+	abschnitte: [
+		{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(0), planAn: z(60)},
+		{zug: 'ICE 5', fern: true, aufTicket: true, tripId: 'i5', von: H('B'), nach: H('C'), planAb: z(80), planAn: z(200)},
+		{zug: 'RB 8', fern: false, aufTicket: true, tripId: 'r8', von: H('C'), nach: H('D'), planAb: z(220), planAn: z(251)},
+	],
+	startHalt: H('A'), zielHalt: H('D'), ankunft: z(251),
+	ticket: {art: 'sparpreis', ziel: null, planAn: z(251)}, zustand: {},
+});
+const laeufeZwei = () => [
+	{halte: [halt('A', -2), halt('B', 60)], ausfall: false, echtzeit: true},
+	{halte: [halt('B', 78), halt('C', 200)], ausfall: false, echtzeit: true},
+	{halte: [halt('C', 218), halt('D', 251)], ausfall: false, echtzeit: true},
+];
+const sucheQ22 = () => {
+	const s = suchen();
+	s[1].verbindungen.push({abschnitte: [leg('IC 7', 't7', true, 'C', 150, 'E', 170)]});
+	return s;
+};
+
+test('STUFE_TEXT', () => {
+	assert.deepEqual(STUFE_TEXT, {sicher: 'Anschluss sicher', knapp: 'Anschluss knapp', gefaehrdet: 'Anschluss gefährdet', nicht_erreichbar: 'Anschluss voraussichtlich nicht erreichbar'});
+});
+
+test('kopf: alle sicher', () => {
+	assert.deepEqual(kopf(lageMit(reise(), laeufe(0))), {text: 'Anschluss sicher', farbe: 'sicher'});
+	const zwei = lageMit(reiseZwei(), laeufeZwei());
+	assert.deepEqual(kopf(zwei), {text: 'Anschlüsse sicher', farbe: 'sicher'});
+});
+
+test('kopf: schlechtester mit Bahnhof', () => {
+	assert.deepEqual(kopf(lageMit(reise(), laeufe(12))), {text: 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)', farbe: 'unwahrscheinlich'});
+	assert.deepEqual(kopf(lageMit(reise(), laeufe(16))), {text: 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar (eigene Rechnung)', farbe: 'unwahrscheinlich'});
+	assert.equal(kopf(lageMit(reise(), laeufe(6))).text, 'Anschluss in Bahnhof C knapp (eigene Rechnung)');
+	assert.equal(kopf(lageMit(reise(), laeufe(6))).farbe, 'knapp');
+});
+
+test('kopf: Einzahl, wenn nur ein Umstieg eine bekannte Stufe hat', () => {
+	const bhf = {name: 'X'};
+	const l = {aktuell: 0, plan: [{zug: 'A', umstieg: {stufe: 'sicher', bahnhof: bhf}}, {zug: 'B', umstieg: {bahnhof: bhf}}, {zug: 'C'}]};
+	assert.deepEqual(kopf(l), {text: 'Anschluss sicher', farbe: 'sicher'});
+});
+
+test('kopf: nur der schlechteste von mehreren kommenden Umstiegen', () => {
+	const l = laeufeZwei();
+	l[0] = {...l[0], halte: [halt('A', -2), halt('B', 60, 17)]};
+	assert.equal(kopf(lageMit(reiseZwei(), l)).text, 'Anschluss in Bahnhof B gefährdet (eigene Rechnung)');
+});
+
+test('kopf: Bruch ohne Umstieg zeigt den Grund', () => {
+	const fall = laeufe(0);
+	fall[0] = {...fall[0], ausfall: true};
+	assert.deepEqual(kopf(lageMit(reise(), fall)), {text: 'ICE 1 fällt aus', farbe: 'unwahrscheinlich'});
+
+	const spaet = new Date(z(140)).getTime();
+	const s = [{halt: H('C'), zeit: z(139), verbindungen: []}];
+	assert.deepEqual(kopf(lageMit(reise(), laeufe(25), s, spaet)), {text: 'Anschluss in Bahnhof C verpasst', farbe: 'unwahrscheinlich'});
+
+	const fehlt = laeufe(0);
+	fehlt[0].halte[2] = {...fehlt[0].halte[2], ausfall: true, fehlt: true};
+	assert.deepEqual(kopf(lageMit(reise(), fehlt)), {text: 'ICE 1 hält laut Bahn nicht in Bahnhof C', farbe: 'unwahrscheinlich'});
+});
+
+test('kopf: Direktfahrt', () => {
+	const r = reise();
+	r.abschnitte = [r.abschnitte[0]];
+	r.zielHalt = H('C'); r.ankunft = z(120);
+	const l = lageMit(r, [laeufe(14)[0]], []);
+	assert.equal(kopf(l).text, null);
+	assert.equal(ankunftsKarte(l).kopf.text, null);
+});
+
+test('ankunftsKarte: Plan hält', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const k = ankunftsKarte(l);
+	assert.equal(k.geplant, l.ankunft.plan);
+	assert.equal(k.versatzMin, l.ankunft.abweichungMin);
+	assert.deepEqual(k.rechts, {art: 'erwartet', zeit: l.ankunft.erwartet});
+	assert.equal(k.unter, null);
+	assert.equal(k.planB, null);
+	assert.equal(k.tendenz, null);
+});
+
+test('ankunftsKarte: gefährdet', () => {
+	const l = lageMit(reise(), laeufe(14));
+	const k = ankunftsKarte(l);
+	assert.equal(k.rechts.art, 'erwartet');
+	assert.equal(k.rechts.zeit, l.ankunft.erwartet);
+	assert.equal(k.planB, `Falls es nicht klappt: frühestens ${uhr(z(210))} (+30)`);
+	assert.equal(k.kopf.text, 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)');
+});
+
+test('ankunftsKarte: nicht erreichbar', () => {
+	const k = ankunftsKarte(lageMit(reise(), laeufe(16)));
+	assert.equal(k.rechts.art, 'fruehestens');
+	assert.equal(k.rechts.zeit, z(210));
+	assert.equal(k.versatzMin, 30);
+	assert.equal(k.unter, 'mit RE 4 ab Bahnhof C ' + uhr(z(165)) + ' · noch nicht gewählt');
+	assert.equal(k.planB, null);
+
+	const q22 = ankunftsKarte(lageMit(reise(false), laeufe(16), sucheQ22()));
+	assert.equal(q22.rechts.art, 'fruehestens');
+	assert.ok(q22.unter.endsWith(', nach verpasstem Anschluss frei'), q22.unter);
+	assert.equal(q22.unter, 'mit IC 7 ab Bahnhof C ' + uhr(z(150)) + ' · noch nicht gewählt, nach verpasstem Anschluss frei');
+
+	const offen = ankunftsKarte(lageMit(reise(), laeufe(16), []));
+	assert.deepEqual(offen.rechts, {art: 'offen', zeit: null});
+	assert.equal(offen.unter, 'noch keine Weiterfahrt gefunden');
+	assert.equal(offen.versatzMin, null);
+});
+
+test('ankunftsKarte: Fernzug schneller, falls die Zugbindung aufgehoben ist', () => {
+	const l = lageMit(reise(), laeufe(14), sucheQ22());
+	const k = ankunftsKarte(l);
+	assert.equal(k.fallsFrei, `Falls die Zugbindung aufgehoben ist: IC 7, an ${uhr(z(170))} (−10)`);
+	assert.equal(ankunftsKarte(lageMit(reise(), laeufe(0))).fallsFrei, null);
+});
+
+test('ankunftsKarte: gewählt', () => {
+	const r = reise(true, 'flexpreis');
+	const l0 = lageMit(r, laeufe(0));
+	const ice = l0.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	const neu = {...r, abschnitte: uebernehmen(r, l0, ice)};
+	const laeufeNeu = [
+		{halte: [halt('A', 0), halt('B', 60)], ausfall: false, echtzeit: true},
+		{halte: [{...halt('B', 73), planAb: z(75), ab: z(75)}, {...halt('E', 150), planAn: z(150), an: z(150)}], ausfall: false, echtzeit: true},
+	];
+	const l = lageMit(neu, laeufeNeu, []);
+	const k = ankunftsKarte(l);
+	assert.equal(k.rechts.art, 'gewaehlt');
+	assert.equal(k.rechts.zeit, l.ankunft.erwartet);
+	assert.equal(k.unter, 'mit gewählter Verbindung');
+});
+
+test('ankunftsKarte: Tendenz', () => {
+	const verlauf = [{zeit: z(15), lage: {zugVersp: 0, abweichungMin: 0}}];
+	assert.equal(ankunftsKarte(lageMit(reise(), laeufe(6), suchen(), jetzt, verlauf)).tendenz, null);
+	const l = lageMit(reise(), laeufe(6));
+	assert.equal(ankunftsKarte({...l, ankunft: {...l.ankunft, tendenz: 'wächst'}}).tendenz, 'wächst');
+	assert.equal(ankunftsKarte({...l, ankunft: {...l.ankunft, tendenz: 'gleich'}}).tendenz, null);
+});
+
+test('zugbindungZeilen', () => {
+	const l = lageMit(reise(false), laeufe(0));
+	const zz = zugbindungZeilen(l);
+	assert.equal(zz.deine.label, 'Deine Ankunft in Bahnhof E');
+	assert.equal(zz.deine.min, l.ticket.eigeneVersp);
+	assert.equal(zz.bahn.label, 'RE 2 laut Bahn');
+	assert.equal(zz.bahn.min, null);
+	assert.ok(zz.erklaerung.startsWith('Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt'));
+
+	const mitBahn = berechne({reise: reise(false), laeufe: laeufe(0), suchen: suchen(), bahn: {'RE 2': {plan: z(180), zeit: z(183)}}, verlauf: [], jetzt});
+	assert.equal(zugbindungZeilen(mitBahn).bahn.min, 3);
+
+	const flex = lageMit(reise(true, 'flexpreis'), laeufe(0));
+	assert.equal(zugbindungZeilen(flex), null);
+});
+
+test('zugbindungZeilen: getrennte Fahrscheine', () => {
+	const l = lageMit(reiseZubringer(), laeufeZubringer(10), [], new Date(z(10)).getTime());
+	assert.equal(l.ticket.ungeschuetzt, true);
+	assert.equal(l.ticket.anschlussZug, 'ICE 1');
+	assert.equal(zugbindungZeilen(l).erklaerung, 'Der Anschluss an ICE 1 ist nicht durch dein Ticket geschützt: Er hebt die Zugbindung nicht auf.');
+});
+
+test('Felder der Lage: gewaehlt, ticket.zug, ungeschuetzt', () => {
+	const l = lageMit(reise(), laeufe(0));
+	assert.deepEqual(l.plan.map((p) => p.gewaehlt), [false, false]);
+	assert.equal(l.ticket.zug, 'ICE 1');
+	assert.equal(l.ticket.ungeschuetzt, false);
+	assert.equal(l.ticket.anschlussZug, null);
+	assert.equal(lageMit(reise(false), laeufe(0)).ticket.zug, 'RE 2');
+});
+
+test('alte Lage ohne neue Felder', () => {
+	const alt = {
+		aktuell: 0, beendet: false, verpasst: null,
+		ankunft: {plan: z(180), erwartet: z(180), abweichungMin: 0, ampel: 'unwahrscheinlich', geplatzt: false, hinweis: null},
+		plan: [
+			{zug: 'ICE 1', ausfall: false, haltFehlt: false, umstieg: {bahnhof: {id: 'x', name: 'Bahnhof C'}, pufferMin: 2, ampel: 'unwahrscheinlich', verpasst: false, ausfall: false}},
+			{zug: 'RE 2', ausfall: false, haltFehlt: false, umstieg: null},
+		],
+		ticket: {zustand: 'eigene', grund: 'x', ziel: 'Bahnhof E', eigeneVersp: 0, bahnVersp: null},
+	};
+	assert.equal(stufeVon(alt.plan[0].umstieg), 'gefaehrdet');
+	assert.equal(stufeVon({ampel: 'unwahrscheinlich', verpasst: true}), 'nicht_erreichbar');
+	assert.equal(stufeVon({ampel: 'unwahrscheinlich', ausfall: true}), 'nicht_erreichbar');
+	assert.equal(stufeVon({ampel: 'knapp'}), 'knapp');
+	assert.equal(stufeVon({stufe: 'sicher', ampel: 'unwahrscheinlich'}), 'sicher');
+	assert.equal(kopf(alt).text, 'Anschluss in Bahnhof C gefährdet');
+	const k = ankunftsKarte(alt);
+	assert.deepEqual(k.rechts, {art: 'erwartet', zeit: z(180)});
+	assert.equal(k.planB, null);
+	assert.equal(k.fallsFrei, null);
+	assert.doesNotThrow(() => zugbindungZeilen(alt));
+	// Alt und geplatzt, ohne Weiterfahrt-Feld.
+	const geplatzt = {...alt, ankunft: {...alt.ankunft, geplatzt: true, erwartet: z(210), abweichungMin: 30}};
+	assert.deepEqual(ankunftsKarte(geplatzt).rechts, {art: 'fruehestens', zeit: z(210)});
+});
+
+test('ticketZustand: gespeichertes eigene gilt wie pruefen', () => {
+	assert.equal(ticketZustand({zustand: 'eigene'}), 'pruefen');
+	for (const z of ['gilt', 'pruefen', 'aufgehoben', 'flex']) assert.equal(ticketZustand({zustand: z}), z);
+});
+
+const text = (l) => empfehlung(l).text;
+const anlass = (l) => empfehlung(l).anlass;
+const weg = (min) => new Date(z(min)).getTime();
+
+test('empfehlung: Rückfrage und Reiseende', () => {
+	const l = lageMit(reise(), laeufe(0));
+	assert.deepEqual(empfehlung({...l, frage: {text: 'Sitzt du im RE 2?'}}), {text: 'Sitzt du im RE 2?', zusatz: null, anlass: 'frage'});
+	assert.deepEqual(empfehlung({...l, beendet: true}), {text: null, zusatz: null, anlass: null});
+	assert.equal(SCHNELLER_EMPFEHLEN_MIN, 15);
+});
+
+test('empfehlung: eigener Zug fällt aus', () => {
+	const fall = laeufe(0);
+	fall[0] = {...fall[0], ausfall: true};
+	const e = empfehlung(lageMit(reise(), fall));
+	assert.equal(e.text, `ICE 1 fällt aus. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'ausfall');
+	const ohne = empfehlung(lageMit(reise(), fall, []));
+	assert.equal(ohne.text, 'ICE 1 fällt aus. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	assert.equal(ohne.anlass, 'keine_weiterfahrt');
+});
+
+test('empfehlung: Anschluss verpasst', () => {
+	const l = lageMit(reise(), laeufe(25), [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}], weg(140));
+	const e = empfehlung(l);
+	assert.equal(e.text, `RE 2 ist weg. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'verpasst');
+});
+
+test('empfehlung: verpasst nennt den Zug des verpassten Umstiegs bei mehreren Umstiegen', () => {
+	const l = laeufeZwei();
+	l[1] = {...l[1], halte: [halt('B', 78), halt('C', 200, 25)]};
+	const s = [{halt: H('C'), zeit: z(219), verbindungen: [{abschnitte: [leg('RB 9', 't9', false, 'C', 240, 'D', 270)]}]}];
+	const lage = lageMit(reiseZwei(), l, s, weg(221));
+	assert.deepEqual(lage.verpasst, {bahnhof: 'Bahnhof C'});
+	const e = empfehlung(lage);
+	assert.equal(e.text, `RB 8 ist weg. Nimm RB 9 um ${uhr(z(240))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'verpasst');
+	// Steht aktuell anderswo, zählt trotzdem der Umstieg am genannten Bahnhof.
+	assert.equal(text({...lage, aktuell: 0}), e.text);
+});
+
+test('empfehlung: Halt fehlt', () => {
+	const fehlt = laeufe(0);
+	fehlt[0].halte = [halt('A', 0), halt('B', 60), {...halt('C', 120), ausfall: true, fehlt: true}];
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [leg('RE 6', 't6', false, 'B', 80, 'E', 150)]}]}];
+	const e = empfehlung(lageMit(reise(), fehlt, s));
+	assert.equal(e.text, `ICE 1 hält laut Bahn nicht in Bahnhof C. In Bahnhof B aussteigen, dann RE 6 um ${uhr(z(80))}.`);
+	assert.equal(e.anlass, 'halt_fehlt');
+	assert.equal(empfehlung(lageMit(reise(), fehlt, [])).text, 'ICE 1 hält laut Bahn nicht in Bahnhof C. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+});
+
+test('empfehlung: nicht erreichbar', () => {
+	const e = empfehlung(lageMit(reise(), laeufe(16)));
+	assert.equal(e.text, `In Bahnhof C zum RE 2 gehen. Ist er weg: RE 4 um ${uhr(z(165))}.`);
+	assert.equal(e.anlass, 'nicht_erreichbar');
+	assert.equal(text(lageMit(reise(false), laeufe(16), sucheQ22())), `In Bahnhof C zum RE 2 gehen. Ist er weg: IC 7 um ${uhr(z(150))}, nach verpasstem Anschluss frei.`);
+	const keine = empfehlung(lageMit(reise(), laeufe(16), []));
+	assert.equal(keine.text, 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	assert.equal(keine.anlass, 'keine_weiterfahrt');
+});
+
+test('empfehlung: gefährdet, Gleis nur wenn bekannt', () => {
+	const l = lageMit(reise(), laeufe(12));
+	assert.equal(text(l), 'In Bahnhof C zügig zum RE 2. 3 min zum Umsteigen.');
+	assert.equal(anlass(l), 'gefaehrdet');
+	const mitGleis = {...l, plan: l.plan.map((p, i) => i === 1 ? {...p, gleisAb: '4'} : p)};
+	assert.equal(text(mitGleis), 'In Bahnhof C zügig zum RE 2, Gleis 4. 3 min zum Umsteigen.');
+});
+
+test('empfehlung: schneller', () => {
+	const r = reise(true, 'flexpreis');
+	const l = lageMit(r, laeufe(0));
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	assert.ok(ice.gewinnMin >= 15 && ice.erlaubt);
+	const e = empfehlung(l);
+	assert.equal(e.text, `Schneller: in Bahnhof B aussteigen, ICE 9 um ${uhr(z(75))}. An ${uhr(z(150))}, −30 statt ±0.`);
+	assert.equal(e.anlass, 'schneller');
+	// Steht man selbst am Ausstieg der Alternative.
+	const amAusstieg = {...l, plan: l.plan.map((p, i) => i === 0 ? {...p, status: 'kommt', von: ice.ausstieg} : p)};
+	assert.equal(text(amAusstieg), `Schneller: ab Bahnhof B ICE 9 um ${uhr(z(75))}. An ${uhr(z(150))}, −30 statt ±0.`);
+	// Unter der Schwelle keine Empfehlung dieser Art.
+	const knapp = {...l, alternativen: l.alternativen.map((o) => ({...o, gewinnMin: 14}))};
+	assert.notEqual(anlass(knapp), 'schneller');
+	const gesperrt = {...l, alternativen: l.alternativen.map((o) => ({...o, erlaubt: false}))};
+	assert.notEqual(anlass(gesperrt), 'schneller');
+});
+
+test('empfehlung: abfahrt und warten', () => {
+	const vor = lageMit(reise(), laeufe(0), suchen(), weg(-10));
+	assert.equal(text(vor), `Um ${uhr(z(2))} in ICE 1 einsteigen.`);
+	assert.equal(anlass(vor), 'abfahrt');
+	const wartet = lageMit(reise(), laeufe(0), suchen(), weg(125));
+	assert.equal(text(wartet), `In Bahnhof C auf RE 2 warten, ab ${uhr(z(135))}.`);
+	assert.equal(anlass(wartet), 'warten');
+});
+
+test('empfehlung: sitzen bleiben', () => {
+	const knapp = lageMit(reise(), laeufe(9));
+	assert.equal(text(knapp), 'Bis Bahnhof C sitzen bleiben, dann zügig in RE 2. 6 min.');
+	assert.equal(anlass(knapp), 'knapp');
+	const sicher = lageMit(reise(), laeufe(0));
+	assert.equal(text(sicher), 'Bis Bahnhof C sitzen bleiben, dann RE 2.');
+	assert.equal(anlass(sicher), 'sicher');
+	const r = reise();
+	r.abschnitte = [r.abschnitte[1]];
+	r.startHalt = H('C'); r.ankunft = z(180);
+	const direkt = lageMit(r, [laeufe(0)[1]], [], weg(140));
+	assert.equal(text(direkt), 'Bis Bahnhof E sitzen bleiben.');
+});
+
+test('empfehlung: Direktfahrt mit +14 bleibt sitzen', () => {
+	const r = reise();
+	r.abschnitte = [r.abschnitte[0]];
+	r.zielHalt = H('C'); r.ankunft = z(120);
+	const l = lageMit(r, [laeufe(14)[0]], []);
+	assert.equal(text(l), 'Bis Bahnhof C sitzen bleiben.');
+});
+
+test('empfehlung: Zusatz Zugbindung prüfen (Q14)', () => {
+	const l = lageMit(reise(), laeufe(14), sucheQ22());
+	assert.equal(empfehlung(l).zusatz, null);
+	const pruefen = {...l, ticket: {...l.ticket, zustand: 'pruefen'}};
+	assert.equal(empfehlung(pruefen).zusatz, `Im DB Navigator prüfen, ob die Zugbindung aufgehoben ist. Dann wäre IC 7 um ${uhr(z(150))} schneller.`);
+	const eigene = {...l, ticket: {...l.ticket, zustand: 'eigene'}};
+	assert.ok(empfehlung(eigene).zusatz);
+	const keiner = {...pruefen, ankunft: {...pruefen.ankunft, fallsFrei: null}};
+	assert.equal(empfehlung(keiner).zusatz, null);
+});
+
+test('empfehlung: alte Lage ohne neue Felder', () => {
+	const alt = {
+		aktuell: 0, beendet: false, verpasst: null,
+		ankunft: {plan: z(180), erwartet: z(180), abweichungMin: 0, ampel: 'unwahrscheinlich', geplatzt: false},
+		plan: [
+			{zug: 'ICE 1', ausfall: false, haltFehlt: false, status: 'läuft', nach: H('C'), umstieg: {bahnhof: H('C'), pufferMin: 2, ampel: 'unwahrscheinlich', verpasst: false, ausfall: false}},
+			{zug: 'RE 2', ausfall: false, haltFehlt: false, umstieg: null, nach: H('E')},
+		],
+		ticket: {zustand: 'eigene'},
+	};
+	assert.doesNotThrow(() => empfehlung(alt));
+	assert.equal(text(alt), 'In Bahnhof C zügig zum RE 2. 2 min zum Umsteigen.');
+});
+
+test('Anschlusszug fällt aus: Kopfwort und Empfehlung sagen es, nicht „zum RE 2 gehen“', () => {
+	const fall = laeufe(0);
+	fall[1] = {...fall[1], ausfall: true};
+	const l = lageMit(reise(), fall);
+	assert.equal(l.plan[0].umstieg.ausfall, true);
+	assert.deepEqual(kopf(l), {text: 'RE 2 fällt aus', farbe: 'unwahrscheinlich'});
+	const e = empfehlung(l);
+	assert.equal(e.text, `RE 2 fällt aus. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'ausfall');
+	const ohne = empfehlung(lageMit(reise(), fall, []));
+	assert.equal(ohne.text, 'RE 2 fällt aus. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	// Q22: Ein Fernzug, der erst danach frei ist, wird so genannt.
+	assert.equal(text(lageMit(reise(false), fall, sucheQ22())), `RE 2 fällt aus. Nimm IC 7 um ${uhr(z(150))} ab Bahnhof C, nach verpasstem Anschluss frei.`);
+});
+
+test('empfehlung: Halt fehlt später, Weiterfahrt gehört zum früheren Bruch', () => {
+	const l = laeufeZwei();
+	// R 0 kommt 25 Minuten zu spät nach B: ICE 5 (ab 80) ist nicht zu erreichen. ICE 5 hält laut Bahn nicht in C.
+	l[0] = {...l[0], halte: [halt('A', -2), halt('B', 60, 25)]};
+	l[1] = {...l[1], halte: [halt('B', 78), halt('X', 150), {...halt('C', 200), ausfall: true, fehlt: true}]};
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [leg('RB 9', 't9', false, 'B', 100, 'D', 270)]}]}];
+	const lage = lageMit(reiseZwei(), l, s);
+	assert.equal(lage.plan[1].haltFehlt, true);
+	assert.equal(lage.ankunft.weiter.bahnhof.name, 'Bahnhof B');
+	const e = empfehlung(lage);
+	assert.equal(e.text, `In Bahnhof B zum ICE 5 gehen. Ist er weg: RB 9 um ${uhr(z(100))}.`);
+	assert.equal(e.anlass, 'nicht_erreichbar');
+});
+
+test('ohneBeantworteteFrage: beantwortet verschwindet die Frage, die Empfehlung kehrt zurück', () => {
+	const l = {...lageMit(reise(), laeufe(12)), frage: {schluessel: 'RE 2@x', text: 'Sitzt du im RE 2?'}};
+	assert.equal(ohneBeantworteteFrage(l, {}), l);
+	assert.equal(ohneBeantworteteFrage(l, undefined), l);
+	const ohne = ohneBeantworteteFrage(l, {'RE 2@x': 'nein'});
+	assert.equal(ohne.frage, null);
+	assert.equal(empfehlung(ohne).anlass, 'gefaehrdet');
+	assert.equal(ohneBeantworteteFrage(undefined, {}), undefined);
+});
+
+test('empfehlung: alte Lage, schon gerissen, mit Weiterfahrt nur als Ankunft', () => {
+	const alt = {
+		aktuell: 0, beendet: false, verpasst: {bahnhof: 'Bahnhof C'},
+		ankunft: {plan: z(180), erwartet: z(210), abweichungMin: 30, ampel: 'unwahrscheinlich', geplatzt: true, hinweis: 'Anschluss in Bahnhof C verpasst, schnellste Alternative: RE 4'},
+		plan: [
+			{zug: 'ICE 1', ausfall: false, haltFehlt: false, status: 'fertig', nach: H('C'), umstieg: {bahnhof: H('C'), pufferMin: -5, ampel: 'unwahrscheinlich', verpasst: true, ausfall: false}},
+			{zug: 'RE 2', ausfall: false, haltFehlt: false, umstieg: null, nach: H('E')},
+		],
+		ticket: {zustand: 'aufgehoben'},
+	};
+	assert.equal(text(alt), `RE 2 ist weg. Die Weiterfahrt steht unten, frühestens an ${uhr(z(210))}.`);
+	// Ohne erwartete Ankunft hatte auch die alte Lage keine Weiterfahrt.
+	assert.equal(text({...alt, ankunft: {...alt.ankunft, erwartet: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	// Neue Lagen ohne Weiterfahrt (weiter: null) sagen es wie bisher.
+	assert.equal(text({...alt, ankunft: {...alt.ankunft, weiter: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+});
+
+test('anzeigeWechsel: Kopfwort wie auf der Seite, auch der Schritt von gefährdet zu nicht erreichbar', () => {
+	const runde = (l, m) => ({...l, zeit: z(m), zug: l.plan[l.aktuell].zug, plan: l.plan.map(({halte, ...p}) => p)});
+	const ruhig = runde(lageMit(reise(), laeufe(0)), 30);
+	const gefahr = runde(lageMit(reise(), laeufe(12)), 35);
+	const gleich = runde(lageMit(reise(), laeufe(12)), 40);
+	// Gleiche Zahlen, aber der Umstieg ist jetzt nicht erreichbar.
+	const schlimmer = {...gleich, zeit: z(45), plan: gleich.plan.map((p, i) => i === 0 ? {...p, umstieg: {...p.umstieg, stufe: 'nicht_erreichbar', stufeOhneTrend: 'nicht_erreichbar'}} : p)};
+	const zeilen = anzeigeWechsel([ruhig, gefahr, gleich, schlimmer]);
+	assert.deepEqual(zeilen.map((x) => x.zeit), [z(30), z(35), z(45)]);
+	assert.deepEqual(zeilen.map((x) => x.kopf.text), ['Anschluss sicher', 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)', 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar (eigene Rechnung)']);
+	assert.equal(zeilen[1].kopf.farbe, 'unwahrscheinlich');
+	assert.equal(zeilen[0].ticket, 'gilt');
+	// Gespeichertes eigene heißt prüfen.
+	assert.equal(anzeigeWechsel([{...ruhig, ticket: {zustand: 'eigene'}}])[0].ticket, 'pruefen');
+	// Ohne Plan (sehr alte Zeile): keine Ausnahme, Farbe aus der Ampel.
+	assert.deepEqual(anzeigeWechsel([{zeit: z(30), ankunft: {erwartet: z(180), ampel: 'knapp'}}])[0].kopf, {text: null, farbe: 'knapp'});
+});

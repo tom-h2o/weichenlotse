@@ -51,3 +51,28 @@ test('Entschädigung: Davor angehängt, Ticket beginnt später', () => {
 	assert.equal(e.formular.start, 'Köln Hbf');
 	assert.deepEqual(e.dticket.map((f) => [f.ziel, f.verspMin, f.anspruch]), [['Köln Hbf', 10, false]]);
 });
+
+test('Ticketziel nicht mehr auf dem Weg, Zug hält dort', () => {
+	const halte = [{name: 'Hamburg Hbf', zeit: z(0), plan: z(0)}, {name: 'Hannover Hbf', zeit: z(95), plan: z(90)}, {name: 'Köln Hbf', zeit: z(240), plan: z(240)}];
+	const plan = [zug('ICE 885', 'Hamburg Hbf', 'Köln Hbf', 0, 240, 0, {halte})];
+	const r = reise({ticket: {art: 'sparpreis', ziel: H('Hannover Hbf'), planAn: z(90)}});
+	const e = entschaedigung({reise: r, plan, ankunft: z(240)});
+	assert.equal(e.ticket.verspMin, 5);
+	assert.equal(e.ticket.hinweis, 'Gerechnet mit der Zeit von ICE 885 in Hannover Hbf.');
+});
+
+test('Ticketziel nicht mehr auf dem Weg, Zug hält dort nicht', () => {
+	const halte = [{name: 'Hamburg Hbf', zeit: z(0), plan: z(0)}, {name: 'Köln Hbf', zeit: z(250), plan: z(240)}];
+	const plan = [zug('ICE 885', 'Hamburg Hbf', 'Köln Hbf', 0, 240, 10, {halte})];
+	const r = reise({ticket: {art: 'sparpreis', ziel: H('Hannover Hbf'), planAn: z(90)}});
+	const e = entschaedigung({reise: r, plan, ankunft: z(250)});
+	assert.equal(e.ticket.istAn, z(250));
+	assert.equal(e.ticket.planAn, r.ankunft);
+	assert.equal(e.ticket.verspMin, 10);
+	assert.equal(e.ticket.hinweis, 'Gerechnet bis zum Reiseziel, das Ticketziel lag nicht mehr auf dem Weg.');
+});
+
+test('Bestehender Fall ohne Hinweis', () => {
+	const plan = [zug('ICE 885', 'Hamburg Hbf', 'Köln Hbf', 0, 240, 0)];
+	assert.equal(entschaedigung({reise: reise(), plan, ankunft: z(240)}).ticket.hinweis, null);
+});

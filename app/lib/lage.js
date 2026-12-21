@@ -3,6 +3,7 @@
 // der Hauptbildschirm zeigt.
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, stundeOrt, tagOrt} from './zeit.js';
+import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
 export const SICHER_AB_MIN = 10;
@@ -12,13 +13,26 @@ export const ZUGBINDUNG_AB_MIN = 20;
 const TENDENZ_AB_MIN = 3;
 const MAX_ERLAUBT = 3;
 const MAX_GESPERRT = 2;
-const MAX_SPAETER_MIN = 60;
+// Bei intaktem Plan zeigt die Liste nur Alternativen, die mindestens so viele Minuten früher ankommen.
+const FRUEHER_AB_MIN = 5;
+const MAX_WEITERE = 10;
 // So viele Verbindungen fragt eine Suche an; weniger Treffer heißt: mehr gibt es nicht.
 // Sechs statt vier, weil die Suche fürs Safety Net 15 Minuten früher beginnt.
 export const SUCHE_ANZAHL = 6;
 
-export const ampel = (puffer) => puffer == null ? 'unbekannt'
-	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : 'unwahrscheinlich';
+// Erst sicher/knapp, dann gefährdet/nicht erreichbar; innerhalb nach Ankunft. Alte Optionen ohne Stufe: aus dem Puffer.
+const rang = (o) => {
+	const s = o.stufe ?? stufe(o.pufferMin);
+	return s === 'sicher' || s === 'knapp' ? 0 : 1;
+};
+const nachRangUndAnkunft = (a, b) => rang(a) - rang(b) || ms(a.ankunft) - ms(b.ankunft);
+
+// Vier Stufen für einen Anschluss; die Farbe (CSS-Klasse) fasst die beiden schlechten zusammen.
+export const stufe = (puffer) => puffer == null ? 'unbekannt'
+	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : puffer >= 0 ? 'gefaehrdet' : 'nicht_erreichbar';
+export const farbe = (s) => s === 'gefaehrdet' || s === 'nicht_erreichbar' ? 'unwahrscheinlich' : s;
+export const ampel = (puffer) => farbe(stufe(puffer));
+const STUFEN_RANG = {sicher: 0, unbekannt: 1, knapp: 2, gefaehrdet: 3, nicht_erreichbar: 4};
 const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
 
@@ -52,11 +66,11 @@ function abschnittLage(a, lauf, jetzt) {
 	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
 		const letzter = i === alle.length - 1;
 		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
-		return {name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
+		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
 	}) : [];
 	return {
 		halte: strecke,
-		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), tripId: a.tripId ?? null,
+		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), gewaehlt: Boolean(a.gewaehlt), tripId: a.tripId ?? null,
 		von: a.von, nach: a.nach,
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
@@ -68,16 +82,26 @@ function abschnittLage(a, lauf, jetzt) {
 }
 
 // Der Umstieg zwischen zwei Abschnitten des Plans.
-function umstiegLage(dieser, naechster, jetzt, wachstum) {
+function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
 	const puffer = minuten(naechster.ab, dieser.an);
 	// Der Anschluss ist abgefahren, bevor der eigene Zug ankam.
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
-	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab.
-	const gerechnet = dieser.status === 'fertig' ? puffer : puffer - Math.max(0, wachstum);
 	// Fehlt dem nächsten Zug nur sein Ausstieg, fährt er hier trotzdem ab: Der Umstieg hinein hält.
 	const faellt = naechster.ausfall && !naechster.haltFehlt;
-	const farbe = faellt || dieser.haltFehlt || verpasst ? 'unwahrscheinlich' : ampel(gerechnet);
-	return {bahnhof: dieser.nach, pufferMin: puffer, ampel: farbe, verpasst, ausfall: faellt};
+	const ohneTrend = faellt || dieser.haltFehlt || verpasst ? 'nicht_erreichbar' : stufe(puffer);
+	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab,
+	// höchstens bis „gefährdet“.
+	let mitTrend = ohneTrend;
+	if (dieser.status !== 'fertig' && puffer != null && wachstum > 0 && ohneTrend !== 'nicht_erreichbar') {
+		const t = stufe(puffer - wachstum);
+		const gekappt = t === 'nicht_erreichbar' ? 'gefaehrdet' : t;
+		mitTrend = STUFEN_RANG[gekappt] > STUFEN_RANG[ohneTrend] ? gekappt : ohneTrend;
+	}
+	const lautBahn = dieser.quelleAn === 'db' && naechster.quelleAb === 'db';
+	// Die Antwort auf die Rückfrage schlägt die Daten.
+	if (antwort === 'ja') return {bahnhof: dieser.nach, pufferMin: puffer, stufe: 'sicher', stufeOhneTrend: 'sicher', trend: false, lautBahn, ampel: farbe('sicher'), verpasst: false, ausfall: false, bestaetigt: true};
+	if (antwort === 'nein') return {bahnhof: dieser.nach, pufferMin: puffer, stufe: 'nicht_erreichbar', stufeOhneTrend: 'nicht_erreichbar', trend: false, lautBahn, ampel: farbe('nicht_erreichbar'), verpasst: true, ausfall: faellt};
+	return {bahnhof: dieser.nach, pufferMin: puffer, stufe: mitTrend, stufeOhneTrend: ohneTrend, trend: mitTrend !== ohneTrend, lautBahn, ampel: farbe(mitTrend), verpasst, ausfall: faellt};
 }
 
 // Wächst oder schrumpft die Verspätung? Vergleich mit dem Stand vor rund einer Viertelstunde.
@@ -94,9 +118,12 @@ export const istFlix = (zug) => /\bFLX\s*\d|flix/i.test(zug || '');
 const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 
 // Macht aus einer gefundenen Verbindung eine Option: Puffer, Ampel, Ankunft.
-function option(v, sucheHalt, eigenAn, namen) {
+// seit: Steht man schon an diesem Bahnhof, die eigene Ankunft dort. Dann ist der erste Puffer der Umstieg aus dem
+// Zug, mit dem man ankam, nicht die Zeit bis zur Abfahrt: Wer am Bahnhof steht, ist für einen Zug in zwei Minuten
+// nicht „gefährdet“. Ob der Zug noch nicht weg ist, sagt abfahrtInMin.
+function option(v, sucheHalt, eigenAn, namen, seit = null) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
-	const puffer = [minuten(erster.ab, eigenAn)];
+	const puffer = [minuten(erster.ab, seit ?? eigenAn)];
 	for (let i = 1; i < v.abschnitte.length; i++) puffer.push(minuten(v.abschnitte[i].ab, v.abschnitte[i - 1].an));
 	const kleinster = Math.min(...puffer);
 	return {
@@ -113,30 +140,42 @@ function option(v, sucheHalt, eigenAn, namen) {
 		dankVerspaetungMin: ms(erster.planAb) < ms(eigenAn) && ms(erster.ab) >= ms(eigenAn) ? minuten(erster.ab, erster.planAb) : null,
 		pufferMin: kleinster,
 		ersterPufferMin: puffer[0],
+		abfahrtInMin: minuten(erster.ab, eigenAn),
 		ampel: ampel(kleinster),
 	};
 }
 
+export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.';
+// In einer Push-Meldung gibt es kein „unten“: Bestätigt wird in der App.
+export const PRUEFEN_PUSH = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.';
+const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
+
 // Welche Züge einer Option das Ticket erlaubt.
 // vorTicketstart: Man ist noch auf dem angehängten Stück vor dem Ticket (eigener Fahrschein).
-function erlaubnis(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart}) {
+// freiNachVerpassen: Bahnhof eines geschützten Anschlusses, der gefährdet oder nicht erreichbar ist. Was dort
+// erst mit aufgehobener Zugbindung erlaubt wäre, ist frei, sobald der Anschluss verpasst ist, vorher nicht (Q22).
+function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
+	if (!freiNachVerpassen || !gleicherHalt(opt.ausstieg, freiNachVerpassen)) return ticketErlaubt(opt, rechte);
+	if (!ticketErlaubt(opt, rechte).erlaubt && ticketErlaubt(opt, {...rechte, ticketstand: 'aufgehoben'}).erlaubt) return {erlaubt: false, vermerk: FREI_NACH_VERPASSEN};
+	return ticketErlaubt(opt, rechte);
+}
+
+function ticketErlaubt(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart}) {
 	if (ticket.art === 'flexpreis' && !ticket.ziel && !vorTicketstart) return {erlaubt: true, vermerk: null};
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
 	let aufTicketstrecke = !hinterTicketziel;
 	const frei = ticket.art === 'flexpreis' || ticketstand === 'aufgehoben';
-	let vermerk = null;
 	let vorStart = Boolean(vorTicketstart);
 	for (const a of opt.abschnitte) {
 		if (vorStart && gleicherHalt(a.von, ticket.start)) vorStart = false;
 		if (a.fern) {
 			if (vorStart || !aufTicketstrecke) return {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'};
 			if (!frei && ticketstand === 'pruefen') return {erlaubt: false, vermerk: 'erst wenn die Zugbindung aufgehoben ist'};
-			if (!frei && ticketstand !== 'eigene') return {erlaubt: false, vermerk: 'Zugbindung gilt'};
-			if (!frei) vermerk = 'nur laut eigener Rechnung erlaubt';
+			if (!frei) return {erlaubt: false, vermerk: 'Zugbindung gilt'};
 		}
 		if (!ticketBisZiel && gleicherHalt(a.nach, ticket.ziel)) aufTicketstrecke = false;
 	}
-	return {erlaubt: true, vermerk};
+	return {erlaubt: true, vermerk: null};
 }
 
 // Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, und ihre
@@ -285,7 +324,10 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 export function planLage(reise, laeufe, jetzt = Date.now()) {
 	const plan = reise.abschnitte.map((a, i) => abschnittLage(a, laeufe[i], jetzt));
 	// Ein Anschluss ist abgefahren, bevor der eigene Zug ankam: Die Reise steht an diesem Umstieg.
-	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1 && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab));
+	// Die Antwort auf die Rückfrage schlägt die Daten: „ja“ ist nie verpasst, „nein“ immer.
+	const antwort = (i) => reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)];
+	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1
+		&& (antwort(i) === 'nein' || (antwort(i) !== 'ja' && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab))));
 	const alleFertig = plan.every((p) => p.status === 'fertig');
 	const beendet = alleFertig && iVerpasst < 0;
 	const iAktuell = iVerpasst >= 0 ? iVerpasst : alleFertig ? plan.length - 1 : plan.findIndex((p) => p.status !== 'fertig');
@@ -293,22 +335,26 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 	const nun = new Date(jetzt).toISOString();
 	const orte = [];
 	if (!beendet) {
+		// seit: Man ist mit dem Zug davor schon dort angekommen (am Start weiß die App das nicht).
 		if (aktuell.status === 'kommt') {
-			const da = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt ? plan[iAktuell - 1].an : nun;
-			orte.push({halt: aktuell.von, an: da, steht: true});
+			const unterwegs = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt;
+			const da = unterwegs ? plan[iAktuell - 1].an : nun;
+			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs ? plan[iAktuell - 1].an : null});
 		}
-		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true});
+		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true, seit: aktuell.an});
 		for (const h of aktuell.kommende) {
 			// Vom Reiseziel aus wird nicht gesucht.
 			if (iAktuell === plan.length - 1 && gleicherHalt(h, reise.zielHalt)) continue;
 			orte.push({halt: {id: h.id, name: h.name}, an: h.an, steht: false});
 		}
 		// Reißt ein Anschluss, braucht es dort eine Weiterfahrt, auch wenn er erst nach einem späteren Zug kommt.
-		// Gesucht wird ab der erwarteten Ankunft an diesem Bahnhof.
-		// Hält ein Zug laut Bahn nicht an seinem Ausstieg, reißt der Plan dort, auch am Ziel der Reise.
-		const k = plan.findIndex((p, i) => i >= iAktuell && (p.haltFehlt
-			|| (i < plan.length - 1 && umstiegLage(p, plan[i + 1], jetzt, 0).ampel === 'unwahrscheinlich')));
-		if (k >= 0) {
+		// Ist er gefährdet, wird dort ebenso gesucht: für den Plan B. Gesucht wird ab der erwarteten Ankunft
+		// an diesem Bahnhof. Hält ein Zug laut Bahn nicht an seinem Ausstieg, reißt der Plan dort, auch am Ziel der Reise.
+		// Es zählt die Stufe ohne Trend.
+		const stufeBei = (i) => i < plan.length - 1 ? umstiegLage(plan[i], plan[i + 1], jetzt, 0).stufe : null;
+		const kBruch = plan.findIndex((p, i) => i >= iAktuell && (p.haltFehlt || stufeBei(i) === 'nicht_erreichbar'));
+		const kGefahr = plan.findIndex((p, i) => i >= iAktuell && (kBruch < 0 || i < kBruch) && stufeBei(i) === 'gefaehrdet');
+		for (const k of [kGefahr, kBruch].filter((k) => k >= 0)) {
 			// Hält der Zug dort laut Bahn nicht, reißt der Plan am letzten Halt davor (ohne einen: am Einstieg).
 			const bei = !plan[k].haltFehlt ? {...plan[k].nach, an: plan[k].an}
 				: plan[k].ersatz ?? {...plan[k].von, an: plan[k].ab};
@@ -337,7 +383,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const zugTendenz = tendenz(verlauf, jetzt, zugVersp, 'zugVersp');
 	const wachstum = zugTendenz.richtung === 'wächst' ? zugTendenz.minuten : 0;
 
-	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0));
+	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
+		reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)]));
 	plan.forEach((p, i) => { p.umstieg = umstiege[i] ?? null; });
 
 	// Namen aus dem eigenen Plan sind lesbarer als die der Verbindungssuche ("Hauptbahnhof").
@@ -365,7 +412,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
 			if (!ort.steht && v.abschnitte.some((x) => x.tripId === ankommend.tripId)) continue;
 			if (ms(v.abschnitte[0].ab) < ms(eigenAn)) continue;
-			const o = option(v, {id: s.halt.id, name: namen(s.halt.id, s.halt.name)}, eigenAn, namen);
+			const o = option(v, {id: s.halt.id, name: namen(s.halt.id, s.halt.name)}, eigenAn, namen, ort.seit);
 			o.istPlan = (istUmstieg || amStart) && folge(v.abschnitte) === restPlan;
 			o.ab = {istUmstieg, amStart, iBasis};
 			o.spaeter = s.verbindungen
@@ -377,31 +424,42 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		}
 	}
 
-	// Erwartete Ankunft: der Plan, solange jeder Anschluss hält. Sonst die nächste realistische Weiterfahrt.
-	// Ein späterer Zug, der laut Bahn nicht an seinem Ausstieg hält, reißt den Plan dort, auch ohne Umstieg danach.
+	// Erwartete Ankunft: der Plan, solange jeder Anschluss hält. Sonst frühestens die nächste erlaubte Weiterfahrt.
+	// Der Plan reißt an einem Umstieg, der ohne Trend nicht erreichbar ist. Ein späterer Zug, der laut Bahn nicht
+	// an seinem Ausstieg hält, reißt den Plan dort, auch ohne Umstieg danach.
 	const iBruch = beendet ? -1 : plan.findIndex((p, i) => i >= iAktuell
-		&& (umstiege[i]?.ampel === 'unwahrscheinlich' || (i > iAktuell && p.haltFehlt)));
+		&& (umstiege[i]?.stufeOhneTrend === 'nicht_erreichbar' || (i > iAktuell && p.haltFehlt)));
 	const planAusfall = !beendet && aktuell.ausfall;
 	const geplatzt = iBruch >= 0 || planAusfall;
-	let farbe = 'sicher', verpasst = null, bahnhof = null, bruch = null, grund = null, kandidaten = [];
+	// Hält der Plan, ist aber ein kommender Umstieg gefährdet (ohne Trend), ist er in Gefahr.
+	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufeOhneTrend === 'gefaehrdet');
+	// Plan B gibt es auch, wenn nur der Trend den Umstieg gefährdet: Sein Bahnhof wird ohnehin abgesucht.
+	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufe === 'gefaehrdet');
+	let farbe = 'sicher', verpasst = null, bahnhof = null, bruch = null, fehltBei = null, grund = null;
 	umstiege.forEach((u, i) => { if (i >= iAktuell) farbe = schlechtere(farbe, u.ampel); });
 	if (geplatzt) {
-		const fehltBei = planAusfall ? (aktuell.haltFehlt ? aktuell : null) : plan[iBruch].haltFehlt ? plan[iBruch] : null;
+		fehltBei = planAusfall ? (aktuell.haltFehlt ? aktuell : null) : plan[iBruch].haltFehlt ? plan[iBruch] : null;
 		bahnhof = fehltBei?.ersatz ? {id: fehltBei.ersatz.id, name: fehltBei.ersatz.name}
 			: planAusfall ? (aktuell.status === 'kommt' ? aktuell.von : aktuell.nach) : plan[iBruch].nach;
 		bruch = planAusfall ? null : umstiege[iBruch];
 		if (bruch?.verpasst) verpasst = {bahnhof: bahnhof.name};
-		kandidaten = optionen
-			.filter((o) => gleicherHalt(o.ausstieg, bahnhof) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN)
-			.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 		grund = fehltBei ? `${fehltBei.zug} hält laut Bahn nicht in ${fehltBei.nach.name}`
 			: planAusfall ? `${aktuell.zug} fällt aus` : bruch.ausfall ? `Anschluss in ${bahnhof.name} fällt aus`
-			: bruch.verpasst ? `Anschluss in ${bahnhof.name} verpasst` : `Anschluss in ${bahnhof.name} nicht erreichbar`;
+			: bruch.verpasst ? `Anschluss in ${bahnhof.name} verpasst` : `Anschluss in ${bahnhof.name} voraussichtlich nicht erreichbar`;
 		// Der Plan ist geplatzt: Die Karte zeigt das, auch wenn die schnellste Alternative sicher ist.
 		farbe = 'unwahrscheinlich';
 	}
+	// Wo weitergefahren wird: am Bruch (frühestens), sonst am gefährdeten Umstieg (Plan B).
+	const weiterBei = geplatzt ? bahnhof : iPlanB >= 0 ? plan[iPlanB].nach : null;
+	// Hat man auf die Rückfrage „Nein“ gesagt, sitzt man nicht in diesem Zug: Er ist keine Weiterfahrt mehr.
+	const neinGesagt = (o) => reise.zustand?.antworten?.[frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb)] === 'nein';
+	// Der Umstieg in den ersten Zug muss mindestens knapp sein. Steht man schon am Bahnhof, zählt er ab der eigenen
+	// Ankunft dort; dann reicht, dass der Zug noch nicht weg ist.
+	const kandidaten = !weiterBei ? [] : optionen
+		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN && o.abfahrtInMin >= 0 && !neinGesagt(o))
+		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 
-	// Ticketstatus: gilt, prüfen (laut Bahn absehbar, bitte bestätigen), eigene Rechnung, aufgehoben, Flexpreis.
+	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
 	const ticket = reise.ticket;
 	const zielHalt = reise.zielHalt;
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
@@ -425,9 +483,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Ein fehlender Halt ist kein gemeldeter Ausfall: Die Zugbindung bestätigt man selbst im DB Navigator.
 	const ticketFehlt = plan.slice(iAktuell).find((p, k) => p.aufTicket && p.haltFehlt
 		&& (ticketBisZiel || iTicketEnde < 0 || iAktuell + k <= iTicketEnde));
-	// Kommt der Bruch aus Zeiten der Bahn, ist er so gut wie sicher. Aufheben muss die Bahn aber selbst:
-	// Das bestätigt man nach einem Blick in den DB Navigator mit dem Schalter.
-	const bruchLautBahn = Boolean(bruch) && (plan[iBruch].quelleAn === 'db' || plan[iBruch + 1].quelleAb === 'db');
+	// Aufheben muss die Bahn die Zugbindung selbst: Das bestätigt man nach einem Blick in den DB Navigator mit dem Schalter.
 
 	let ticketstand = 'gilt', ticketGrund = null;
 	if (ticket.art === 'flexpreis') {
@@ -443,30 +499,43 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticketstand = 'aufgehoben'; ticketGrund = `Die Bahn erwartet ${ticketZug.zug} mit +${bahnVersp} Minuten in ${ticketZug.nach.name}`;
 	} else if (ticketFehlt) {
 		ticketstand = 'pruefen';
-		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`;
+		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. ${PRUEFEN_TEXT}`;
 	} else if (bruch && bruchVorTicketziel && !bruch.ausfall) {
-		if (bruchLautBahn) {
-			ticketstand = 'pruefen';
-			ticketGrund = `Anschluss in ${bahnhof.name} laut Bahn nicht erreichbar. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`;
-		} else {
-			ticketstand = 'eigene';
-			ticketGrund = `Anschluss in ${bahnhof.name} nicht erreichbar, gerechnet ohne Prognose der Bahn`;
-		}
+		ticketstand = 'pruefen';
+		ticketGrund = `Anschluss in ${bahnhof.name} voraussichtlich nicht erreichbar${umstiege[iBruch].lautBahn ? '' : ' (eigene Rechnung)'}. ${PRUEFEN_TEXT}`;
 	}
 
-	// Oben zählt die schnellste Weiterfahrt, die das Ticket schon jetzt sicher erlaubt. Ist eine schnellere
-	// nur mit aufgehobener Zugbindung möglich, steht sie als „falls aufgehoben“ daneben.
-	const sicherErlaubt = (o) => erlaubnis(o, {ticket, ticketstand: ticketstand === 'eigene' ? 'gilt' : ticketstand, zielHalt, hinterTicketziel, vorTicketstart}).erlaubt;
-	const weiter = kandidaten.find(sicherErlaubt) ?? null;
+	// Ein verpasster Anschluss, den das Ticket schützt (nicht vor dem ersten Ticketzug bei getrennten Fahrscheinen,
+	// vor dem Ticketziel), hebt die Zugbindung auf (Q22). Frühestens und Plan B rechnen am gefährdeten oder nicht
+	// erreichbaren Anschluss schon so; Zustand der Zugbindung und Liste bleiben, bis er wirklich verpasst ist.
+	const geschuetzt = (i) => !(iTicketStart > 0 && i < iTicketStart) && (ticketBisZiel || iTicketEnde < 0 || i < iTicketEnde);
+	const iWeiter = geplatzt ? iBruch : iPlanB;
+	const anschluss = geplatzt ? (fehltBei ? null : bruch) : iPlanB >= 0 ? umstiege[iPlanB] : null;
+	const freiNachVerpassen = anschluss && !anschluss.verpasst && geschuetzt(iWeiter) ? weiterBei : null;
+
+	// Oben zählt die schnellste Weiterfahrt, die das Ticket schon jetzt sicher erlaubt, oder am geschützten Anschluss
+	// nach dem Verpassen. Ist eine schnellere nur mit aufgehobener Zugbindung möglich, steht sie als „falls aufgehoben“ daneben.
+	const rechte = {ticket, zielHalt, hinterTicketziel, vorTicketstart};
+	const sicherErlaubt = (o) => erlaubnis(o, {...rechte, ticketstand}).erlaubt;
+	const nachVerpassenErlaubt = (o) => Boolean(freiNachVerpassen) && erlaubnis(o, {...rechte, ticketstand: 'aufgehoben'}).erlaubt;
+	const weiterOption = kandidaten.find((o) => sicherErlaubt(o) || nachVerpassenErlaubt(o)) ?? null;
 	const schnellste = kandidaten[0] ?? null;
 	const zuegeVon = (o) => o.abschnitte.map((a) => a.zug).join(', ');
-	const fallsFrei = schnellste && schnellste !== weiter && (!weiter || ms(schnellste.ankunft) < ms(weiter.ankunft))
-		? {zuege: zuegeVon(schnellste), ankunft: schnellste.ankunft, abweichungMin: minuten(schnellste.ankunft, reise.ankunft)}
+	const weiterfahrt = (o) => !o ? null : {
+		optionId: o.id, bahnhof: o.ausstieg, zuege: o.abschnitte.map((a) => a.zug),
+		erster: {zug: o.abschnitte[0].zug, ab: o.abschnitte[0].ab, planAb: o.abschnitte[0].planAb},
+		ankunft: o.ankunft, abweichungMin: minuten(o.ankunft, reise.ankunft), stufe: stufe(o.pufferMin),
+		nachVerpassenFrei: !sicherErlaubt(o),
+	};
+	const weiter = geplatzt ? weiterfahrt(weiterOption) : null;
+	const planB = geplatzt ? null : weiterfahrt(weiterOption);
+	const fallsFrei = schnellste && schnellste !== weiterOption && (!weiterOption || ms(schnellste.ankunft) < ms(weiterOption.ankunft))
+		? {zuege: zuegeVon(schnellste), ab: schnellste.abschnitte[0].ab, ankunft: schnellste.ankunft, abweichungMin: minuten(schnellste.ankunft, reise.ankunft)}
 		: null;
 	// Ohne Weiterfahrt ist die Ankunft offen: keine Planzeit vortäuschen.
 	const erwartet = geplatzt ? weiter?.ankunft ?? null : letzter.an;
 	const hinweis = !geplatzt ? null
-		: weiter ? `${grund}, schnellste Alternative: ${zuegeVon(weiter)}`
+		: weiter ? `${grund}, schnellste Alternative: ${weiter.zuege.join(', ')}`
 		: fallsFrei ? `${grund}, mit geltender Zugbindung noch keine Weiterfahrt gefunden`
 		: `${grund}, noch keine Weiterfahrt gefunden`;
 	const abweichung = erwartet ? minuten(erwartet, reise.ankunft) : null;
@@ -477,7 +546,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		: ticketBisZiel || bruchVorTicketziel ? abweichung
 		: ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : abweichung;
 	if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN) {
-		ticketstand = 'eigene'; ticketGrund = hinweis ? `${hinweis}: +${eigeneVersp} Minuten` : `Erwartete Verspätung +${eigeneVersp} Minuten`;
+		ticketstand = 'pruefen'; ticketGrund = `Deine Ankunft laut App: +${eigeneVersp} Minuten. ${PRUEFEN_TEXT}`;
 	} else if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN - 5) {
 		ticketGrund = `Kurz davor: +${eigeneVersp} Minuten, ab ${ZUGBINDUNG_AB_MIN} fällt die Zugbindung`;
 	}
@@ -491,7 +560,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		if (!alt || o.pufferMin > alt.pufferMin) beste.set(schluessel, o);
 	}
 	const fertig = [...beste.values()].map((o) => {
-		const recht = erlaubnis(o, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart});
+		const recht = erlaubnis(o, {...rechte, ticketstand, freiNachVerpassen});
 		const umstiegeOption = o.abschnitte.length - (o.ab.amStart ? 1 : 0);
 		const umstiegePlan = plan.length - 1 - o.ab.iBasis;
 		const kostet = o.spaeter ? minuten(o.spaeter, o.ankunft) : null;
@@ -506,15 +575,23 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			// Nur behaupten, wenn die Suche nicht an ihrer Obergrenze abgeschnitten wurde.
 			letzte: o.spaeter ? tagOrt(o.spaeter) !== tagOrt(o.ankunft) : o.vollstaendig,
 			stand: o.stand,
+			stufe: stufe(o.pufferMin), versatzMin: minuten(o.ankunft, reise.ankunft),
 		};
-	}).sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
-	// Erlaubte Optionen, die höchstens eine Stunde später ankommen als erwartet; gesperrte nur, wenn sie schneller wären.
-	// Ist die Ankunft offen, zählt jede.
-	// Liegt keine erlaubte in dieser Stunde (nachts, letzte Verbindungen), bleibt die früheste sichtbar.
-	const naheErlaubte = fertig.filter((o) => o.erlaubt && (o.gewinnMin == null || o.gewinnMin >= -MAX_SPAETER_MIN)).slice(0, MAX_ERLAUBT);
-	const erlaubte = naheErlaubte.length ? naheErlaubte : fertig.filter((o) => o.erlaubt).slice(0, 1);
-	const gesperrte = fertig.filter((o) => !o.erlaubt && (o.gewinnMin == null || o.gewinnMin > 0)).slice(0, MAX_GESPERRT);
-	const alternativen = [...erlaubte, ...gesperrte].sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
+	}).sort(nachRangUndAnkunft);
+	// Hält der Plan, zählen nur Alternativen, die mindestens FRUEHER_AB_MIN früher ankommen. In Gefahr zählt jede.
+	// Die Weiterfahrt, die erst nach verpasstem Anschluss frei ist, bleibt in Gefahr sichtbar, auch bei gewinnMin 0.
+	// In Gefahr auch, wenn nur der Trend den Umstieg gefährdet: Das Kopfwort sagt dann „gefährdet“, die Liste darf
+	// nicht „Du bist richtig unterwegs“ sagen. Gesucht wird dafür nicht zusätzlich (der Umstieg wird ohnehin abgesucht).
+	const inGefahr = geplatzt || iGefahr >= 0 || iPlanB >= 0;
+	const weiterIds = [weiter?.optionId, planB?.optionId].filter(Boolean);
+	const frueher = (o) => o.gewinnMin != null && o.gewinnMin >= FRUEHER_AB_MIN;
+	const bleibt = (o) => inGefahr && weiterIds.includes(o.id);
+	const erlaubtKandidaten = fertig.filter((o) => o.erlaubt && (inGefahr || frueher(o)));
+	const erlaubte = [...erlaubtKandidaten.filter(bleibt), ...erlaubtKandidaten.filter((o) => !bleibt(o))].slice(0, MAX_ERLAUBT);
+	const gesperrte = fertig.filter((o) => !o.erlaubt && (inGefahr ? o.gewinnMin == null || o.gewinnMin > 0 || bleibt(o) : frueher(o)));
+	const gesperrtGezeigt = [...gesperrte.filter(bleibt), ...gesperrte.filter((o) => !bleibt(o))].slice(0, MAX_GESPERRT);
+	const alternativen = [...erlaubte, ...gesperrtGezeigt].sort(nachRangUndAnkunft);
+	const weitere = fertig.filter((o) => !alternativen.includes(o)).slice(0, MAX_WEITERE);
 
 	// Hinweise zu Taxi und Hotel. Vorrang hat immer, was die Bahn selbst organisiert.
 	const hinweise = [];
@@ -523,7 +600,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	if (planStunde < 5 && abweichung != null && abweichung >= 60) {
 		hinweise.push('Planmäßige Ankunft zwischen 0 und 5 Uhr und mindestens 60 Minuten Verspätung: Ein Taxi kann erstattet werden (bis 120 €). Zuerst das Zugpersonal oder die Information ansprechen.');
 	}
-	const besteWeiter = weiter ?? schnellste;
+	const besteWeiter = weiterOption ?? schnellste;
 	if (geplatzt && (!besteWeiter || tagOrt(besteWeiter.ankunft) !== tagOrt(reise.ankunft))) {
 		hinweise.push('Das Ziel ist heute womöglich nicht mehr erreichbar. Dann stehen Taxi oder Hotel im Raum. Zuerst das Zugpersonal oder die Information ansprechen, erst danach selbst buchen.');
 	}
@@ -532,9 +609,10 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	return {
 		zeit: new Date(jetzt).toISOString(),
 		beendet,
+		inGefahr,
 		ankunft: {
 			plan: reise.ankunft, erwartet, abweichungMin: abweichung, ampel: beendet ? 'sicher' : farbe, hinweis,
-			geplatzt, offen: geplatzt && !erwartet, weiterAmpel: weiter?.ampel ?? null, fallsFrei,
+			geplatzt, offen: geplatzt && !erwartet, weiter, planB, weiterAmpel: weiter ? weiterOption.ampel : null, fallsFrei,
 			tendenz: ankunftTendenz.richtung,
 		},
 		abweichungMin: abweichung,
@@ -543,12 +621,19 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticket: {
 			zustand: ticketstand, grund: ticketGrund, handschalter: Boolean(reise.zustand?.handschalter), bahnhof: bahnhof?.name ?? null,
 			ziel: ticket.ziel?.name ?? zielHalt.name, eigeneVersp, bahnVersp, art: ticket.art,
+			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
+			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},
 		aktuell: iAktuell,
 		plan: plan.map(({kommende, ...p}) => p),
 		kommende: aktuell.kommende,
 		verpasst,
+		frage: offeneFrage({fragen: reise.zustand?.fragen, antworten: reise.zustand?.antworten, plan}, jetzt),
+		// Nach verpasstem Anschluss: die Weiterfahrt, deren Frage unbeantwortet blieb und deren Zug abgefahren ist.
+		// Die App nimmt an, dass man in ihr sitzt, bis die Reise mit ihrer Ankunft endet.
+		angenommen: verpasst ? angenommeneWeiterfahrt({fragen: reise.zustand?.fragen, antworten: reise.zustand?.antworten}, jetzt) : null,
 		alternativen,
+		weitere,
 		hinweise,
 		aeltesteDaten: stand,
 	};
@@ -581,11 +666,12 @@ export const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
 export const sichtbareLage = (letzte, abfahrt, jetzt = Date.now()) =>
 	letzte && jetzt >= new Date(abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS ? letzte : null;
 
-// Alternativen nach dem Bahnhof, an dem man aussteigen müsste. Die Gruppe mit der frühesten
-// Ankunft steht oben, innerhalb einer Gruppe wird nach Ankunft sortiert.
+// Alternativen nach dem Bahnhof, an dem man aussteigen müsste. Innerhalb einer Gruppe gilt die Ordnung der Liste:
+// erst sicher/knapp, dann gefährdet/nicht erreichbar, jeweils nach Ankunft. Oben steht die Gruppe, deren erste
+// Option in dieser Ordnung vorn liegt.
 export function nachAusstieg(alternativen) {
 	const gruppen = [];
-	for (const o of [...alternativen].sort((a, b) => ms(a.ankunft) - ms(b.ankunft))) {
+	for (const o of [...alternativen].sort(nachRangUndAnkunft)) {
 		const g = gruppen.find((x) => gleicherHalt(x.ausstieg, o.ausstieg));
 		if (g) g.optionen.push(o);
 		else gruppen.push({ausstieg: o.ausstieg, optionen: [o]});
@@ -628,7 +714,7 @@ export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
 	// Fahrbar heißt: ab der Abweichung kein Ausfall und kein Anschluss, der nicht zu schaffen ist.
 	const ausfall = zuege.slice(d).find((p) => p.ausfall);
 	// Beim Umstieg in den ersten abweichenden Zug zählt auch der Anschluss dorthin.
-	const bruch = umstiege.findIndex((u, i) => i >= (gekuerzt ? d : d - 1) && u.ampel === 'unwahrscheinlich');
+	const bruch = umstiege.findIndex((u, i) => i >= (gekuerzt ? d : d - 1) && u.stufeOhneTrend === 'nicht_erreichbar');
 	const fahrbar = !ausfall && bruch < 0;
 	const hier = plan[d];
 	if (gekuerzt ? hier && ms(hier.an) <= jetzt : ms(zuege[d].ab) <= jetzt || (hier && ms(hier.ab) <= jetzt)) {

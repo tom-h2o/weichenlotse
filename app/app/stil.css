@@ -143,6 +143,12 @@ button.schalter-zeile:active { transform: none; }
 .schalter-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 4px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
 
+/* Empfehlung: die eine Zeile, die sagt, was jetzt zu tun ist */
+.empfehlung { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
+.empfehlung p { margin: 0; }
+.empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
+.empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
+
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
 .ankunft.sicher { --ton: var(--sicher-grund); }
@@ -514,3 +520,8 @@ dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 /* Neu berechnen: Stand links, Knopf rechts */
 .neu-rechnen { margin: .65rem .3rem; }
 .neu-rechnen .zeile { align-items: center; }
+
+/* Weitere Verbindungen, eingeklappt */
+details.weitere > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+details.weitere > summary::before { content: '▸'; }
+details.weitere[open] > summary::before { content: '▾'; }

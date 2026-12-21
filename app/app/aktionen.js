@@ -4,7 +4,7 @@ import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
-	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken,
+	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
@@ -14,6 +14,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
+import {antwortFolge, optionInLage} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -51,27 +52,22 @@ export async function handschalterAktion(id, an) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	await reiseAendern(id, {zustand: {...reise.zustand, handschalter: an}});
+	await handschalterSetzen(id, an);
 	await vermerken(id, 'handschalter', {an});
 	await runde({...reise, zustand: {...reise.zustand, handschalter: an}}).catch(() => null);
 	revalidatePath(`/reise/${id}`);
 }
 
-// "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans.
-export async function nehmenAktion(id, optionId) {
-	const person = await verlangt();
-	const reise = await reiseLaden(id, person);
-	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
-	const option = lage?.alternativen.find((o) => o.id === optionId);
-	if (!reise || !option) redirect(`/reise/${id}`);
-
+// Der gemeinsame Teil von "Die nehme ich" und "Ja" auf die Weiterfahrt-Rückfrage:
+// Die Option ersetzt den Rest des Plans, die Runde rechnet neu.
+async function option_uebernehmen(id, reise, lage, option) {
 	const abschnitte = uebernehmen(reise, lage, option);
 	// Für den Rückblick: der bisherige Plan und die anderen gezeigten Optionen werden weiterverfolgt.
 	const bisher = reise.abschnitte.at(-1);
 	const verfolgt = [
 		...(reise.zustand.verfolgt || []),
 		{name: 'bisheriger Plan', zuege: reise.abschnitte.slice(lage.aktuell).map((a) => a.zug), tripId: bisher.tripId, ziel: reise.zielHalt, ankunft: lage.ankunft.erwartet ?? bisher.planAn, beiWahl: lage.ankunft.erwartet ?? bisher.planAn, angekommen: false},
-		...lage.alternativen.filter((o) => o.id !== optionId).slice(0, 2).map((o) => ({
+		...lage.alternativen.filter((o) => o.id !== option.id).slice(0, 2).map((o) => ({
 			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
 			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
 		})),
@@ -81,7 +77,41 @@ export async function nehmenAktion(id, optionId) {
 	await reiseAendern(id, {daten, zustand});
 	await vermerken(id, 'gewählt', {ausstieg: option.ausstieg.name, zuege: option.abschnitte.map((a) => a.zug), ankunft: option.ankunft, ampel: option.ampel, erlaubt: option.erlaubt});
 	await runde({...reise, ...daten, zustand}).catch(() => null);
+}
+
+// "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.
+export async function nehmenAktion(id, optionId) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const option = optionInLage(lage, optionId);
+	if (!reise || !option) redirect(`/reise/${id}`);
+
+	await option_uebernehmen(id, reise, lage, option);
 	redirect(`/reise/${id}`);
+}
+
+// Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
+// Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
+// Was die Antwort bewirkt, entscheidet antwortFolge.
+export async function antwortAktion(id, schluessel, antwort) {
+	const person = await verlangt();
+	let reise = await reiseLaden(id, person);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const folge = reise ? antwortFolge(reise.zustand?.fragen, schluessel, antwort, lage) : null;
+	if (!folge) redirect(`/reise/${id}`);
+
+	if (folge.speichern) {
+		await antwortSetzen(id, schluessel, folge.speichern);
+		await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, ...(folge.anker ? {anders: true} : {})});
+	}
+	reise = await reiseLaden(id, person);
+	if (folge.option) {
+		await option_uebernehmen(id, reise, lage, folge.option);
+		redirect(`/reise/${id}`);
+	}
+	await runde(reise).catch(() => null);
+	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
 }
 
 export async function loeschenAktion(id) {

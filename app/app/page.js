@@ -13,9 +13,9 @@ const VORLAUF_MS = 2 * 3600_000;
 
 function Status({r, jetzt}) {
 	if (r.status === 'entwurf') return <span className="plakette offen">Ticket zuordnen</span>;
-	if (r.status === 'beendet') return <span className="plakette">beendet</span>;
+	if (r.status === 'beendet') return <span className="plakette">Reise beendet</span>;
 	const beginn = new Date(r.abfahrt).getTime() - VORLAUF_MS;
-	if (beginn > jetzt) return <span className="plakette">ab {uhr(new Date(beginn))}</span>;
+	if (beginn > jetzt) return <span className="plakette">Beobachtung ab {uhr(new Date(beginn))}</span>;
 	return <span className="plakette live">live</span>;
 }
 

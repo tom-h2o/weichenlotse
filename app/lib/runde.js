@@ -4,6 +4,7 @@ import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
 import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
+import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
 import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
 
@@ -286,7 +287,14 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		zustand.ankunft = letzter.an;
 		await vermerken(reise.id, 'angekommen', {ankunft: letzter.an, abweichungMin: lage.abweichungMin});
 	}
-	const fertig = amZiel && zustand.verfolgt.every((e) => e.angekommen);
+	// Rückfrage: Fragen merken. Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft.
+	zustand.fragen = fragenMerken(zustand.fragen ?? {}, lage, jetzt, zustand.antworten);
+	const angenommen = annahme(zustand, lage, reise.ankunft, jetzt);
+	if (angenommen?.neu) {
+		zustand.ankunft = angenommen.ankunft;
+		await vermerken(reise.id, 'angekommen', angenommen.vermerk);
+	}
+	const fertig = (amZiel && zustand.verfolgt.every((e) => e.angekommen)) || Boolean(angenommen);
 
 	await suchenZaehlen(suchenGemacht);
 	await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});

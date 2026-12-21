@@ -1,5 +1,6 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
+import {stufeVon} from '../lib/deutung.js';
 
 const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
 export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
@@ -27,13 +28,17 @@ export function Zeit({plan, ist}) {
 	);
 }
 
-// Umstieg zwischen zwei Zügen: Puffer und Ampel in einer Zeile, der Bahnhof darunter.
+export const STUFE_KURZ = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+
+// Umstieg zwischen zwei Zügen: Puffer und Stufe in einer Zeile, der Bahnhof darunter.
 export function Umstieg({u}) {
+	const stufe = stufeVon(u);
 	const text = u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`;
 	return (
 		<div className="umstieg">
-			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span></span>
-			<Ampel farbe={u.ampel} />
+			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span>
+				{(u.lautBahn === false || u.trend) && <span className="leise">{[u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ')}</span>}</span>
+			<span className={`ampel ${u.ampel}`}>{STUFE_KURZ[stufe] ?? stufe}</span>
 		</div>
 	);
 }

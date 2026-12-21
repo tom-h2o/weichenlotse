@@ -56,3 +56,37 @@ test('reiseAendern setzt Start, Ziel und Zeiten mit', async () => {
 	assert.equal(r.abfahrt, '2027-01-01T09:30:00.000Z');
 	assert.equal(r.ankunft, '2027-01-01T12:45:00.000Z');
 });
+
+test('Antwort und Handschalter überstehen eine Runde, die ihren alten Zustand schreibt', async () => {
+	const id = await reise('thomas');
+	await s.reiseAendern(id, {zustand: {runde: 1, fragen: {k: {zug: 'RE 2'}}}});
+	const amAnfang = (await s.reiseLaden(id, 'thomas')).zustand;
+	// Während die Runde läuft, antwortet die Person und schaltet den Handschalter.
+	await s.antwortSetzen(id, 'RE 2@x', 'nein');
+	await s.handschalterSetzen(id, true);
+	await s.reiseAendern(id, {zustand: {...amAnfang, runde: 2}});
+	let z = (await s.reiseLaden(id, 'thomas')).zustand;
+	assert.deepEqual(z.antworten, {'RE 2@x': 'nein'});
+	assert.equal(z.handschalter, true);
+	assert.equal(z.runde, 2);
+	assert.deepEqual(z.fragen, {k: {zug: 'RE 2'}});
+	// Weitere Antworten kommen dazu, Ausschalten bleibt aus.
+	await s.antwortSetzen(id, 'RE 4@y', 'ja');
+	await s.handschalterSetzen(id, false);
+	await s.reiseAendern(id, {zustand: {...z, runde: 3, handschalter: true}});
+	z = (await s.reiseLaden(id, 'thomas')).zustand;
+	assert.deepEqual(z.antworten, {'RE 2@x': 'nein', 'RE 4@y': 'ja'});
+	assert.equal(z.handschalter, false);
+	assert.equal(z.runde, 3);
+});
+
+test('verlauf liefert den Plan ohne Halte, dazu aktuell und verpasst', async () => {
+	const id = await reise('thomas');
+	const plan = [{zug: 'ICE 1', halte: [{name: 'A'}], umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', halte: [], umstieg: null}];
+	await s.lageSpeichern(id, 100, {ankunft: {erwartet: 'x'}, aktuell: 0, verpasst: {bahnhof: 'C'}, plan}, null);
+	const [v] = await s.verlauf(id);
+	assert.equal(v.zug, 'ICE 1');
+	assert.equal(v.aktuell, 0);
+	assert.deepEqual(v.verpasst, {bahnhof: 'C'});
+	assert.deepEqual(v.plan, [{zug: 'ICE 1', umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', umstieg: null}]);
+});
