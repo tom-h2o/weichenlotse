@@ -6,6 +6,7 @@ import {anlegen} from '../lib/anlegen.js';
 import {reiseLaden, reiseAendern} from '../lib/speicher.js';
 import {runde} from '../lib/runde.js';
 import {uhr} from '../lib/zeit.js';
+import {ankunftsKarte} from '../lib/deutung.js';
 
 const [von = 'München Hbf', nach = 'Hamburg Hbf', vorMin = '60', art = 'direkt'] = process.argv.slice(2);
 const t = (iso) => uhr(iso).replace(/^0/, '');
@@ -30,4 +31,5 @@ console.log('Ankunft', t(lage.ankunft.erwartet), `(${lage.ankunft.abweichungMin 
 console.log('Ticket ', lage.ticket.zustand, lage.ticket.grund ?? '', '| eigene', lage.ticket.eigeneVersp, '| Bahn', lage.ticket.bahnVersp);
 for (const p of lage.plan) console.log('Plan   ', p.zug, p.status, p.von.name, t(p.ab), '→', p.nach.name, t(p.an), `(+${p.verspAn})`, p.gefunden ? '' : 'NICHT GEFUNDEN', p.umstieg ? `Umstieg ${p.umstieg.pufferMin} min ${p.umstieg.ampel}` : '');
 for (const o of lage.alternativen) console.log('Alt    ', o.erlaubt ? 'erlaubt ' : 'gesperrt', 'ab', o.ausstieg.name, t(o.eigenAn), '|', o.abschnitte.map((x) => `${x.zug} ${t(x.ab)} ${x.von.name}→${x.nach.name} ${t(x.an)}`).join(' / '), '| an', t(o.ankunft), `Gewinn ${o.gewinnMin}`, o.ampel, `Puffer ${o.pufferMin}`, o.vermerk ?? '', o.folge ? `sonst +${o.folge.spaeterMin}` : '', o.letzte ? 'LETZTE' : '');
+console.log('Karte  ', JSON.stringify(ankunftsKarte(lage)));
 console.log('Quellen', JSON.stringify(lage.quellen));

@@ -514,3 +514,8 @@ dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 /* Neu berechnen: Stand links, Knopf rechts */
 .neu-rechnen { margin: .65rem .3rem; }
 .neu-rechnen .zeile { align-items: center; }
+
+/* Weitere Verbindungen, eingeklappt */
+details.weitere > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+details.weitere > summary::before { content: '▸'; }
+details.weitere[open] > summary::before { content: '▾'; }

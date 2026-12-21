@@ -8,7 +8,8 @@ import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
-import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
+import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
+import {ankunftsKarte, zugbindungZeilen, stufeVon, versatz} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -86,14 +87,15 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null}) {
 	);
 }
 
-function Alternative({o, reiseId, erwartet}) {
-	const gewinn = erwartet ? minuten(erwartet, o.ankunft) : null;
+function Alternative({o, reiseId, plan}) {
+	const stufe = stufeVon(o);
+	const abstand = o.versatzMin ?? minuten(o.ankunft, plan);
 	return (
 		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
 			<summary>
 				<div className="zeile">
-					<span><span className="gross">{uhr(o.ankunft)}</span> <span className={gewinn > 0 ? 'frueh' : 'leise'}>{gewinn == null ? '' : gewinn > 0 ? `${gewinn} min früher` : gewinn < 0 ? `${-gewinn} min später` : 'gleiche Ankunft'}</span></span>
-					<span className="rechts"><Ampel farbe={o.ampel} /><span className="klappe-zeichen" aria-hidden="true"><WeiterSymbol /></span></span>
+					<span><span className="leise">an</span> <span className="gross">{uhr(o.ankunft)}</span> <span className="leise">{abstand == null ? '' : versatz(abstand)}</span></span>
+					<span className="rechts"><span className={`ampel ${o.ampel}`}>{STUFE_KURZ[stufe] ?? stufe}</span><span className="klappe-zeichen" aria-hidden="true"><WeiterSymbol /></span></span>
 				</div>
 				{/* Der Ausstieg steht schon in der Überschrift der Gruppe. */}
 				<div className="weg">
@@ -203,6 +205,8 @@ export default async function Reise({params}) {
 
 	const alter = jetzt - new Date(lage.zeit).getTime();
 	const t = lage.ticket;
+	const karte = ankunftsKarte(lage);
+	const bindung = zugbindungZeilen(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
 	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
@@ -212,18 +216,19 @@ export default async function Reise({params}) {
 			<Auffrischen />
 			<Ziehen id={id} />
 			{kopf}
-			<div className={`karte ankunft ${lage.ankunft.ampel}`}>
+			<div className={`karte ankunft ${karte.kopf.farbe}`}>
 				<div className="zeile kopfzeile">
-					<small>{lage.ankunft.geplatzt && !lage.ankunft.offen ? 'Frühestens' : 'Ankunft'}</small>
-					{lage.ankunft.geplatzt ? <span className="ampel unwahrscheinlich">Anschluss voraussichtlich nicht erreichbar</span> : <Ampel farbe={lage.ankunft.ampel} />}
+					<small>Ankunft {reise.ziel}</small>
+					{karte.kopf.text && <span className={`ampel ${karte.kopf.farbe}`}>{karte.kopf.text}</span>}
 				</div>
+				<div className="leise">geplant {uhr(karte.geplant)}  ──  {karte.versatzMin == null ? 'offen' : versatz(karte.versatzMin)}  ──▶</div>
 				<div className="zeit">
-					{lage.ankunft.offen ? <span className="offen">offen</span> : <>{uhr(lage.ankunft.erwartet)} <Versatz min={lage.ankunft.abweichungMin} /></>}
+					{karte.rechts.art === 'offen' || !karte.rechts.zeit ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
 				</div>
-				<div className="leise">Plan {uhr(lage.ankunft.plan)}{lage.ankunft.tendenz === 'wächst' ? ' · Verspätung steigt' : lage.ankunft.tendenz === 'schrumpft' ? ' · Verspätung sinkt' : ''}</div>
-				{lage.ankunft.fallsFrei && (
-					<div className="falls">Falls die Zugbindung aufgehoben ist: <strong>{lage.ankunft.fallsFrei.zuege}</strong>, an {uhr(lage.ankunft.fallsFrei.ankunft)} <Versatz min={lage.ankunft.fallsFrei.abweichungMin} /></div>
-				)}
+				{karte.unter && <div className="leise">{karte.unter}</div>}
+				{karte.planB && <div className="falls">{karte.planB}</div>}
+				{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}
+				{karte.tendenz && <div className="leise">{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</div>}
 				{lage.ankunft.hinweis && <div>{lage.ankunft.hinweis}</div>}
 				{(alter > ALT_MS || fehler) && <div className="spaet">Stand {uhr(lage.zeit)}{fehler ? ', neuere Daten ließen sich nicht laden' : ''}</div>}
 			</div>
@@ -236,13 +241,12 @@ export default async function Reise({params}) {
 				<div className="zeile"><strong>{TICKET[t.zustand] ?? t.zustand}</strong>{!['gilt', 'flex', 'pruefen'].includes(t.zustand) && <span className={`ampel ${TICKET_FARBE[t.zustand]}`}>Fernzüge frei</span>}</div>
 				{t.grund && <div className="leise">{t.grund}</div>}
 				{t.zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
-				{t.art !== 'flexpreis' && (
+				{bindung && (
 					<>
 						<dl className="werte">
-							<div><dt>Eigene Rechnung</dt><dd>{t.eigeneVersp == null ? 'unklar' : `${t.eigeneVersp >= 0 ? '+' : '−'}${Math.abs(t.eigeneVersp)} min`}</dd></div>
-							<div><dt>Prognose der Bahn</dt><dd>{t.bahnVersp == null ? 'liegt nicht vor' : `${t.bahnVersp >= 0 ? '+' : '−'}${Math.abs(t.bahnVersp)} min`}</dd></div>
+							{[bindung.deine, bindung.bahn].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.min == null ? 'liegt nicht vor' : `${versatz(w.min)} min`}</dd></div>)}
 						</dl>
-						<div className="leise">Verspätung am Ticketziel {t.ziel}. Die Zugbindung fällt ab +20 min.</div>
+						<div className="leise">{bindung.erklaerung}</div>
 					</>
 				)}
 				{t.art !== 'flexpreis' && t.zustand !== 'pruefen' && (
@@ -270,7 +274,7 @@ export default async function Reise({params}) {
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>
 					<h3>Aussteigen in {g.ausstieg.name}</h3>
-					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} plan={lage.ankunft.plan} />)}
 				</section>
 			))}
 			{(lage.weitere ?? []).length > 0 && (
@@ -279,7 +283,7 @@ export default async function Reise({params}) {
 					{nachAusstieg(lage.weitere).map((g) => (
 						<section key={g.ausstieg.id ?? g.ausstieg.name}>
 							<h3>Aussteigen in {g.ausstieg.name}</h3>
-							{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+							{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} plan={lage.ankunft.plan} />)}
 						</section>
 					))}
 				</details>
