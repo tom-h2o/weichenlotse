@@ -27,13 +27,20 @@ export function Zeit({plan, ist}) {
 	);
 }
 
-// Umstieg zwischen zwei Zügen: Puffer und Ampel in einer Zeile, der Bahnhof darunter.
+export const STUFE_KURZ = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+
+// Alte Lagen haben keine Stufe: aus der Ampel ableiten.
+const stufeAusAmpel = (u) => u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel;
+
+// Umstieg zwischen zwei Zügen: Puffer und Stufe in einer Zeile, der Bahnhof darunter.
 export function Umstieg({u}) {
+	const stufe = u.stufe ?? stufeAusAmpel(u);
 	const text = u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`;
 	return (
 		<div className="umstieg">
-			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span></span>
-			<Ampel farbe={u.ampel} />
+			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span>
+				{(u.lautBahn === false || u.trend) && <span className="leise">{[u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ')}</span>}</span>
+			<span className={`ampel ${u.ampel}`}>{STUFE_KURZ[stufe] ?? stufe}</span>
 		</div>
 	);
 }

@@ -214,8 +214,8 @@ export default async function Reise({params}) {
 			{kopf}
 			<div className={`karte ankunft ${lage.ankunft.ampel}`}>
 				<div className="zeile kopfzeile">
-					<small>{lage.ankunft.geplatzt && !lage.ankunft.offen ? 'Ankunft mit Alternative' : 'Ankunft'}</small>
-					{lage.ankunft.geplatzt ? <span className="ampel unwahrscheinlich">Plan geplatzt</span> : <Ampel farbe={lage.ankunft.ampel} />}
+					<small>{lage.ankunft.geplatzt && !lage.ankunft.offen ? 'Frühestens' : 'Ankunft'}</small>
+					{lage.ankunft.geplatzt ? <span className="ampel unwahrscheinlich">Anschluss voraussichtlich nicht erreichbar</span> : <Ampel farbe={lage.ankunft.ampel} />}
 				</div>
 				<div className="zeit">
 					{lage.ankunft.offen ? <span className="offen">offen</span> : <>{uhr(lage.ankunft.erwartet)} <Versatz min={lage.ankunft.abweichungMin} /></>}
@@ -266,13 +266,24 @@ export default async function Reise({params}) {
 			<Einstiege reise={reise} />
 
 			<h2>Alternativen</h2>
-			{!lage.alternativen.length && <p className="karte leise">Keine andere Verbindung gefunden, die höchstens eine Stunde später ankommt.</p>}
+			{!lage.alternativen.length && <p className="karte leise">{(lage.inGefahr ?? lage.ankunft.geplatzt) ? 'Keine Weiterfahrt gefunden.' : 'Keine schnellere Verbindung. Du bist richtig unterwegs.'}</p>}
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>
 					<h3>Aussteigen in {g.ausstieg.name}</h3>
 					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
 				</section>
 			))}
+			{(lage.weitere ?? []).length > 0 && (
+				<details className="weitere">
+					<summary>Alle Verbindungen anzeigen ({lage.weitere.length})</summary>
+					{nachAusstieg(lage.weitere).map((g) => (
+						<section key={g.ausstieg.id ?? g.ausstieg.name}>
+							<h3>Aussteigen in {g.ausstieg.name}</h3>
+							{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} erwartet={lage.ankunft.erwartet} />)}
+						</section>
+					))}
+				</details>
+			)}
 
 			<h2>Mehr</h2>
 			<NeuBerechnen id={id} stand={uhr(lage.zeit)} />
