@@ -216,6 +216,7 @@ button:active, .knopf:active { transform: scale(.97); }
 .gefahr { background: var(--unw-grund); color: var(--unw); border-color: transparent; box-shadow: none; }
 .klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
 .breit { width: 100%; }
+.klebt { position: sticky; z-index: 20; bottom: max(.9rem, env(safe-area-inset-bottom)); }
 button:disabled { opacity: .6; cursor: default; }
 .knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
 .loeschen { margin-top: 1.6rem; }
