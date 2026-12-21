@@ -17,8 +17,12 @@ const MAX_SPAETER_MIN = 60;
 // Sechs statt vier, weil die Suche fürs Safety Net 15 Minuten früher beginnt.
 export const SUCHE_ANZAHL = 6;
 
-export const ampel = (puffer) => puffer == null ? 'unbekannt'
-	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : 'unwahrscheinlich';
+// Vier Stufen für einen Anschluss; die Farbe (CSS-Klasse) fasst die beiden schlechten zusammen.
+export const stufe = (puffer) => puffer == null ? 'unbekannt'
+	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : puffer >= 0 ? 'gefaehrdet' : 'nicht_erreichbar';
+export const farbe = (s) => s === 'gefaehrdet' || s === 'nicht_erreichbar' ? 'unwahrscheinlich' : s;
+export const ampel = (puffer) => farbe(stufe(puffer));
+const STUFEN_RANG = {sicher: 0, unbekannt: 1, knapp: 2, gefaehrdet: 3, nicht_erreichbar: 4};
 const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
 
@@ -72,12 +76,19 @@ function umstiegLage(dieser, naechster, jetzt, wachstum) {
 	const puffer = minuten(naechster.ab, dieser.an);
 	// Der Anschluss ist abgefahren, bevor der eigene Zug ankam.
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
-	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab.
-	const gerechnet = dieser.status === 'fertig' ? puffer : puffer - Math.max(0, wachstum);
 	// Fehlt dem nächsten Zug nur sein Ausstieg, fährt er hier trotzdem ab: Der Umstieg hinein hält.
 	const faellt = naechster.ausfall && !naechster.haltFehlt;
-	const farbe = faellt || dieser.haltFehlt || verpasst ? 'unwahrscheinlich' : ampel(gerechnet);
-	return {bahnhof: dieser.nach, pufferMin: puffer, ampel: farbe, verpasst, ausfall: faellt};
+	const ohneTrend = faellt || dieser.haltFehlt || verpasst ? 'nicht_erreichbar' : stufe(puffer);
+	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab,
+	// höchstens bis „gefährdet“.
+	let mitTrend = ohneTrend;
+	if (dieser.status !== 'fertig' && wachstum > 0 && ohneTrend !== 'nicht_erreichbar') {
+		const t = stufe(puffer - wachstum);
+		const gekappt = t === 'nicht_erreichbar' ? 'gefaehrdet' : t;
+		mitTrend = STUFEN_RANG[gekappt] > STUFEN_RANG[ohneTrend] ? gekappt : ohneTrend;
+	}
+	const lautBahn = dieser.quelleAn === 'db' && naechster.quelleAb === 'db';
+	return {bahnhof: dieser.nach, pufferMin: puffer, stufe: mitTrend, stufeOhneTrend: ohneTrend, trend: mitTrend !== ohneTrend, lautBahn, ampel: farbe(mitTrend), verpasst, ausfall: faellt};
 }
 
 // Wächst oder schrumpft die Verspätung? Vergleich mit dem Stand vor rund einer Viertelstunde.

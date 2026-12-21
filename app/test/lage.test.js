@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -33,6 +33,13 @@ const jetzt = new Date(z(30)).getTime();
 
 test('Ampel aus dem Puffer', () => {
 	assert.deepEqual([12, 10, 9, 4, 3, null].map(ampel), ['sicher', 'sicher', 'knapp', 'knapp', 'unwahrscheinlich', 'unbekannt']);
+});
+
+test('Stufe an den Grenzen', () => {
+	assert.deepEqual([12, 10, 9, 4, 3, 0, -1, null].map(stufe), ['sicher', 'sicher', 'knapp', 'knapp', 'gefaehrdet', 'gefaehrdet', 'nicht_erreichbar', 'unbekannt']);
+	assert.equal(farbe('gefaehrdet'), 'unwahrscheinlich');
+	assert.equal(farbe('nicht_erreichbar'), 'unwahrscheinlich');
+	assert.equal(farbe('knapp'), 'knapp');
 });
 
 test('pünktlich: Plan hält, Zugbindung gilt, Fernzug-Alternative ausgegraut', () => {
@@ -93,6 +100,24 @@ test('wachsende Verspätung zählt vom Puffer ab', () => {
 	assert.equal(l.zugTendenz, 'wächst');
 	// Puffer 9 wäre knapp; minus 6 Minuten Zuwachs wird daraus unwahrscheinlich.
 	assert.equal(l.plan[0].umstieg.ampel, 'unwahrscheinlich');
+	const u = l.plan[0].umstieg;
+	assert.equal(u.stufe, 'gefaehrdet');
+	assert.equal(u.stufeOhneTrend, 'knapp');
+	assert.equal(u.trend, true);
+});
+
+test('Trend macht höchstens gefährdet', () => {
+	const verlauf = [{zeit: z(15), lage: {zugVersp: 6, abweichungMin: 0}}];
+	const u = berechne({reise: reise(), laeufe: laeufe(12), suchen: suchen(), bahn: {}, verlauf, jetzt}).plan[0].umstieg;
+	assert.equal(u.stufe, 'gefaehrdet');
+	assert.equal(u.stufeOhneTrend, 'gefaehrdet');
+	assert.equal(u.trend, false);
+});
+
+test('Puffer -1 ist nicht erreichbar', () => {
+	const l = berechne({reise: reise(), laeufe: laeufe(16), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[0].umstieg.pufferMin, -1);
+	assert.equal(l.plan[0].umstieg.stufe, 'nicht_erreichbar');
 });
 
 test('Anschluss abgefahren, bevor der eigene Zug ankam: verpasst, Alternativen ab dem Bahnhof', () => {
@@ -547,6 +572,15 @@ const sucheAbC = [{halt: H('C'), zeit: z(30), verbindungen: [
 	{abschnitte: [leg('RB 8', 'r8b', false, 'C', 282, 'D', 311)]},
 ]}];
 const jetztDrei = new Date(z(30)).getTime();
+
+test('lautBahn nur mit beiden Enden von der Bahn', () => {
+	const ohne = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(ohne.plan[1].umstieg.lautBahn, false);
+	const laeufe = laeufeDrei();
+	laeufe[2].halte[0] = {...laeufe[2].halte[0], quelle: 'bahn'};
+	const mit = berechne({reise: reiseDrei(), laeufe, suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	assert.equal(mit.plan[1].umstieg.lautBahn, true);
+});
 
 test('Bruch an einem späteren Umstieg: von dort wird gesucht, und zwar zuerst', () => {
 	const {orte} = planLage(reiseDrei(), laeufeDrei(), jetztDrei);
