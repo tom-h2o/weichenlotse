@@ -2,8 +2,8 @@
 // Zustand in reise.zustand: fragen {schluessel: Frage}, antworten {schluessel: 'ja' | 'nein' | …}.
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
-// Wie KNAPP_AB_MIN in lage.js: So kurz vor der Abfahrt fällt eine Weiterfahrt für den, der am Bahnhof steht, aus
-// der Rechnung. Danach reicht die Spanne über zwei Runden (alle fünf Minuten).
+// Die Weiterfahrt der Lage wechselt, sobald ihr Zug abgefahren ist. Die Runde läuft alle fünf Minuten: Die Spanne
+// um die Abfahrt reicht über zwei Runden, damit eine davon die Frage festhält.
 const FESTHALTEN_VOR_MIN = 4;
 const FESTHALTEN_NACH_MIN = 10;
 
@@ -28,8 +28,8 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 	const w = lage.verpasst ? lage.ankunft?.weiter : null;
 	const aktuell = w?.erster ? frageSchluessel(w.erster.zug, w.erster.planAb) : null;
 	// Unbeantwortete Fragen nach einer Weiterfahrt, die nicht mehr die aktuelle ist, fallen weg. Außer ihr Zug fährt
-	// gerade: Wer am Bahnhof steht, verliert ihn kurz vor der Abfahrt aus den Weiterfahrten (Umstieg unter vier
-	// Minuten). Diese Frage wird festgehalten und gilt, bis sie beantwortet ist; ohne verpassten Anschluss entfällt sie.
+	// gerade: Mit der Abfahrt verschwindet er aus den Weiterfahrten. Diese Frage wird festgehalten und gilt, bis sie
+	// beantwortet ist; ohne verpassten Anschluss entfällt sie.
 	const faehrtGerade = (f) => ms(f.ab) - FESTHALTEN_VOR_MIN * 60000 <= jetzt && jetzt <= ms(f.ab) + FESTHALTEN_NACH_MIN * 60000;
 	for (const [k, f] of Object.entries(neu)) {
 		if (f.art !== 'weiter' || k === aktuell || antworten?.[k]) continue;

@@ -118,9 +118,12 @@ export const istFlix = (zug) => /\bFLX\s*\d|flix/i.test(zug || '');
 const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 
 // Macht aus einer gefundenen Verbindung eine Option: Puffer, Ampel, Ankunft.
-function option(v, sucheHalt, eigenAn, namen) {
+// seit: Steht man schon an diesem Bahnhof, die eigene Ankunft dort. Dann ist der erste Puffer der Umstieg aus dem
+// Zug, mit dem man ankam, nicht die Zeit bis zur Abfahrt: Wer am Bahnhof steht, ist für einen Zug in zwei Minuten
+// nicht „gefährdet“. Ob der Zug noch nicht weg ist, sagt abfahrtInMin.
+function option(v, sucheHalt, eigenAn, namen, seit = null) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
-	const puffer = [minuten(erster.ab, eigenAn)];
+	const puffer = [minuten(erster.ab, seit ?? eigenAn)];
 	for (let i = 1; i < v.abschnitte.length; i++) puffer.push(minuten(v.abschnitte[i].ab, v.abschnitte[i - 1].an));
 	const kleinster = Math.min(...puffer);
 	return {
@@ -137,6 +140,7 @@ function option(v, sucheHalt, eigenAn, namen) {
 		dankVerspaetungMin: ms(erster.planAb) < ms(eigenAn) && ms(erster.ab) >= ms(eigenAn) ? minuten(erster.ab, erster.planAb) : null,
 		pufferMin: kleinster,
 		ersterPufferMin: puffer[0],
+		abfahrtInMin: minuten(erster.ab, eigenAn),
 		ampel: ampel(kleinster),
 	};
 }
@@ -331,11 +335,13 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 	const nun = new Date(jetzt).toISOString();
 	const orte = [];
 	if (!beendet) {
+		// seit: Man ist mit dem Zug davor schon dort angekommen (am Start weiß die App das nicht).
 		if (aktuell.status === 'kommt') {
-			const da = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt ? plan[iAktuell - 1].an : nun;
-			orte.push({halt: aktuell.von, an: da, steht: true});
+			const unterwegs = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt;
+			const da = unterwegs ? plan[iAktuell - 1].an : nun;
+			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs ? plan[iAktuell - 1].an : null});
 		}
-		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true});
+		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true, seit: aktuell.an});
 		for (const h of aktuell.kommende) {
 			// Vom Reiseziel aus wird nicht gesucht.
 			if (iAktuell === plan.length - 1 && gleicherHalt(h, reise.zielHalt)) continue;
@@ -406,7 +412,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
 			if (!ort.steht && v.abschnitte.some((x) => x.tripId === ankommend.tripId)) continue;
 			if (ms(v.abschnitte[0].ab) < ms(eigenAn)) continue;
-			const o = option(v, {id: s.halt.id, name: namen(s.halt.id, s.halt.name)}, eigenAn, namen);
+			const o = option(v, {id: s.halt.id, name: namen(s.halt.id, s.halt.name)}, eigenAn, namen, ort.seit);
 			o.istPlan = (istUmstieg || amStart) && folge(v.abschnitte) === restPlan;
 			o.ab = {istUmstieg, amStart, iBasis};
 			o.spaeter = s.verbindungen
@@ -447,8 +453,10 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const weiterBei = geplatzt ? bahnhof : iPlanB >= 0 ? plan[iPlanB].nach : null;
 	// Hat man auf die Rückfrage „Nein“ gesagt, sitzt man nicht in diesem Zug: Er ist keine Weiterfahrt mehr.
 	const neinGesagt = (o) => reise.zustand?.antworten?.[frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb)] === 'nein';
+	// Der Umstieg in den ersten Zug muss mindestens knapp sein. Steht man schon am Bahnhof, zählt er ab der eigenen
+	// Ankunft dort; dann reicht, dass der Zug noch nicht weg ist.
 	const kandidaten = !weiterBei ? [] : optionen
-		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN && !neinGesagt(o))
+		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN && o.abfahrtInMin >= 0 && !neinGesagt(o))
 		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.

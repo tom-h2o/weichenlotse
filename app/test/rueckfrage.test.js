@@ -67,8 +67,8 @@ test('fragenMerken hält die Frage nach einer Weiterfahrt fest, die gerade fähr
 	const l = nein();
 	const k = kWeiter(l);
 	const gemerkt = fragenMerken({}, l, nach);
-	// Vier Minuten vor der Abfahrt von RE 4 (165) ist sie nicht mehr die aktuelle Weiterfahrt, bleibt aber.
-	const kurz = new Date(z(162)).getTime();
+	// Eine Minute nach der Abfahrt von RE 4 (165) ist sie nicht mehr die aktuelle Weiterfahrt, bleibt aber.
+	const kurz = new Date(z(166)).getTime();
 	const spaeter = lageZu(12, kurz, {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}});
 	assert.equal(spaeter.ankunft.weiter, null);
 	const fest = fragenMerken(gemerkt, spaeter, kurz);

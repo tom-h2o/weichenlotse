@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
+import {empfehlung} from '../lib/deutung.js';
+import {uhr} from '../lib/zeit.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 
@@ -931,4 +933,40 @@ test('Antwort nein macht verpasst', () => {
 	const l = berechne({reise: r, laeufe: laeufe(12), suchen: suchen(), bahn: {}, verlauf: [], jetzt: new Date(z(136)).getTime()});
 	assert.equal(l.verpasst.bahnhof, 'Bahnhof C');
 	assert.equal(l.ticket.zustand, 'aufgehoben');
+});
+
+// Nach „Nein“ steht man in Bahnhof C (ICE 1 dort um 132). RE 4 fährt um 165 (an 210), RE 6 um 175 (an 220).
+test('am Bahnhof nach verpasstem Anschluss: RE 4 bleibt die Weiterfahrt bis zur Abfahrt, auch kurz davor', () => {
+	const re6 = () => suchen().map((s) => s.halt.name !== 'Bahnhof C' ? s
+		: {...s, verbindungen: [...s.verbindungen, {abschnitte: [leg('RE 6', 't6', false, 'C', 175, 'E', 220)]}]});
+	const zustand = {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}};
+	for (const suche of [suchen, re6]) {
+		for (const m of [162, 163, 164, 165, 150]) {
+			const l = berechne({reise: {...reise(false), zustand}, laeufe: laeufe(12), suchen: suche(), bahn: {}, verlauf: [], jetzt: new Date(z(m)).getTime()});
+			assert.equal(l.ankunft.weiter?.erster.zug, 'RE 4', `Minute ${m}`);
+			assert.equal(empfehlung(l).text, `RE 2 ist weg. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`, `Minute ${m}`);
+			// Wer schon am Bahnhof steht, steigt nicht um: RE 4 ist nicht „gefährdet“, weil er in wenigen Minuten fährt.
+			// Der Puffer zählt ab der eigenen Ankunft dort (132).
+			const o = l.alternativen.find((x) => x.abschnitte[0].zug === 'RE 4');
+			assert.equal(o.pufferMin, 33, `Minute ${m}`);
+			assert.equal(o.stufe, 'sicher', `Minute ${m}`);
+			assert.equal(l.ankunft.weiter.stufe, 'sicher', `Minute ${m}`);
+			assert.equal(l.alternativen[0], o, `Minute ${m}`);
+		}
+		// Abgefahren: nicht mehr die Weiterfahrt.
+		const weg = berechne({reise: {...reise(false), zustand}, laeufe: laeufe(12), suchen: suche(), bahn: {}, verlauf: [], jetzt: new Date(z(166)).getTime()});
+		assert.notEqual(weg.ankunft.weiter?.erster.zug, 'RE 4');
+		assert.ok(!weg.alternativen.some((x) => x.abschnitte[0].zug === 'RE 4'));
+	}
+});
+
+test('gerade angekommen: ein Zug, der zwei Minuten nach der eigenen Ankunft fährt, ist keine Weiterfahrt', () => {
+	// ICE 1 kommt um 140 in C an (RE 2 ist um 135 weg). RE 3 fährt um 142: Umstieg in zwei Minuten, gefährdet.
+	const s = suchen().map((x) => x.halt.name !== 'Bahnhof C' ? x
+		: {...x, verbindungen: [{abschnitte: [leg('RE 3', 't3', false, 'C', 142, 'E', 190)]}, ...x.verbindungen]});
+	const l = berechne({reise: reise(false), laeufe: laeufe(20), suchen: s, bahn: {}, verlauf: [], jetzt: new Date(z(140)).getTime()});
+	assert.ok(l.verpasst);
+	assert.equal(l.ankunft.weiter.erster.zug, 'RE 4');
+	const re3 = [...l.alternativen, ...l.weitere].find((x) => x.abschnitte[0].zug === 'RE 3');
+	assert.equal(re3.stufe, 'gefaehrdet');
 });
