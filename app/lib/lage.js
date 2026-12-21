@@ -63,7 +63,7 @@ function abschnittLage(a, lauf, jetzt) {
 	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
 		const letzter = i === alle.length - 1;
 		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
-		return {name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
+		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
 	}) : [];
 	return {
 		halte: strecke,

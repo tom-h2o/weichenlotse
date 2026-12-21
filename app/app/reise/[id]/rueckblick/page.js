@@ -23,7 +23,8 @@ const ART = {
 	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
-	angekommen: (d) => `Angekommen um ${uhr(d.ankunft)}`,
+	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
+	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : 'nicht erreicht'}`,
 	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	gemeldet: () => 'Push-Meldung verschickt',
 };
@@ -47,6 +48,7 @@ function Entschaedigung({e}) {
 						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
 						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
 				{t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
+				{t.hinweis && <div className="leise">{t.hinweis}</div>}
 				{e.dticket.map((d, k) => (
 					<div key={k} className="dticket-fall">
 						Deutschlandticket, {d.zuege.join(', ')} bis {d.ziel}: {d.anspruch
