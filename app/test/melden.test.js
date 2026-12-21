@@ -5,7 +5,7 @@ import {berechne} from '../lib/lage.js';
 import {empfehlung} from '../lib/deutung.js';
 import {fragenMerken} from '../lib/rueckfrage.js';
 import {uhr} from '../lib/zeit.js';
-import {reise, laeufe, suchen, jetzt, z} from './fixtures.js';
+import {reise, laeufe, suchen, jetzt, z, H, halt} from './fixtures.js';
 
 const lageMit = (r, l, mehr = {}) => berechne({reise: r, laeufe: l, suchen: suchen(), bahn: {}, verlauf: [], jetzt, ...mehr});
 const ruhig = () => lageMit(reise(), laeufe(0));
@@ -129,4 +129,25 @@ test('offene Rückfrage: nur sie geht hinaus, das Ereignis folgt nach der Antwor
 	const weg = danach.neu.find((m) => m.schluessel.startsWith('verpasst:'));
 	assert.ok(weg);
 	assert.equal(weg.text, 'RE 2 ist weg. Nimm RE 4 um ' + uhr(z(165)) + ' ab Bahnhof C.');
+});
+
+test('zwei gefährdete Umstiege zugleich: eine Meldung', () => {
+	const r = {
+		abschnitte: [
+			{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(0), planAn: z(60)},
+			{zug: 'ICE 5', fern: true, aufTicket: true, tripId: 'i5', von: H('B'), nach: H('C'), planAb: z(80), planAn: z(200)},
+			{zug: 'RB 8', fern: false, aufTicket: true, tripId: 'r8', von: H('C'), nach: H('D'), planAb: z(220), planAn: z(251)},
+		],
+		startHalt: H('A'), zielHalt: H('D'), ankunft: z(251), ticket: {art: 'sparpreis', ziel: null, planAn: z(251)}, zustand: {},
+	};
+	const l = [
+		{halte: [halt('A', -2), halt('B', 60, 17)], ausfall: false, echtzeit: true},
+		{halte: [halt('B', 78), halt('C', 200, 17)], ausfall: false, echtzeit: true},
+		{halte: [halt('C', 218), halt('D', 251)], ausfall: false, echtzeit: true},
+	];
+	const lage = berechne({reise: r, laeufe: l, suchen: [], bahn: {}, verlauf: [], jetzt});
+	assert.deepEqual(lage.plan.slice(0, 2).map((p) => p.umstieg.stufe), ['gefaehrdet', 'gefaehrdet']);
+	const m = meldungen(lage).neu.filter((x) => !x.schluessel.startsWith('ticket:'));
+	assert.deepEqual(m.map((x) => x.schluessel), ['gefaehrdet:Bahnhof B']);
+	assert.equal(m[0].text, empfehlung(lage).text);
 });

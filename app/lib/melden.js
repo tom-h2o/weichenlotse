@@ -36,13 +36,13 @@ export function meldungen(lage, gemeldet = []) {
 	if (fehlt) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
 
 	// 2: Umstiege, die ohne Trend gefährdet oder nicht erreichbar sind. Ein Ereignis hat sie schon erklärt.
+	// Sind es mehrere, nennen Titel und Text ohnehin den schlechtesten: Eine Meldung, für ihn (bei gleicher Stufe den ersten).
 	if (!ereignis) {
-		for (const p of plan.slice(aktuell, -1)) {
-			const u = p.umstieg;
-			if (!u) continue;
-			const stufe = u.stufeOhneTrend ?? stufeVon(u);
-			if (stufe === 'gefaehrdet' || stufe === 'nicht_erreichbar') melde(`${stufe}:${u.bahnhof.name}`, titel, ratText);
-		}
+		const unsicher = plan.slice(aktuell, -1).map((p) => p.umstieg).filter(Boolean)
+			.map((u) => ({u, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
+			.filter((x) => x.stufe === 'gefaehrdet' || x.stufe === 'nicht_erreichbar');
+		const x = unsicher.find((y) => y.stufe === 'nicht_erreichbar') ?? unsicher[0];
+		if (x) melde(`${x.stufe}:${x.u.bahnhof.name}`, titel, ratText);
 	}
 
 	// 3: Zugbindung.
