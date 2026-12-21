@@ -3,12 +3,13 @@
 // - zug: die tatsächliche Verspätung des Zugs, in dem man saß, gemessen an den Halten, die er schon passiert hatte.
 // - ziel: die erwartete Verspätung am Ziel, wie sie die App in jeder Runde gerechnet hat.
 import {minuten} from './zeit.js';
+import {kopf, stufeVon} from './deutung.js';
 
 const ms = (iso) => new Date(iso).getTime();
 
 // Was im Protokoll als Ereignis in die Kurve kommt.
 const EREIGNIS = {
-	'gewählt': (d) => `Umstieg in ${d?.ausstieg ?? 'eine Alternative'} gewählt`,
+	'gewählt': (d) => d?.zuege?.length ? `Weiterfahrt gewählt: ${d.zuege.join(', ')}` : `Umstieg in ${d?.ausstieg ?? 'eine Alternative'} gewählt`,
 	'zurück': () => 'Zurück zur gebuchten Verbindung',
 	verpasst: (d) => `Anschluss verpasst${d?.bahnhof ? ` in ${d.bahnhof}` : ''}`,
 	angehaengt: (d) => d?.seite === 'davor' ? 'Vorn angehängt' : `Angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
@@ -30,6 +31,34 @@ function stuecke(punkte, wert, bezug) {
 	return alle;
 }
 
+// Ab so vielen Minuten zählt eine geänderte Ankunft als Sprung.
+const SPRUNG_AB_MIN = 5;
+
+// Wo die erwartete Ankunft springt, weil der Plan reißt oder wieder hält. Das geschieht, sobald ein Anschluss laut
+// Prognose nicht mehr zu schaffen ist, oft lange bevor er verpasst ist. von/auf: Verspätung am Ziel, auf null: offen.
+function spruengeAus(lagen) {
+	const gefunden = [];
+	let vor = null;
+	for (const l of lagen) {
+		const jetzt = {
+			wert: l.ankunft.offen ? null : l.ankunft.abweichungMin ?? null, geplatzt: Boolean(l.ankunft.geplatzt), ziel: l.ankunft.plan ?? null,
+			zuege: (l.plan ?? []).map((p) => p.tripId ?? p.zug).join('+'),
+			bahnhof: (l.plan ?? []).slice(l.aktuell ?? 0, -1).find((p) => p.umstieg && stufeVon(p.umstieg) === 'nicht_erreichbar')?.umstieg.bahnhof?.name ?? null,
+		};
+		const gleichesZiel = vor && vor.ziel === jetzt.ziel;
+		const gross = !gleichesZiel || vor.wert == null || jetzt.wert == null ? vor?.wert !== jetzt.wert : Math.abs(jetzt.wert - vor.wert) >= SPRUNG_AB_MIN;
+		const dazu = {zeit: l.zeit, von: gleichesZiel ? vor.wert : null, auf: jetzt.wert};
+		// War die Ankunft schon offen und findet sich nun eine Weiterfahrt, ist kein Anschluss gerissen.
+		if (jetzt.geplatzt && gross && !(vor?.geplatzt && vor.wert == null)) {
+			gefunden.push({...dazu, text: (kopf(l).text ?? 'Weiterfahrt wie geplant nicht möglich').replace(' (eigene Rechnung)', '')});
+		} else if (!jetzt.geplatzt && vor?.geplatzt && gross && gleichesZiel && !l.beendet && vor.zuege === jetzt.zuege) {
+			gefunden.push({...dazu, text: vor.bahnhof ? `Anschluss in ${vor.bahnhof} wieder erreichbar` : 'Geplante Verbindung fährt wieder'});
+		}
+		vor = jetzt;
+	}
+	return gefunden;
+}
+
 // lagen:    verlauf() – je Runde {zeit, ankunft, ticket, zugVersp, zug, beendet}
 // protokoll: protokollVon()
 // zuege:    halteVerlauf() – je Zug {trip, zug, halte, zeit (Runde, aus der die Halte stammen)}
@@ -45,11 +74,29 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 	// Wechselt die geplante Ankunft (etwas angehängt), misst die Reihe ab da gegen ein anderes Ziel.
 	const ziel = stuecke(runden, 'ziel', (p) => p.zielPlan);
 
+	// Ein verpasster Zug fährt ohne einen: Er und alles danach gehört nicht in die Kurve, bis eine Weiterfahrt gewählt ist.
+	const letzte = lagen.at(-1);
+	const gefahrenBis = letzte?.verpasst ? letzte.aktuell ?? 0 : Infinity;
+	const letzteRunde = runden.at(-1)?.zeit ?? null;
+	// Je Zug des Plans, wann er abfuhr und ankam, soweit in seiner letzten Runde schon geschehen (auch laut Fahrplan).
+	const fahrten = abschnitte.map((a, i) => {
+		const z = i <= gefahrenBis ? zuege.find((x) => x.trip && x.trip === a.tripId) : null;
+		const war = (h) => z && h?.zeit && !h.ausfall && ms(h.zeit) <= ms(z.zeit) ? h : null;
+		return {zug: a.zug, ab: war(z?.halte?.[0]), an: z?.halte?.length > 1 ? war(z.halte.at(-1)) : null};
+	});
+	const spaeter = (a, b) => b && ms(b) > ms(a) ? b : a;
+	const umstiege = fahrten.slice(0, -1).flatMap((f, i) => {
+		if (!f.an) return [];
+		const ab = fahrten[i + 1].ab;
+		return [{bahnhof: f.an.name, von: f.an.zeit, bis: spaeter(f.an.zeit, ab ? ab.zeit : letzteRunde), min: ab ? Math.max(0, minuten(ab.zeit, f.an.zeit)) : null, laeuft: !ab}];
+	});
+	const balken = fahrten.filter((f) => f.ab).map((f) => ({zug: f.zug, von: f.ab.zeit, bis: spaeter(f.ab.zeit, f.an ? f.an.zeit : letzteRunde)}));
+
 	// Halte: nur die, die der Zug in der Runde, aus der sie stammen, schon passiert hatte.
 	const halte = [];
 	abschnitte.forEach((a, i) => {
 		const z = zuege.find((x) => x.trip && x.trip === a.tripId);
-		if (!z) return;
+		if (!z || i > gefahrenBis) return;
 		const stand = ms(z.zeit);
 		(z.halte ?? []).forEach((h, j, alle) => {
 			if (h.ausfall || !h.zeit || !h.plan || ms(h.zeit) > stand) return;
@@ -66,7 +113,14 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 
 	const ereignisse = protokoll
 		.map((p) => ({zeit: p.zeit, text: EREIGNIS[p.art]?.(p.daten) ?? null}))
-		.filter((e) => e.zeit && e.text);
+		.filter((e) => e.zeit && e.text)
+		// Was eine Runde zugleich vermerkt, steht in einer Zeile.
+		.reduce((alle, e) => {
+			const davor = alle.at(-1);
+			if (davor && ms(e.zeit) - ms(davor.zeit) < 30_000) davor.text += `, ${e.text}`;
+			else alle.push(e);
+			return alle;
+		}, []);
 
 	const zeiten = [...runden.map((r) => r.zeit), ...halte.map((h) => h.zeit), ...ereignisse.map((e) => e.zeit)].map(ms);
 	const ticket = lagen.at(-1)?.ticket;
@@ -74,7 +128,7 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 	// Endet es früher, misst die Ziel-Reihe ein anderes Ziel als die Zugbindung.
 	const ticketBisZiel = !ticket?.ziel || !zielName || ticket.ziel === zielName;
 	return {
-		ziel, zug, halte, ereignisse,
+		ziel, zug, halte, ereignisse, umstiege, zuege: balken, spruenge: spruengeAus(lagen.filter((l) => l.zeit && l.ankunft)),
 		// Die Zugbindung fällt ab +20 Minuten erwartet am Ticketziel; beim Flexpreis gibt es keine.
 		schwelle: ticket?.art && ticket.art !== 'flexpreis' && ticketBisZiel ? 20 : null,
 		von: zeiten.length ? new Date(Math.min(...zeiten)).toISOString() : null,
