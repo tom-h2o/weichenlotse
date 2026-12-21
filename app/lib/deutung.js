@@ -124,7 +124,11 @@ export function empfehlung(lage) {
 		: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
 
 	if (hier?.ausfall && !hier.haltFehlt) return nimm(`${hier.zug} fällt aus.`, 'ausfall');
-	if (lage.verpasst) return nimm(`${plan[aktuell + 1]?.zug ?? 'Der Anschluss'} ist weg.`, 'verpasst');
+	if (lage.verpasst) {
+		// lage.verpasst nennt nur den Bahnhof: der Umstieg dort bestimmt den Zug.
+		const i = plan.findIndex((p) => p.umstieg?.bahnhof?.name === lage.verpasst.bahnhof);
+		return nimm(`${plan[(i >= 0 ? i : aktuell) + 1]?.zug ?? 'Der Anschluss'} ist weg.`, 'verpasst');
+	}
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	if (fehlt) {
 		const vorn = `${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}.`;

@@ -241,6 +241,19 @@ test('empfehlung: Anschluss verpasst', () => {
 	assert.equal(e.anlass, 'verpasst');
 });
 
+test('empfehlung: verpasst nennt den Zug des verpassten Umstiegs bei mehreren Umstiegen', () => {
+	const l = laeufeZwei();
+	l[1] = {...l[1], halte: [halt('B', 78), halt('C', 200, 25)]};
+	const s = [{halt: H('C'), zeit: z(219), verbindungen: [{abschnitte: [leg('RB 9', 't9', false, 'C', 240, 'D', 270)]}]}];
+	const lage = lageMit(reiseZwei(), l, s, weg(221));
+	assert.deepEqual(lage.verpasst, {bahnhof: 'Bahnhof C'});
+	const e = empfehlung(lage);
+	assert.equal(e.text, `RB 8 ist weg. Nimm RB 9 um ${uhr(z(240))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'verpasst');
+	// Steht aktuell anderswo, zählt trotzdem der Umstieg am genannten Bahnhof.
+	assert.equal(text({...lage, aktuell: 0}), e.text);
+});
+
 test('empfehlung: Halt fehlt', () => {
 	const fehlt = laeufe(0);
 	fehlt[0].halte = [halt('A', 0), halt('B', 60), {...halt('C', 120), ausfall: true, fehlt: true}];
