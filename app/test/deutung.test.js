@@ -355,3 +355,18 @@ test('empfehlung: alte Lage ohne neue Felder', () => {
 	assert.doesNotThrow(() => empfehlung(alt));
 	assert.equal(text(alt), 'In Bahnhof C zügig zum RE 2. 2 min zum Umsteigen.');
 });
+
+test('Anschlusszug fällt aus: Kopfwort und Empfehlung sagen es, nicht „zum RE 2 gehen“', () => {
+	const fall = laeufe(0);
+	fall[1] = {...fall[1], ausfall: true};
+	const l = lageMit(reise(), fall);
+	assert.equal(l.plan[0].umstieg.ausfall, true);
+	assert.deepEqual(kopf(l), {text: 'RE 2 fällt aus', farbe: 'unwahrscheinlich'});
+	const e = empfehlung(l);
+	assert.equal(e.text, `RE 2 fällt aus. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`);
+	assert.equal(e.anlass, 'ausfall');
+	const ohne = empfehlung(lageMit(reise(), fall, []));
+	assert.equal(ohne.text, 'RE 2 fällt aus. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	// Q22: Ein Fernzug, der erst danach frei ist, wird so genannt.
+	assert.equal(text(lageMit(reise(false), fall, sucheQ22())), `RE 2 fällt aus. Nimm IC 7 um ${uhr(z(150))} ab Bahnhof C, nach verpasstem Anschluss frei.`);
+});

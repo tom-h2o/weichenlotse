@@ -34,6 +34,9 @@ export function kopf(lage) {
 		if (lage.verpasst) return rot(`Anschluss in ${lage.verpasst.bahnhof} verpasst`);
 		const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 		if (fehlt) return rot(`${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}`);
+		// Fällt ein kommender Anschlusszug aus, ist das der Grund, nicht die Stufe des Umstiegs.
+		const k = plan.findIndex((p, i) => i >= aktuell && i < plan.length - 1 && p.umstieg?.ausfall);
+		if (k >= 0) return rot(`${plan[k + 1].zug} fällt aus`);
 	}
 	const kommende = lage.beendet ? [] : plan.slice(aktuell, -1).map((p) => p.umstieg).filter(Boolean);
 	// Ein Umstieg ohne bekannten Puffer sagt nichts und zählt nicht mit.
@@ -125,8 +128,9 @@ export function empfehlung(lage) {
 		: null;
 	const mit = (text, anlass) => ({text, zusatz, anlass});
 	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12.
-	const nimm = (vorn, anlass) => w
-		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}.`, anlass)
+	const frei = w?.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
+	const nimm = (vorn, anlass, zusatzFrei = '') => w
+		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}${zusatzFrei}.`, anlass)
 		: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
 
 	if (hier?.ausfall && !hier.haltFehlt) return nimm(`${hier.zug} fällt aus.`, 'ausfall');
@@ -148,8 +152,9 @@ export function empfehlung(lage) {
 		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
 	const nicht = kommende.find((x) => x.stufe === 'nicht_erreichbar');
 	if (nicht) {
+		// Der Anschlusszug fällt aus: nicht zu ihm schicken.
+		if (nicht.u.ausfall) return nimm(`${nicht.zug.zug} fällt aus.`, 'ausfall', frei);
 		if (!w) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
-		const frei = w.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
 		return mit(`In ${nicht.u.bahnhof.name} zum ${nicht.zug.zug} gehen${gleisText(nicht.zug)}. Ist er weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
 	}
 	const gefahr = kommende.find((x) => x.stufe === 'gefaehrdet');

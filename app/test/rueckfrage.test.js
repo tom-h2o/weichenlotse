@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {berechne} from '../lib/lage.js';
 import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
-import {z, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
+import {z, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
 const lageZu = (versp, t = jetzt, zustand = {}) =>
 	berechne({reise: {...reise(false), zustand}, laeufe: laeufe(versp), suchen: suchen(), bahn: {}, verlauf: [], jetzt: t});
@@ -233,4 +233,17 @@ test('offeneFrage: auch eine alt gemerkte Umstiegsfrage erst bei der Abfahrt lau
 	const t = new Date(z(136)).getTime();
 	const plan = berechne({reise: {...reise(false), zustand: {}}, laeufe: laeufe(12, 10), suchen: suchen(), bahn: {}, verlauf: [], jetzt: t}).plan;
 	assert.equal(offeneFrage({fragen, antworten: {}, plan}, t), null);
+});
+
+test('fragenMerken fragt nicht nach einem ausgefallenen Anschluss oder bei fehlendem Halt', () => {
+	const fall = laeufe(0);
+	fall[1] = {...fall[1], ausfall: true};
+	const l = berechne({reise: {...reise(false), zustand: {}}, laeufe: fall, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[0].umstieg.stufeOhneTrend, 'nicht_erreichbar');
+	assert.deepEqual(fragenMerken({}, l, jetzt), {});
+	const fehlt = laeufe(0);
+	fehlt[0] = {...fehlt[0], halte: [halt('A', 0), halt('B', 60), {...halt('C', 120), ausfall: true, fehlt: true}]};
+	const h = berechne({reise: {...reise(false), zustand: {}}, laeufe: fehlt, suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(h.plan[0].haltFehlt, true);
+	assert.deepEqual(fragenMerken({}, h, jetzt), {});
 });

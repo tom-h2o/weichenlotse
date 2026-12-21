@@ -19,7 +19,9 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 		if (!n || i < lage.aktuell || !p.umstieg) return;
 		if (ms(n.ab) <= jetzt) return;
 		const k = frageSchluessel(n.zug, n.planAb);
-		if (['gefaehrdet', 'nicht_erreichbar'].includes(p.umstieg.stufeOhneTrend)) {
+		// Fällt der Anschlusszug aus oder hält der eigene Zug nicht am Umstieg, sitzt niemand im Anschluss: keine Frage.
+		const unsicher = ['gefaehrdet', 'nicht_erreichbar'].includes(p.umstieg.stufeOhneTrend) && !p.umstieg.ausfall && !p.haltFehlt;
+		if (unsicher) {
 			neu[k] = {...neu[k], art: 'umstieg', zug: n.zug, bahnhof: p.umstieg.bahnhof?.name ?? p.nach?.name ?? null, ab: n.ab};
 		} else if (neu[k]?.art === 'umstieg' && !antworten?.[k]) delete neu[k];
 	});
