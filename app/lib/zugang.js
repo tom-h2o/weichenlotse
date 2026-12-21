@@ -8,7 +8,7 @@ import {redirect, notFound} from 'next/navigation';
 import {timingSafeEqual} from 'node:crypto';
 import {istAdmin} from './admin.js';
 import {hash, hex, neuerCode, langGenug, personen} from './codes.js';
-import {personZuHash, zugangAnlegen, zugaengeLoeschen, einladungOffen, einladungEinloesen} from './speicher.js';
+import {personZuHash, zugangAnlegen, zugaengeLoeschen, zugangBeenden, andereZugaenge, andereZugaengeBeenden, ANMELDUNG_TAGE, einladungOffen, einladungEinloesen} from './speicher.js';
 
 const COOKIE = 'zugang';
 const gleich = (a, b) => timingSafeEqual(hash(a), hash(b));
@@ -41,7 +41,7 @@ export async function verlangtAdmin() {
 }
 
 const merken = async (code) => (await cookies()).set(COOKIE, code,
-	{httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 400 * 24 * 3600, path: '/'});
+	{httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: ANMELDUNG_TAGE * 24 * 3600, path: '/'});
 
 export async function anmelden(code) {
 	const p = await personZuCode(String(code || '').trim());
@@ -76,7 +76,18 @@ export async function kurzbefehlCode(wer) {
 	return code;
 }
 
-export const abmelden = async () => (await cookies()).delete(COOKIE);
+const eigenerHash = async () => hex((await cookies()).get(COOKIE)?.value ?? '');
+
+// Abmelden macht den Code dieses Geräts ungültig, nicht nur das Cookie weg. Ein fest in Vercel eingetragener Code
+// steht nicht in der Datenbank: Er gilt, bis er dort entfernt wird.
+export async function abmelden() {
+	await zugangBeenden(await eigenerHash());
+	(await cookies()).delete(COOKIE);
+}
+
+// Die übrigen Anmeldungen derselben Person, etwa auf einem verlorenen Gerät.
+export const andereAnmeldungen = async (wer) => andereZugaenge(wer, await eigenerHash());
+export const andereAbmelden = async (wer) => andereZugaengeBeenden(wer, await eigenerHash());
 
 // Der Takt-Aufruf des Zeitgebers trägt das Geheimnis, das Vercel für automatische Aufrufe erzeugt.
 export async function istZeitgeber() {

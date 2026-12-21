@@ -2,7 +2,7 @@
 // Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
-import {verlangt, verlangtAdmin, anmelden, abmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
+import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
@@ -27,6 +27,11 @@ export async function abmeldenAktion() {
 	redirect('/anmelden');
 }
 
+export async function andereAbmeldenAktion() {
+	await andereAbmelden(await verlangt());
+	revalidatePath('/zugang');
+}
+
 export async function anlegenAktion(formular) {
 	const person = await verlangt();
 	let id;
@@ -48,6 +53,10 @@ export async function ticketAktion(id, formular) {
 	redirect(`/reise/${id}`);
 }
 
+// Nach einer Änderung: eine Runde mit der Reise, wie sie jetzt gespeichert ist. Eine Runde mit der Fassung von davor
+// würde sich selbst verwerfen. Fällt eine Quelle aus, rechnet die nächste Runde.
+const neuRechnen = async (id) => runde(await reiseLaden(id)).catch(() => null);
+
 // Handschalter: laut Bahn ist die Zugbindung aufgehoben, etwa nach einer Durchsage.
 export async function handschalterAktion(id, an) {
 	const person = await verlangt();
@@ -55,7 +64,7 @@ export async function handschalterAktion(id, an) {
 	if (!reise) redirect('/');
 	await handschalterSetzen(id, an);
 	await vermerken(id, 'handschalter', {an});
-	await runde({...reise, zustand: {...reise.zustand, handschalter: an}}).catch(() => null);
+	await neuRechnen(id);
 	revalidatePath(`/reise/${id}`);
 }
 
@@ -77,7 +86,7 @@ async function option_uebernehmen(id, reise, lage, option) {
 	const daten = {...datenVon(reise), abschnitte};
 	await reiseAendern(id, {daten, zustand});
 	await vermerken(id, 'gewählt', {ausstieg: option.ausstieg.name, zuege: option.abschnitte.map((a) => a.zug), ankunft: option.ankunft, ampel: option.ampel, erlaubt: option.erlaubt});
-	await runde({...reise, ...daten, zustand}).catch(() => null);
+	await neuRechnen(id);
 }
 
 // "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.
@@ -111,7 +120,7 @@ export async function antwortAktion(id, schluessel, antwort) {
 		await option_uebernehmen(id, reise, lage, folge.option);
 		redirect(`/reise/${id}`);
 	}
-	await runde(reise).catch(() => null);
+	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
 }
 
@@ -191,7 +200,7 @@ export async function zurueckAktion(id) {
 	const daten = {...datenVon(reise), abschnitte: reise.planUrsprung};
 	await reiseAendern(id, {daten, zustand});
 	await vermerken(id, 'zurück', {zuege: reise.planUrsprung.slice(lage.gebucht.ab).map((a) => a.zug)});
-	await runde({...reise, ...daten, zustand}).catch(() => null);
+	await neuRechnen(id);
 	redirect(`/reise/${id}`);
 }
 
@@ -262,7 +271,7 @@ async function umbauen(id, reise, r, art, mehr) {
 	await reiseAendern(id, {daten: r.daten, spalten: r.spalten, zustand});
 	await vermerken(id, art, mehr);
 	if (reise.status === 'bereit' && Date.now() >= new Date(r.spalten.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS) {
-		await runde({...reise, ...r.daten, ...r.spalten, zustand}).catch(() => null);
+		await neuRechnen(id);
 	}
 	redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
 }

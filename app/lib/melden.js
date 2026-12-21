@@ -49,8 +49,17 @@ export function meldungen(lage, gemeldet = []) {
 		const unsicher = plan.slice(aktuell, -1).map((p) => p.umstieg).filter((u) => u && !gefragt(u.bahnhof?.name))
 			.map((u) => ({u, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
 			.filter((x) => x.stufe === 'gefaehrdet' || x.stufe === 'nicht_erreichbar');
-		const x = unsicher.find((y) => y.stufe === 'nicht_erreichbar') ?? unsicher[0];
-		if (x) melde(`${x.stufe}:${x.u.bahnhof.name}`, titel, ratText);
+		// Fällt der Anschlusszug aus, ist das neu, auch wenn er vorher schon als nicht erreichbar gemeldet war. Titel und
+		// Text nennen dann den Ausfall und erklären die übrigen Umstiege mit: Für sie folgt keine eigene Meldung.
+		const weg = unsicher.find((y) => y.u.ausfall);
+		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}`;
+		if (weg && !schon.has(ausfall)) {
+			melde(ausfall, titel, ratText);
+			for (const y of unsicher) schon.add(`${y.stufe}:${y.u.bahnhof.name}`);
+		} else {
+			const x = unsicher.find((y) => y.stufe === 'nicht_erreichbar') ?? unsicher[0];
+			if (x) melde(`${x.stufe}:${x.u.bahnhof.name}`, titel, ratText);
+		}
 	}
 
 	// 3: Zugbindung.

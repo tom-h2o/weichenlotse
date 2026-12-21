@@ -39,7 +39,7 @@ const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
 const ms = (iso) => new Date(iso).getTime();
 
 // Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf.
-function abschnittLage(a, lauf, jetzt) {
+function abschnittLage(a, lauf, jetzt, drin = false) {
 	const halte = lauf?.halte ?? [];
 	const iAb = halte.findIndex((h) => gleicherHalt(h, a.von));
 	const iAn = halte.findIndex((h, i) => i > iAb && gleicherHalt(h, a.nach));
@@ -51,8 +51,11 @@ function abschnittLage(a, lauf, jetzt) {
 	const haltFehlt = Boolean(anH?.fehlt) && !lauf?.ausfall && !abH?.ausfall;
 	const vorher = haltFehlt ? halte.slice(iAb + 1, iAn).filter((h) => !h.ausfall).at(-1) : null;
 	const ersatz = vorher ? {id: vorher.id, name: vorher.name, an: vorher.an ?? vorher.planAn} : null;
-	// Entfällt der Ausstieg, kommt der Zug dort nie an: Seine Planzeit dort macht ihn nicht „fertig“.
-	const status = !anH?.ausfall && ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
+	// Ein ausgefallener Zug kommt nie an: Seine Planzeit macht ihn nicht „fertig“. Fällt er schon am Einstieg oder ganz
+	// aus, fährt er auch nie ab: Man steht weiter am Einstieg, und gesucht wird ab dort. drin: Eine Runde davor sah den Zug
+	// schon fahren; endet er unterwegs, sitzt man darin.
+	const faehrtNie = !drin && Boolean(lauf?.ausfall || abH?.ausfall);
+	const status = faehrtNie ? 'kommt' : !ausfall && ms(an) <= jetzt ? 'fertig' : ms(ab) <= jetzt ? 'läuft' : 'kommt';
 	// Echtzeit zählt am Halt: Ein Zug kann unterwegs aus der Echtzeit fallen (bei Transitous NO_RT_DATA).
 	const echtzeitAm = (h) => Boolean(h && (h.echtzeit ?? lauf?.echtzeit));
 	// Woher die Zeit stammt: Tafel der Bahn, Echtzeit von Transitous, geschätzt oder nur Fahrplan.
@@ -70,7 +73,7 @@ function abschnittLage(a, lauf, jetzt) {
 	}) : [];
 	return {
 		halte: strecke,
-		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), gewaehlt: Boolean(a.gewaehlt), tripId: a.tripId ?? null,
+		zug: a.zug, zugLang: a.zugLang ?? null, richtung: a.richtung ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), gewaehlt: Boolean(a.gewaehlt), tripId: a.tripId ?? null,
 		von: a.von, nach: a.nach,
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
@@ -322,7 +325,7 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 // von denen aus Alternativen gesucht werden: der Bahnhof, an dem man wartet, und die
 // kommenden Halte des Zugs, in dem man sitzt.
 export function planLage(reise, laeufe, jetzt = Date.now()) {
-	const plan = reise.abschnitte.map((a, i) => abschnittLage(a, laeufe[i], jetzt));
+	const plan = reise.abschnitte.map((a, i) => abschnittLage(a, laeufe[i], jetzt, Boolean(reise.zustand?.unterwegs?.includes(a.tripId))));
 	// Ein Anschluss ist abgefahren, bevor der eigene Zug ankam: Die Reise steht an diesem Umstieg.
 	// Die Antwort auf die Rückfrage schlägt die Daten: „ja“ ist nie verpasst, „nein“ immer.
 	const antwort = (i) => reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)];
@@ -479,30 +482,52 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const ticketZugWeg = !ungeschuetzt && ((iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell));
 	const bahnEintrag = ticketZug ? bahn?.[ticketZug.zug] : null;
 	const bahnVersp = bahnEintrag && !ticketZugWeg ? minuten(bahnEintrag.zeit, bahnEintrag.plan) : null;
-	const ticketAusfall = plan.filter((p) => p.aufTicket && p.ausfall && !p.haltFehlt).map((p) => p.zug);
+	const ticketAusfall = plan.find((p) => p.aufTicket && p.ausfall && !p.haltFehlt) ?? (bahnEintrag?.ausfall ? ticketZug : null);
 	// Ein fehlender Halt ist kein gemeldeter Ausfall: Die Zugbindung bestätigt man selbst im DB Navigator.
 	const ticketFehlt = plan.slice(iAktuell).find((p, k) => p.aufTicket && p.haltFehlt
 		&& (ticketBisZiel || iTicketEnde < 0 || iAktuell + k <= iTicketEnde));
 	// Aufheben muss die Bahn die Zugbindung selbst: Das bestätigt man nach einem Blick in den DB Navigator mit dem Schalter.
+
+	// Was die Zugbindung laut Daten gerade aufhebt, und der Zug, an dem es liegt.
+	const kennung = (p) => `${p.zug}@${p.planAb}>${p.nach.name}`;
+	let anlass = null;
+	if (ticket.art === 'flexpreis') {
+		// Ohne Zugbindung gibt es nichts aufzuheben.
+	} else if (ticketAusfall) {
+		anlass = {anlass: 'ausfall', grund: `${ticketAusfall.zug} fällt aus`, zug: kennung(ticketAusfall)};
+	} else if (verpasst && bruchVorTicketziel) {
+		// Laut Bahn fällt die Zugbindung auch, wenn der Anschluss nicht erreicht wurde.
+		anlass = {anlass: 'verpasst', grund: `Anschluss in ${verpasst.bahnhof} verpasst`, zug: kennung(plan[iBruch + 1] ?? plan[iBruch])};
+	} else if (bahnVersp != null && bahnVersp >= ZUGBINDUNG_AB_MIN) {
+		anlass = {anlass: 'prognose', grund: `Die Bahn erwartet ${ticketZug.zug} mit +${bahnVersp} Minuten in ${ticketZug.nach.name}`, zug: kennung(ticketZug), versp: bahnVersp};
+	}
+	// Eine Freigabe aus einer Runde davor gilt weiter, auch wenn der Zug, an dem sie lag, nach einer Wahl nicht mehr im
+	// Plan steht. Steht er noch darin, und die Daten sagen es nicht mehr (Prognose gesunken, Ausfall zurückgenommen),
+	// weiß die App nicht, ob die Bahn dabei bleibt: Dann ist es zu prüfen (offen), auch nach einer späteren Wahl.
+	// Einen laut Daten verpassten Zug, in dem die Person doch sitzt, hat es nie gegeben.
+	const erreicht = (p) => reise.zustand?.antworten?.[frageSchluessel(p.zug, p.planAb)] === 'ja';
+	const imPlan = plan.find((p) => kennung(p) === reise.zustand?.freigabe?.zug);
+	const gemerkt = imPlan && reise.zustand.freigabe.anlass === 'verpasst' && erreicht(imPlan) ? null : reise.zustand?.freigabe ?? null;
+	const gemerktGilt = Boolean(gemerkt) && !gemerkt.offen && !imPlan;
+	const freigabe = anlass && !(gemerktGilt && anlass.anlass === 'prognose') ? anlass
+		: gemerkt && !gemerktGilt ? {...gemerkt, offen: true} : gemerkt;
 
 	let ticketstand = 'gilt', ticketGrund = null;
 	if (ticket.art === 'flexpreis') {
 		ticketstand = 'flex';
 	} else if (reise.zustand?.handschalter) {
 		ticketstand = 'aufgehoben'; ticketGrund = 'von Hand eingetragen: laut Bahn aufgehoben';
-	} else if (ticketAusfall.length || bahnEintrag?.ausfall) {
-		ticketstand = 'aufgehoben'; ticketGrund = `${ticketAusfall[0] ?? ticketZug.zug} fällt aus`;
-	} else if (verpasst && bruchVorTicketziel) {
-		// Laut Bahn fällt die Zugbindung auch, wenn der Anschluss nicht erreicht wurde.
-		ticketstand = 'aufgehoben'; ticketGrund = `Anschluss in ${verpasst.bahnhof} verpasst`;
-	} else if (bahnVersp != null && bahnVersp >= ZUGBINDUNG_AB_MIN) {
-		ticketstand = 'aufgehoben'; ticketGrund = `Die Bahn erwartet ${ticketZug.zug} mit +${bahnVersp} Minuten in ${ticketZug.nach.name}`;
+	} else if (anlass || gemerktGilt) {
+		ticketstand = 'aufgehoben'; ticketGrund = freigabe.grund;
 	} else if (ticketFehlt) {
 		ticketstand = 'pruefen';
 		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. ${PRUEFEN_TEXT}`;
 	} else if (bruch && bruchVorTicketziel && !bruch.ausfall) {
 		ticketstand = 'pruefen';
 		ticketGrund = `Anschluss in ${bahnhof.name} voraussichtlich nicht erreichbar${umstiege[iBruch].lautBahn ? '' : ' (eigene Rechnung)'}. ${PRUEFEN_TEXT}`;
+	} else if (gemerkt) {
+		ticketstand = 'pruefen';
+		ticketGrund = `${gemerkt.anlass === 'prognose' ? `Die Bahn hatte zeitweise +${gemerkt.versp} Minuten erwartet, jetzt weniger` : `Zeitweise gemeldet: ${gemerkt.grund}`}. ${PRUEFEN_TEXT}`;
 	}
 
 	// Ein verpasster Anschluss, den das Ticket schützt (nicht vor dem ersten Ticketzug bei getrennten Fahrscheinen,
@@ -624,6 +649,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
 			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},
+		freigabe,
 		aktuell: iAktuell,
 		plan: plan.map(({kommende, ...p}) => p),
 		kommende: aktuell.kommende,

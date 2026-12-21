@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import {headers} from 'next/headers';
-import {verlangt} from '../../lib/zugang.js';
+import {verlangt, andereAnmeldungen} from '../../lib/zugang.js';
 import {zugaengeVon, passkeysVon, hatDeutschlandticket} from '../../lib/speicher.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
 import {istAdmin} from '../../lib/admin.js';
 import {tag} from '../../lib/zeit.js';
-import {passkeyLoeschenAktion, abmeldenAktion} from '../aktionen.js';
+import {passkeyLoeschenAktion, abmeldenAktion, andereAbmeldenAktion} from '../aktionen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../rahmen.js';
 import {PasskeyAnlegen} from '../passkey.js';
 import {Benachrichtigungen} from '../push.js';
@@ -19,8 +19,8 @@ export const dynamic = 'force-dynamic';
 export default async function Zugang({searchParams}) {
 	const person = await verlangt();
 	const {neu} = await searchParams;
-	const [passkeys, zugaenge, dticket, fertigerKurzbefehl] = await Promise.all([
-		passkeysVon(person), zugaengeVon(person), hatDeutschlandticket(person), kurzbefehlLink(),
+	const [passkeys, zugaenge, dticket, fertigerKurzbefehl, andere] = await Promise.all([
+		passkeysVon(person), zugaengeVon(person), hatDeutschlandticket(person), kurzbefehlLink(), andereAnmeldungen(person),
 	]);
 	const kurz = zugaenge.find((z) => z.zweck === 'kurzbefehl');
 	return (
@@ -64,6 +64,12 @@ export default async function Zugang({searchParams}) {
 					</form>
 				))}
 				<PasskeyAnlegen vorhanden={passkeys.length > 0} />
+				{andere > 0 && (
+					<form action={andereAbmeldenAktion} className="trenner">
+						<p className="leise">Es gibt {andere === 1 ? 'eine weitere Anmeldung' : `${andere} weitere Anmeldungen`}, etwa auf anderen Geräten. Der Kurzbefehl behält seinen Code.</p>
+						<button className="zweit">Andere Geräte abmelden</button>
+					</form>
+				)}
 				<form action={abmeldenAktion} className="trenner"><button className="zweit">Abmelden</button></form>
 			</div>
 

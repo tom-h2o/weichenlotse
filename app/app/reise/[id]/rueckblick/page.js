@@ -25,6 +25,7 @@ const ART = {
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
 	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
+	'ohne-ankunft': () => 'Beobachtung beendet, ohne Ankunft laut Daten',
 	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? 'anderer Zug' : 'nicht erreicht'}`,
 	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	gemeldet: () => 'Push-Meldung verschickt',
@@ -91,7 +92,9 @@ export default async function Rueckblick({params}) {
 			<div className="karte">
 				{ankunft
 					? <><div className="gross">Angekommen um {uhr(ankunft)}</div><div>{spaeterText(minuten(ankunft, reise.ankunft))}</div></>
-					: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
+					: reise.status === 'beendet'
+						? <div>Die Beobachtung ist beendet. Laut Daten kam kein Zug des Plans am Ziel an, etwa weil er ausfiel.</div>
+						: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
 			</div>
 
 			{geld && <Entschaedigung e={geld} />}

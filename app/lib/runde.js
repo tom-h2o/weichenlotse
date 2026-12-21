@@ -6,13 +6,15 @@ import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, g
 import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
-import {reiseAendern, lageSpeichern, letzteLagen, vermerken, suchenHeute, suchenZaehlen} from './speicher.js';
+import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, suchenZaehlen, NACHLAUF_STUNDEN} from './speicher.js';
 
 // Transitous bittet um Abstimmung ab etwa 720 Verbindungssuchen in 24 Stunden.
 const TAGESBUDGET = 600;
 const MAX_SUCHORTE = 5;
-// Ruhig: alle Orte jede dritte Runde (alle 15 Minuten). Unruhig: die nächsten zwei jede Runde.
-const ALLE_ORTE_JEDE = 3;
+// Ruhig: alle Orte alle 15 Minuten. Unruhig: die nächsten zwei alle 5 Minuten. Es zählt das Alter der letzten Suche,
+// nicht die Zahl der Runden: Mit offener Seite läuft jede Minute eine. Je eine Minute Luft, weil der Zeitgeber schwankt.
+const SUCHE_ALT_MS = 14 * 60000;
+const SUCHE_ALT_UNRUHIG_MS = 4 * 60000;
 const ORTE_BEI_UNRUHE = 2;
 const UNRUHE_AB_MIN = 5;
 const TAFEL_VORLAUF_MIN = 10;
@@ -30,6 +32,8 @@ function fragezeiten(verspMin) {
 	return [verspMin, ...davor, ...NACHFRAGEN_MIN.map((m) => verspMin + m)];
 }
 const NACHLAUF_MIN = 5;
+// Für die Tendenz zählt der Stand vor rund einer Viertelstunde (9 bis 25 Minuten).
+const TENDENZ_FENSTER_MS = 30 * 60000;
 // Die Tafeln der Bahn werden für alle Züge der Reise gefragt: Die Bahn hat ihre Prognose für den
 // Ausstieg oft Stunden vorher (ICE 552: Köln +26 schon um 18:45 für 23:14). Die Grenze von zwölf
 // Stunden fängt nur Unsinn ab; beobachtet wird ohnehin erst zwei Stunden vor der Abfahrt.
@@ -73,7 +77,9 @@ async function verfolgen(eintrag, jetzt) {
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
 
-// alleOrte: von Hand ausgelöst, sucht sofort von allen Orten statt erst in der nächsten vollen Runde.
+// Ändert die Person die Reise, während die Runde rechnet (Wahl, Antwort, Ticket), gilt die Runde nicht: Sie kennt den
+// neuen Plan nicht. Dann schreibt und meldet sie nichts und gibt verworfen: true zurück.
+// alleOrte: von Hand ausgelöst, sucht sofort von allen Orten, egal wie alt die letzte Suche ist.
 export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) {
 	const start = Date.now();
 	const zustand = {runde: 0, unruhig: false, suchen: {}, verfolgt: [], ...reise.zustand};
@@ -91,16 +97,21 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 			return fahrt ? {...a, ...fahrt} : a;
 		}));
 		if (abschnitte.some((a, i) => a.tripId !== reise.abschnitte[i].tripId)) {
-			await reiseAendern(reise.id, {daten: {...datenVon(reise), abschnitte}});
+			await reiseAendern(reise.id, {daten: {...datenVon(reise), abschnitte}}, {nurFassung: reise.fassung, nachtrag: true});
 		}
 		reise = {...reise, abschnitte};
 	}
 
+	// Ausgefallene Züge aus der Runde davor: {tripId>Ausstieg: {ab, an}}, mit dem, was die Tafel der Bahn an Ein- und Ausstieg sagte.
+	const ausgefallen = zustand.ausgefallen ?? {};
+	const ausfallSchluessel = (a) => `${a.tripId}>${a.nach.id ?? a.nach.name}`;
 	// Die Zugläufe aller Abschnitte des Plans.
 	const zuglaeufe = await Promise.all(reise.abschnitte.map(async (a) => {
 		if (!a.tripId) return null;
 		const r = await messen((signal) => zuglauf(a.tripId, signal));
-		return r.ok ? {...r.daten, zeit: new Date().toISOString()} : null;
+		if (r.ok) return {...r.daten, zeit: new Date().toISOString()};
+		// Fehlt der Zuglauf in dieser Runde, bleibt ein bekannter Ausfall ein Ausfall: Sonst käme der Zug laut Fahrplan an.
+		return ausgefallen[ausfallSchluessel(a)] ? {halte: [], ausfall: true, echtzeit: false} : null;
 	}));
 
 	// Die Tafeln der Bahn: Abfahrt am Einstieg und Ankunft am Ausstieg der Züge der Reise.
@@ -173,6 +184,12 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 				return [fragen('arrivals', a, i, ort, new Date(h.planAn).getTime(), (e) => { (zwischen[i] ??= []).push({index: j, eintrag: e}); }, versp)];
 			}))));
 	}
+	// Die Tafel wird nur um die Planzeit herum gefragt. Danach gilt, was sie zuletzt über einen Ausfall sagte.
+	reise.abschnitte.forEach((a, i) => {
+		const war = a.tripId ? ausgefallen[ausfallSchluessel(a)] : null;
+		if (war?.ab) abfahrten[i] ??= {ausfall: true};
+		if (war?.an) ankuenfte[i] ??= {ausfall: true};
+	});
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte, zwischen});
 	zustand.bahnVersp = {};
 	reise.abschnitte.forEach((a, i) => {
@@ -213,8 +230,11 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const bekannt = new Set(orte.map((o) => schluessel(o.halt)));
 	for (const k of Object.keys(zustand.suchen)) if (!bekannt.has(k)) delete zustand.suchen[k];
 	const moegliche = orte.slice(0, MAX_SUCHORTE);
-	const alle = alleOrte || zustand.runde % ALLE_ORTE_JEDE === 1;
-	const dran = moegliche.filter((o, i) => alle || !zustand.suchen[schluessel(o.halt)] || (zustand.unruhig && i < ORTE_BEI_UNRUHE));
+	const dran = moegliche.filter((o, i) => {
+		const letzte = zustand.suchen[schluessel(o.halt)];
+		if (alleOrte || !letzte) return true;
+		return jetzt - new Date(letzte.zeit).getTime() >= (zustand.unruhig && i < ORTE_BEI_UNRUHE ? SUCHE_ALT_UNRUHIG_MS : SUCHE_ALT_MS);
+	});
 	const gesucht = [];
 	for (const ort of dran) {
 		if (budget <= 0) break;
@@ -223,7 +243,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		const r = await messen((signal) => verbindungen(ort.halt.id, reise.zielHalt.id, ab, SUCHE_ANZAHL, signal));
 		suchenGemacht += 1; budget -= 1;
 		if (r.ok) {
-			zustand.suchen[schluessel(ort.halt)] = {halt: ort.halt, zeit: new Date().toISOString(), verbindungen: r.daten};
+			zustand.suchen[schluessel(ort.halt)] = {halt: ort.halt, zeit: new Date(jetzt).toISOString(), verbindungen: r.daten};
 			gesucht.push({halt: ort.halt.name, ok: true, ms: r.ms, anzahl: r.daten.length});
 		} else {
 			gesucht.push({halt: ort.halt.name, ok: false, ms: r.ms, fehler: r.fehler, status: r.status});
@@ -260,15 +280,29 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const bahn = {};
 	for (const [i, e] of Object.entries(ankuenfte)) bahn[reise.abschnitte[i].zug] = e;
 
-	const verlauf = await letzteLagen(reise.id, 6);
-	const vorher = verlauf[0]?.lage ?? null;
+	const [verlauf, [letzte]] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1)]);
+	const vorher = letzte?.lage ?? null;
 	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn, verlauf, jetzt});
 	lage.bahn = bahn;
+	// Es war zu suchen, aber das Tageskontingent ist aufgebraucht: Die Alternativen können alt sein oder fehlen.
+	lage.suchpause = dran.length > 0 && budget <= 0 && gesucht.length < dran.length;
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
 	lage.quellen = {
 		zuglaeufe: zuglaeufe.map((l, i) => ({zug: reise.abschnitte[i].zug, ok: Boolean(l), gefunden: plan[i].gefunden})),
 		gesucht, tafelFehler, safetyNet, suchenHeute: TAGESBUDGET - budget, budget: TAGESBUDGET,
 	};
+
+	await suchenZaehlen(suchenGemacht);
+	if (await fassungVon(reise.id) !== reise.fassung) return {lage, iAktuell, dauerMs: Date.now() - start, beendet: false, verworfen: true};
+
+	zustand.freigabe = lage.freigabe;
+	zustand.ausgefallen = {};
+	lage.plan.forEach((p, i) => {
+		if (p.tripId && p.ausfall && !p.haltFehlt) zustand.ausgefallen[ausfallSchluessel(p)] = {ab: Boolean(abfahrten[i]?.ausfall), an: Boolean(ankuenfte[i]?.ausfall)};
+	});
+
+	// In welchen Zügen man saß: Fällt einer erst unterwegs aus, steht man nicht mehr am Einstieg.
+	zustand.unterwegs = lage.plan.filter((p) => p.tripId && (zustand.unterwegs?.includes(p.tripId) || (p.status === 'läuft' && !p.ausfall))).map((p) => p.tripId);
 
 	// Nicht genommene Optionen weiterverfolgen, bis sie angekommen wären.
 	zustand.verfolgt = await Promise.all((zustand.verfolgt || []).map((e) => verfolgen(e, jetzt)));
@@ -305,11 +339,16 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		zustand.ankunft = angenommen.ankunft;
 		await vermerken(reise.id, 'angekommen', angenommen.vermerk);
 	}
-	const fertig = (amZiel && zustand.verfolgt.every((e) => e.angekommen)) || Boolean(angenommen);
+	// Kam man laut Daten nie an (Zug ausgefallen, nichts gewählt), endet die Reise irgendwann ohne Ankunft.
+	const schluss = Math.max(new Date(reise.ankunft), new Date(reise.abschnitte.at(-1).planAn)) + NACHLAUF_STUNDEN * 3600_000;
+	const ohneAnkunft = !zustand.ankunft && !lage.beendet && jetzt > schluss;
+	const fertig = (amZiel && zustand.verfolgt.every((e) => e.angekommen)) || Boolean(angenommen) || ohneAnkunft;
 
-	await suchenZaehlen(suchenGemacht);
+	if (await reiseAendern(reise.id, {zustand, status: fertig ? 'beendet' : undefined}, {nurFassung: reise.fassung}) == null) {
+		return {lage, iAktuell, dauerMs: Date.now() - start, beendet: false, verworfen: true};
+	}
+	if (ohneAnkunft) await vermerken(reise.id, 'ohne-ankunft', null);
 	await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
-	await reiseAendern(reise.id, {zustand, status: fertig ? 'beendet' : undefined});
 	return {lage, iAktuell, dauerMs: Date.now() - start, beendet: fertig};
 }
 
