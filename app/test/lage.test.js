@@ -296,6 +296,18 @@ test('nachAusstieg: Gruppen nach Bahnhof, früheste Ankunft zuerst', () => {
 	assert.deepEqual(nachAusstieg([]), []);
 });
 
+test('nachAusstieg: innerhalb der Gruppe erst sicher/knapp, dann gefährdet, je nach Ankunft', () => {
+	const o = (k, an, st, puffer) => ({id: `${k}${an}`, ausstieg: H(k), ankunft: z(an), stufe: st, pufferMin: puffer});
+	const gruppen = nachAusstieg([o('C', 140, 'gefaehrdet', 2), o('C', 160, 'sicher', 12), o('B', 150, 'knapp', 5), o('C', 170, 'knapp', 6)]);
+	assert.deepEqual(gruppen.map((g) => [g.ausstieg.name, g.optionen.map((x) => x.ankunft)]), [
+		['Bahnhof B', [z(150)]],
+		['Bahnhof C', [z(160), z(170), z(140)]],
+	]);
+	// Alte Optionen ohne Stufe: aus dem Puffer.
+	const alt = nachAusstieg([{...o('C', 140, undefined, 2)}, {...o('C', 160, undefined, 12)}]);
+	assert.deepEqual(alt[0].optionen.map((x) => x.ankunft), [z(160), z(140)]);
+});
+
 test('DB meldet Halt entfällt am Einstieg des Anschlusses: Umstieg unwahrscheinlich, weiter mit dem nächsten Zug', () => {
 	const r = reise();
 	const mitAusfall = bahnEinarbeiten(r.abschnitte, laeufe(0), {abfahrten: {1: {ausfall: true}}});

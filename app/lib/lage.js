@@ -20,8 +20,11 @@ const MAX_WEITERE = 10;
 // Sechs statt vier, weil die Suche fürs Safety Net 15 Minuten früher beginnt.
 export const SUCHE_ANZAHL = 6;
 
-// Erst sicher/knapp, dann gefährdet/nicht erreichbar; innerhalb nach Ankunft.
-const rang = (o) => o.stufe === 'sicher' || o.stufe === 'knapp' ? 0 : 1;
+// Erst sicher/knapp, dann gefährdet/nicht erreichbar; innerhalb nach Ankunft. Alte Optionen ohne Stufe: aus dem Puffer.
+const rang = (o) => {
+	const s = o.stufe ?? stufe(o.pufferMin);
+	return s === 'sicher' || s === 'knapp' ? 0 : 1;
+};
 const nachRangUndAnkunft = (a, b) => rang(a) - rang(b) || ms(a.ankunft) - ms(b.ankunft);
 
 // Vier Stufen für einen Anschluss; die Farbe (CSS-Klasse) fasst die beiden schlechten zusammen.
@@ -648,11 +651,12 @@ export const BEOBACHTUNG_VORLAUF_MS = 2 * 3600_000;
 export const sichtbareLage = (letzte, abfahrt, jetzt = Date.now()) =>
 	letzte && jetzt >= new Date(abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS ? letzte : null;
 
-// Alternativen nach dem Bahnhof, an dem man aussteigen müsste. Die Gruppe mit der frühesten
-// Ankunft steht oben, innerhalb einer Gruppe wird nach Ankunft sortiert.
+// Alternativen nach dem Bahnhof, an dem man aussteigen müsste. Innerhalb einer Gruppe gilt die Ordnung der Liste:
+// erst sicher/knapp, dann gefährdet/nicht erreichbar, jeweils nach Ankunft. Oben steht die Gruppe, deren erste
+// Option in dieser Ordnung vorn liegt.
 export function nachAusstieg(alternativen) {
 	const gruppen = [];
-	for (const o of [...alternativen].sort((a, b) => ms(a.ankunft) - ms(b.ankunft))) {
+	for (const o of [...alternativen].sort(nachRangUndAnkunft)) {
 		const g = gruppen.find((x) => gleicherHalt(x.ausstieg, o.ausstieg));
 		if (g) g.optionen.push(o);
 		else gruppen.push({ausstieg: o.ausstieg, optionen: [o]});
