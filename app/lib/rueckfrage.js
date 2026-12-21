@@ -2,6 +2,10 @@
 // Zustand in reise.zustand: fragen {schluessel: Frage}, antworten {schluessel: 'ja' | 'nein' | …}.
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
+// Wie KNAPP_AB_MIN in lage.js: So kurz vor der Abfahrt fällt eine Weiterfahrt für den, der am Bahnhof steht, aus
+// der Rechnung. Danach reicht die Spanne über zwei Runden (alle fünf Minuten).
+const FESTHALTEN_VOR_MIN = 4;
+const FESTHALTEN_NACH_MIN = 10;
 
 export const frageSchluessel = (zug, planAb) => `${zug}@${planAb}`;
 
@@ -18,11 +22,21 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 	});
 	const w = lage.verpasst ? lage.ankunft?.weiter : null;
 	const aktuell = w?.erster ? frageSchluessel(w.erster.zug, w.erster.planAb) : null;
-	// Unbeantwortete Fragen nach einer Weiterfahrt, die nicht mehr die aktuelle ist, fallen weg.
-	for (const [k, f] of Object.entries(neu)) if (f.art === 'weiter' && k !== aktuell && !antworten?.[k]) delete neu[k];
+	// Unbeantwortete Fragen nach einer Weiterfahrt, die nicht mehr die aktuelle ist, fallen weg. Außer ihr Zug fährt
+	// gerade: Wer am Bahnhof steht, verliert ihn kurz vor der Abfahrt aus den Weiterfahrten (Umstieg unter vier
+	// Minuten). Diese Frage wird festgehalten und gilt, bis sie beantwortet ist; ohne verpassten Anschluss entfällt sie.
+	const faehrtGerade = (f) => ms(f.ab) - FESTHALTEN_VOR_MIN * 60000 <= jetzt && jetzt <= ms(f.ab) + FESTHALTEN_NACH_MIN * 60000;
+	for (const [k, f] of Object.entries(neu)) {
+		if (f.art !== 'weiter' || k === aktuell || antworten?.[k]) continue;
+		if (lage.verpasst && (f.fest || faehrtGerade(f))) neu[k] = {...f, fest: true};
+		else delete neu[k];
+	}
 	if (w?.erster) {
+		// Die Option selbst, damit „Ja“ sie auch übernehmen kann, wenn sie in der Liste nicht mehr steht.
+		const o = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].find((x) => x.id === w.optionId);
 		neu[aktuell] = {
 			art: 'weiter', option: w.optionId, zug: w.erster.zug, bahnhof: w.bahnhof?.name ?? w.bahnhof ?? null, ab: w.erster.ab, ankunft: w.ankunft,
+			wahl: o ? {id: o.id, ausstieg: o.ausstieg, abschnitte: o.abschnitte, ankunft: o.ankunft, ampel: o.ampel, erlaubt: o.erlaubt} : neu[aktuell]?.wahl ?? null,
 		};
 	}
 	return neu;
@@ -43,13 +57,16 @@ export function offeneFrage({fragen, antworten, plan}, jetzt) {
 	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, text: `Sitzt du im ${f.zug}?`};
 }
 
-// Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft.
+// Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft. Es zählt die gemerkte
+// Frage, nicht die Weiterfahrt der Lage: Die wechselt, sobald der Zug abfährt. Bei mehreren die früheste, deren
+// Zug abgefahren ist; eine mit „Nein“ beantwortete zählt nicht.
 export function angenommeneAnkunft({fragen, antworten}, lage, jetzt) {
-	const w = lage.verpasst ? lage.ankunft?.weiter : null;
-	if (!w?.erster) return null;
-	const k = frageSchluessel(w.erster.zug, w.erster.planAb);
-	const f = fragen?.[k];
-	if (!f || f.art !== 'weiter' || antworten?.[k]) return null;
+	if (!lage.verpasst) return null;
+	const f = Object.entries(fragen ?? {})
+		.filter(([k, f]) => f.art === 'weiter' && !antworten?.[k] && ms(f.ab) <= jetzt)
+		.map(([, f]) => f)
+		.sort((a, b) => ms(a.ab) - ms(b.ab))[0];
+	if (!f) return null;
 	return jetzt >= ms(f.ankunft) + NACHLAUF_MIN * 60000 ? f.ankunft : null;
 }
 

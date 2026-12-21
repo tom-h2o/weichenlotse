@@ -440,8 +440,10 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	}
 	// Wo weitergefahren wird: am Bruch (frühestens), sonst am gefährdeten Umstieg (Plan B).
 	const weiterBei = geplatzt ? bahnhof : iPlanB >= 0 ? plan[iPlanB].nach : null;
+	// Hat man auf die Rückfrage „Nein“ gesagt, sitzt man nicht in diesem Zug: Er ist keine Weiterfahrt mehr.
+	const neinGesagt = (o) => reise.zustand?.antworten?.[frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb)] === 'nein';
 	const kandidaten = !weiterBei ? [] : optionen
-		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN)
+		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN && !neinGesagt(o))
 		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
