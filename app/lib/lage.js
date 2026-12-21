@@ -128,7 +128,7 @@ function option(v, sucheHalt, eigenAn, namen) {
 	};
 }
 
-export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben: im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.';
+export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.';
 const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 
 // Welche Züge einer Option das Ticket erlaubt.

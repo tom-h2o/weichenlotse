@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {meldungen} from '../lib/melden.js';
+import {PRUEFEN_TEXT} from '../lib/lage.js';
 
 const lage = (mehr = {}) => ({
 	beendet: false,
@@ -51,6 +52,11 @@ test('Anschluss laut Bahn nicht erreichbar: eine Meldung „Zugbindung prüfen�
 			fallsFrei: {zuege: 'IC 60', ankunft: '2027-03-01T12:13:00.000Z'}},
 		ticket: {zustand: 'pruefen', grund: `Anschluss in ${bahnhof} laut Bahn nicht erreichbar. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`, bahnhof, handschalter: false},
 	});
+	const neuerText = meldungen(lage({
+		ankunft: {erwartet: '2027-03-01T13:05:00.000Z', hinweis: 'Anschluss in Köln Hbf voraussichtlich nicht erreichbar, schnellste Alternative: IC 60'},
+		ticket: {zustand: 'pruefen', grund: 'Anschluss in Köln Hbf voraussichtlich nicht erreichbar. ' + PRUEFEN_TEXT, bahnhof: 'Köln Hbf', handschalter: false},
+	}));
+	assert.match(neuerText.neu.find((m) => m.schluessel === 'ticket:pruefen:Köln Hbf').text, /^Anschluss in Köln Hbf voraussichtlich nicht erreichbar\. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist\./);
 	const a = meldungen(pruefen('Köln Hbf'));
 	assert.equal(a.neu.length, 1);
 	assert.equal(a.neu[0].schluessel, 'ticket:pruefen:Köln Hbf');
