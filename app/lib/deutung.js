@@ -133,11 +133,16 @@ export function empfehlung(lage) {
 		? `Im DB Navigator prüfen, ob die Zugbindung aufgehoben ist. Dann wäre ${f.zuege} um ${uhr(f.ab)} schneller.`
 		: null;
 	const mit = (text, anlass) => ({text, zusatz, anlass});
-	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12.
+	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12. Eine Lage von vor dem
+	// Umbau kennt die Weiterfahrt nicht als Feld, nur ihre Ankunft: Dann nicht behaupten, es gebe keine.
+	const alteWeiterfahrt = a.weiter === undefined && a.geplatzt && a.erwartet;
+	const ohneWeiter = (vorn = null) => alteWeiterfahrt
+		? mit([vorn, `Die Weiterfahrt steht unten, frühestens an ${uhr(a.erwartet)}.`].filter(Boolean).join(' '), 'weiter_unten')
+		: mit([vorn, KEINE_WEITERFAHRT].filter(Boolean).join(' '), 'keine_weiterfahrt');
 	const frei = w?.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
 	const nimm = (vorn, anlass, zusatzFrei = '') => w
 		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}${zusatzFrei}.`, anlass)
-		: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+		: ohneWeiter(vorn);
 
 	if (hier?.ausfall && !hier.haltFehlt) return nimm(`${hier.zug} fällt aus.`, 'ausfall');
 	if (lage.verpasst) {
@@ -153,7 +158,7 @@ export function empfehlung(lage) {
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	if (fehlt) {
 		const vorn = `${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}.`;
-		if (!w) return mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+		if (!w) return ohneWeiter(vorn);
 		if (fehlt.ersatz && gleicherHalt(w.bahnhof, fehlt.ersatz)) {
 			return mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt');
 		}
@@ -164,7 +169,7 @@ export function empfehlung(lage) {
 	if (nicht) {
 		// Der Anschlusszug fällt aus: nicht zu ihm schicken.
 		if (nicht.u.ausfall) return nimm(`${nicht.zug.zug} fällt aus.`, 'ausfall', frei);
-		if (!w) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
+		if (!w) return ohneWeiter();
 		return mit(`In ${nicht.u.bahnhof.name} zum ${nicht.zug.zug} gehen${gleisText(nicht.zug)}. Ist er weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
 	}
 	const gefahr = kommende.find((x) => x.stufe === 'gefaehrdet');
@@ -172,7 +177,7 @@ export function empfehlung(lage) {
 		const zeit = gefahr.u.pufferMin != null ? ` ${gefahr.u.pufferMin} min zum Umsteigen.` : '';
 		return mit(`In ${gefahr.u.bahnhof.name} zügig zum ${gefahr.zug.zug}${gleisText(gefahr.zug)}.${zeit}`, 'gefaehrdet');
 	}
-	if (a.geplatzt) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
+	if (a.geplatzt) return ohneWeiter();
 
 	const schneller = schnellsteAlternative(lage);
 	if (schneller) {

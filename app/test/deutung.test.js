@@ -394,3 +394,20 @@ test('ohneBeantworteteFrage: beantwortet verschwindet die Frage, die Empfehlung 
 	assert.equal(empfehlung(ohne).anlass, 'gefaehrdet');
 	assert.equal(ohneBeantworteteFrage(undefined, {}), undefined);
 });
+
+test('empfehlung: alte Lage, schon gerissen, mit Weiterfahrt nur als Ankunft', () => {
+	const alt = {
+		aktuell: 0, beendet: false, verpasst: {bahnhof: 'Bahnhof C'},
+		ankunft: {plan: z(180), erwartet: z(210), abweichungMin: 30, ampel: 'unwahrscheinlich', geplatzt: true, hinweis: 'Anschluss in Bahnhof C verpasst, schnellste Alternative: RE 4'},
+		plan: [
+			{zug: 'ICE 1', ausfall: false, haltFehlt: false, status: 'fertig', nach: H('C'), umstieg: {bahnhof: H('C'), pufferMin: -5, ampel: 'unwahrscheinlich', verpasst: true, ausfall: false}},
+			{zug: 'RE 2', ausfall: false, haltFehlt: false, umstieg: null, nach: H('E')},
+		],
+		ticket: {zustand: 'aufgehoben'},
+	};
+	assert.equal(text(alt), `RE 2 ist weg. Die Weiterfahrt steht unten, frühestens an ${uhr(z(210))}.`);
+	// Ohne erwartete Ankunft hatte auch die alte Lage keine Weiterfahrt.
+	assert.equal(text({...alt, ankunft: {...alt.ankunft, erwartet: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	// Neue Lagen ohne Weiterfahrt (weiter: null) sagen es wie bisher.
+	assert.equal(text({...alt, ankunft: {...alt.ankunft, weiter: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+});
