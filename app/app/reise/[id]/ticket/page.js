@@ -5,7 +5,7 @@ import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {ticketAktion} from '../../../aktionen.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
-import {Kopf, Leiste} from '../../../rahmen.js';
+import {Kopf} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,13 +47,13 @@ export default async function Ticket({params}) {
 					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={reise.ticket.art !== 'flexpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">mit Zugbindung</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={reise.ticket.art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
 				</div>
-				<p><button className="breit">Speichern und beobachten</button></p>
+				{/* Bleibt unten stehen, an der Stelle der Leiste: Die verdeckte hier sonst den Knopf. */}
+				<p className="klebt"><button className="breit">Speichern und beobachten</button></p>
 			</form>
 			<h2>Fehlt ein Stück?</h2>
 			<p className="leise einzug">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
 			<Einstiege reise={reise} />
 			<ReiseLoeschen id={id} />
-			<Leiste aktiv="reisen" />
 		</>
 	);
 }

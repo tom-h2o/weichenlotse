@@ -2,12 +2,13 @@
 // Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
-import {verlangt, verlangtAdmin, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
+import {verlangt, verlangtAdmin, anmelden, abmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
+import {einladen, NAME_VERGEBEN} from '../lib/einladung.js';
 import * as passkey from '../lib/passkey.js';
 import * as push from '../lib/push.js';
 import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
@@ -131,12 +132,13 @@ export async function kurzbefehlAktion() {
 	return {code: await kurzbefehlCode(wer)};
 }
 
-// Lädt eine weitere Person ein. Der Testzugang darf nur einladen, solange das der Betreiber so will.
+// Lädt eine weitere Person ein oder erzeugt einen Link für ein weiteres eigenes Gerät.
 export async function einladenAktion(_vorher, formular) {
 	const wer = await verlangt();
 	const fuer = personName(formular.get('name'));
 	if (!fuer) return {fehler: 'Bitte einen kurzen Namen aus Buchstaben angeben.'};
-	return {fuer, token: await einladen(wer, fuer)};
+	const token = await einladen(wer, fuer);
+	return token ? {fuer, token} : {fehler: NAME_VERGEBEN};
 }
 
 // Passkey anlegen: erst die Vorgaben holen, dann die Antwort des Geräts prüfen.
