@@ -370,3 +370,17 @@ test('Anschlusszug fällt aus: Kopfwort und Empfehlung sagen es, nicht „zum RE
 	// Q22: Ein Fernzug, der erst danach frei ist, wird so genannt.
 	assert.equal(text(lageMit(reise(false), fall, sucheQ22())), `RE 2 fällt aus. Nimm IC 7 um ${uhr(z(150))} ab Bahnhof C, nach verpasstem Anschluss frei.`);
 });
+
+test('empfehlung: Halt fehlt später, Weiterfahrt gehört zum früheren Bruch', () => {
+	const l = laeufeZwei();
+	// R 0 kommt 25 Minuten zu spät nach B: ICE 5 (ab 80) ist nicht zu erreichen. ICE 5 hält laut Bahn nicht in C.
+	l[0] = {...l[0], halte: [halt('A', -2), halt('B', 60, 25)]};
+	l[1] = {...l[1], halte: [halt('B', 78), halt('X', 150), {...halt('C', 200), ausfall: true, fehlt: true}]};
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [leg('RB 9', 't9', false, 'B', 100, 'D', 270)]}]}];
+	const lage = lageMit(reiseZwei(), l, s);
+	assert.equal(lage.plan[1].haltFehlt, true);
+	assert.equal(lage.ankunft.weiter.bahnhof.name, 'Bahnhof B');
+	const e = empfehlung(lage);
+	assert.equal(e.text, `In Bahnhof B zum ICE 5 gehen. Ist er weg: RB 9 um ${uhr(z(100))}.`);
+	assert.equal(e.anlass, 'nicht_erreichbar');
+});

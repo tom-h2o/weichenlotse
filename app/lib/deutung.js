@@ -2,6 +2,7 @@
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
 import {uhr} from './zeit.js';
+import {gleicherHalt} from './quellen.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -139,18 +140,22 @@ export function empfehlung(lage) {
 		const i = plan.findIndex((p) => p.umstieg?.bahnhof?.name === lage.verpasst.bahnhof);
 		return nimm(`${plan[(i >= 0 ? i : aktuell) + 1]?.zug ?? 'Der Anschluss'} ist weg.`, 'verpasst');
 	}
+	// Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
+	const kommende = plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, i: aktuell + k}))
+		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
+	const nicht = kommende.find((x) => x.stufe === 'nicht_erreichbar');
+
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	if (fehlt) {
 		const vorn = `${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}.`;
-		return w && fehlt.ersatz
-			? mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt')
-			: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+		if (!w) return mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+		if (fehlt.ersatz && gleicherHalt(w.bahnhof, fehlt.ersatz)) {
+			return mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt');
+		}
+		// Die Weiterfahrt beginnt anderswo, an einem früheren Bruch: Dann gilt dessen Zeile.
+		if (!nicht) return nimm(vorn, 'halt_fehlt');
 	}
 
-	// Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
-	const kommende = lage.beendet ? [] : plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, i: aktuell + k}))
-		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
-	const nicht = kommende.find((x) => x.stufe === 'nicht_erreichbar');
 	if (nicht) {
 		// Der Anschlusszug fällt aus: nicht zu ihm schicken.
 		if (nicht.u.ausfall) return nimm(`${nicht.zug.zug} fällt aus.`, 'ausfall', frei);
