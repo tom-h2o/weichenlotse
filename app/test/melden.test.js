@@ -92,3 +92,14 @@ test('schneller ab 15 Minuten, erlaubt und mindestens knapp', () => {
 test('beendete Reise meldet nichts', () => {
 	assert.equal(meldungen({...lageMit(reise(true, 'flexpreis'), laeufe(16)), beendet: true}).neu.length, 0);
 });
+
+test('Rückfrage meldet einmal mit eigenem Schlüssel', () => {
+	const l = {...ruhig(), frage: {schluessel: 'RE 2@2026-01-01T10:00:00Z', art: 'umstieg', zug: 'RE 2', bahnhof: 'Bahnhof C', text: 'Sitzt du im RE 2?'}};
+	const a = meldungen(l);
+	const m = a.neu.filter((x) => x.schluessel.startsWith('frage:'));
+	assert.equal(m.length, 1);
+	assert.equal(m[0].schluessel, 'frage:RE 2@2026-01-01T10:00:00Z');
+	assert.equal(m[0].titel, 'Kurze Frage');
+	assert.equal(m[0].text, 'Sitzt du im RE 2?');
+	assert.equal(meldungen(l, a.gemeldet).neu.filter((x) => x.schluessel.startsWith('frage:')).length, 0);
+});

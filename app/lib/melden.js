@@ -50,5 +50,8 @@ export function meldungen(lage, gemeldet = []) {
 		const beste = schnellsteAlternative(lage);
 		if (beste) melde(`schneller:${beste.abschnitte.map((a) => a.zug).join('>')}`, `${beste.gewinnMin} Minuten früher am Ziel`, ratText);
 	}
+
+	// 5: Rückfrage nach einem unsicheren Umstieg.
+	if (lage.frage) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
 	return {neu, gemeldet: [...schon].slice(-40)};
 }

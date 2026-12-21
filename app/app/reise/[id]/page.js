@@ -14,7 +14,7 @@ import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
-import {nehmenAktion, zurueckAktion} from '../../aktionen.js';
+import {nehmenAktion, zurueckAktion, antwortAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 
@@ -218,7 +218,14 @@ export default async function Reise({params}) {
 			<Auffrischen />
 			<Ziehen id={id} />
 			{kopf}
-			{rat.text && (
+			{lage.frage ? (
+				<div className="empfehlung frage">
+					<p className="empfehlung-text">{lage.frage.text}</p>
+					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'ja')}><button className="breit">Ja</button></form>
+					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'nein')}><button className="breit">{lage.frage.bahnhof ? `Nein, noch in ${lage.frage.bahnhof}` : 'Nein'}</button></form>
+					<p className="empfehlung-zusatz"><a href="#alternativen">Anderer Zug ...</a></p>
+				</div>
+			) : rat.text && (
 				<div className="empfehlung">
 					<p className="empfehlung-text">{rat.text}</p>
 					{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
@@ -277,7 +284,7 @@ export default async function Reise({params}) {
 
 			<Einstiege reise={reise} />
 
-			<h2>Alternativen</h2>
+			<h2 id="alternativen">Alternativen</h2>
 			{!lage.alternativen.length && <p className="karte leise">{(lage.inGefahr ?? lage.ankunft.geplatzt) ? 'Keine Weiterfahrt gefunden.' : 'Keine schnellere Verbindung. Du bist richtig unterwegs.'}</p>}
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>
