@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {frageSchluessel} from '../lib/rueckfrage.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 
@@ -896,4 +897,24 @@ test('Weiterfahrt nach verpasstem Anschluss bleibt trotz zwei schnellerer gesper
 	const ic = l.alternativen.find((o) => o.id === id);
 	assert.ok(ic && ic.erlaubt === false);
 	assert.ok(l.alternativen.length <= 5);
+});
+
+test('Antwort ja schlägt verpasste Daten', () => {
+	const spaet = new Date(z(140)).getTime();
+	const s = [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}];
+	const r = reise();
+	r.zustand = {antworten: {[frageSchluessel('RE 2', z(135))]: 'ja'}};
+	const l = berechne({reise: r, laeufe: laeufe(25), suchen: s, bahn: {}, verlauf: [], jetzt: spaet});
+	assert.equal(l.verpasst, null);
+	assert.equal(l.ankunft.geplatzt, false);
+	assert.notEqual(l.ticket.zustand, 'aufgehoben');
+	assert.equal(l.plan[0].umstieg.bestaetigt, true);
+});
+
+test('Antwort nein macht verpasst', () => {
+	const r = reise(false);
+	r.zustand = {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}};
+	const l = berechne({reise: r, laeufe: laeufe(12), suchen: suchen(), bahn: {}, verlauf: [], jetzt: new Date(z(136)).getTime()});
+	assert.equal(l.verpasst.bahnhof, 'Bahnhof C');
+	assert.equal(l.ticket.zustand, 'aufgehoben');
 });

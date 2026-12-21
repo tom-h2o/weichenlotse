@@ -3,6 +3,7 @@
 // der Hauptbildschirm zeigt.
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, stundeOrt, tagOrt} from './zeit.js';
+import {frageSchluessel, offeneFrage} from './rueckfrage.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
 export const SICHER_AB_MIN = 10;
@@ -78,7 +79,7 @@ function abschnittLage(a, lauf, jetzt) {
 }
 
 // Der Umstieg zwischen zwei Abschnitten des Plans.
-function umstiegLage(dieser, naechster, jetzt, wachstum) {
+function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
 	const puffer = minuten(naechster.ab, dieser.an);
 	// Der Anschluss ist abgefahren, bevor der eigene Zug ankam.
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
@@ -94,6 +95,9 @@ function umstiegLage(dieser, naechster, jetzt, wachstum) {
 		mitTrend = STUFEN_RANG[gekappt] > STUFEN_RANG[ohneTrend] ? gekappt : ohneTrend;
 	}
 	const lautBahn = dieser.quelleAn === 'db' && naechster.quelleAb === 'db';
+	// Die Antwort auf die Rückfrage schlägt die Daten.
+	if (antwort === 'ja') return {bahnhof: dieser.nach, pufferMin: puffer, stufe: 'sicher', stufeOhneTrend: 'sicher', trend: false, lautBahn, ampel: farbe('sicher'), verpasst: false, ausfall: false, bestaetigt: true};
+	if (antwort === 'nein') return {bahnhof: dieser.nach, pufferMin: puffer, stufe: 'nicht_erreichbar', stufeOhneTrend: 'nicht_erreichbar', trend: false, lautBahn, ampel: farbe('nicht_erreichbar'), verpasst: true, ausfall: faellt};
 	return {bahnhof: dieser.nach, pufferMin: puffer, stufe: mitTrend, stufeOhneTrend: ohneTrend, trend: mitTrend !== ohneTrend, lautBahn, ampel: farbe(mitTrend), verpasst, ausfall: faellt};
 }
 
@@ -311,7 +315,10 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 export function planLage(reise, laeufe, jetzt = Date.now()) {
 	const plan = reise.abschnitte.map((a, i) => abschnittLage(a, laeufe[i], jetzt));
 	// Ein Anschluss ist abgefahren, bevor der eigene Zug ankam: Die Reise steht an diesem Umstieg.
-	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1 && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab));
+	// Die Antwort auf die Rückfrage schlägt die Daten: „ja“ ist nie verpasst, „nein“ immer.
+	const antwort = (i) => reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)];
+	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1
+		&& (antwort(i) === 'nein' || (antwort(i) !== 'ja' && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab))));
 	const alleFertig = plan.every((p) => p.status === 'fertig');
 	const beendet = alleFertig && iVerpasst < 0;
 	const iAktuell = iVerpasst >= 0 ? iVerpasst : alleFertig ? plan.length - 1 : plan.findIndex((p) => p.status !== 'fertig');
@@ -365,7 +372,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const zugTendenz = tendenz(verlauf, jetzt, zugVersp, 'zugVersp');
 	const wachstum = zugTendenz.richtung === 'wächst' ? zugTendenz.minuten : 0;
 
-	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0));
+	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
+		reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)]));
 	plan.forEach((p, i) => { p.umstieg = umstiege[i] ?? null; });
 
 	// Namen aus dem eigenen Plan sind lesbarer als die der Verbindungssuche ("Hauptbahnhof").
@@ -603,6 +611,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		plan: plan.map(({kommende, ...p}) => p),
 		kommende: aktuell.kommende,
 		verpasst,
+		frage: offeneFrage({fragen: reise.zustand?.fragen, antworten: reise.zustand?.antworten, plan}, jetzt),
 		alternativen,
 		weitere,
 		hinweise,
