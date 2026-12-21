@@ -103,16 +103,16 @@ Zustände: `gilt`, `pruefen`, `aufgehoben`, `flex`. Der Zustand `eigene` entfäl
 
 - Die 60-Minuten-Grenze entfällt.
 - Ordnung: zuerst Stufe `sicher`/`knapp`, dann `gefaehrdet`/`nicht_erreichbar`; innerhalb nach Ankunft.
-- Gezeigt: die ersten 3 erlaubten in dieser Ordnung, dazu bis zu 2 nicht erlaubte, die früher ankämen als „frühestens“ bzw. die erwartete Ankunft (ist keine bekannt, jede). Höchstens 5.
+- Gezeigt, wenn der Plan in Gefahr ist (siehe „Wann Alternativen sichtbar sind“): die ersten 3 erlaubten in dieser Ordnung, dazu bis zu 2 nicht erlaubte, die früher ankämen als „frühestens“ bzw. die erwartete Ankunft (ist keine bekannt, jede). Höchstens 5.
 - In der Anzeige bleibt die Gruppierung nach Umstiegsbahnhof (`nachAusstieg`); innerhalb einer Gruppe gilt die neue Ordnung.
 
 ### Reiseliste (Q11)
 
 Plakette: „Beobachtung ab 3:29“ (vor Beginn), „live“, „Reise beendet“.
 
-### Wann Alternativen sichtbar sind (Q23, noch offen)
+### Wann Alternativen sichtbar sind (Q23)
 
-Vorschlag, noch nicht entschieden:
+Heute erscheinen auch bei intaktem Plan erlaubte Alternativen, die später ankommen (eine Station früher aussteigen, dann S-Bahn). Das entfällt:
 - Plan hält (kein Umstieg `gefaehrdet` oder schlechter, kein Ausfall, kein fehlender Halt): nur Alternativen, die mindestens 5 min früher ankommen als die erwartete Ankunft. Gibt es keine: „Keine schnellere Verbindung. Du bist richtig unterwegs.“ und „Alle Verbindungen anzeigen (N)“ zum Aufklappen.
 - Plan in Gefahr: Liste wie oben, ohne Zeitgrenze.
 - Aufklappen braucht keine zusätzliche Suche.
