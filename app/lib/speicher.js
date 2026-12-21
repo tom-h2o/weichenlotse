@@ -154,9 +154,10 @@ export const handschalterSetzen = (id, an) => q(
 	`update reisen set zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
 
 export const reiseLoeschen = async (id, person) => {
-	await q(`delete from reisen where id = $1 and person = $2`, [id, person]);
-	await q(`delete from lagen where reise = $1`, [id]);
-	await q(`delete from protokoll where reise = $1`, [id]);
+	// Verlauf und Protokoll gehen nur mit, wenn die Reise wirklich dieser Person gehört.
+	await q(`with weg as (delete from reisen where id = $1 and person = $2 returning id),
+			ohne_lagen as (delete from lagen where reise in (select id from weg))
+		delete from protokoll where reise in (select id from weg)`, [id, person]);
 };
 
 export const lageSpeichern = (reiseId, dauerMs, lage, roh) => q(
@@ -236,6 +237,13 @@ export const personZuHash = async (h) => (await q(`select person from zugaenge w
 export const zugangAnlegen = (h, person, zweck) => q(`insert into zugaenge (code_hash, person, zweck) values ($1, $2, $3)`, [h, person, zweck]);
 export const zugaengeVon = (person) => q(`select zweck, angelegt from zugaenge where person = $1 order by angelegt`, [person]);
 export const zugaengeLoeschen = (person, zweck) => q(`delete from zugaenge where person = $1 and zweck = $2`, [person, zweck]);
+// Gehört der Name schon jemandem? Eine offene Einladung zählt nur, wenn sie von einer anderen Person als von stammt.
+export const nameVergeben = async (name, von) => (await q(
+	`select exists (select 1 from (
+			select person from reisen union all select person from zugaenge union all select person from passkeys
+			union all select person from abos
+			union all select person from einladungen where eingeloest is not null or (gueltig_bis > now() and lower(von) <> lower($2))
+		) alle where lower(person) = lower($1)) as vergeben`, [name, von]))[0].vergeben;
 export const einladungAnlegen = (h, person, von, tage) => q(
 	`insert into einladungen (token_hash, person, von, gueltig_bis) values ($1, $2, $3, now() + make_interval(days => $4))`, [h, person, von, tage]);
 export const einladungOffen = async (h) => (await q(

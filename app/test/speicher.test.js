@@ -90,3 +90,23 @@ test('verlauf liefert den Plan ohne Halte, dazu aktuell und verpasst', async () 
 	assert.deepEqual(v.verpasst, {bahnhof: 'C'});
 	assert.deepEqual(v.plan, [{zug: 'ICE 1', umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', umstieg: null}]);
 });
+
+test('Reise löschen: eine fremde Person löscht weder Reise noch Verlauf noch Protokoll', async () => {
+	const id = await reise('anna');
+	await s.lageSpeichern(id, 1, {ankunft: {}}, null);
+	await s.vermerken(id, 'gewählt', {});
+	await s.reiseLoeschen(id, 'bob');
+	assert.ok(await s.reiseLaden(id));
+	assert.equal((await s.letzteLagen(id, 5)).length, 1);
+	assert.equal((await s.protokollVon(id)).length, 1);
+});
+
+test('Reise löschen: die eigene geht mit Verlauf und Protokoll', async () => {
+	const id = await reise('anna');
+	await s.lageSpeichern(id, 1, {ankunft: {}}, null);
+	await s.vermerken(id, 'gewählt', {});
+	await s.reiseLoeschen(id, 'anna');
+	assert.equal(await s.reiseLaden(id), undefined);
+	assert.equal((await s.letzteLagen(id, 5)).length, 0);
+	assert.equal((await s.protokollVon(id)).length, 0);
+});

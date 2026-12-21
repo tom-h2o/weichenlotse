@@ -5,29 +5,16 @@
 //   PRUEFCODE    = "<code>"                           eigene Person "pruefer" nur zum Testen
 import {cookies, headers} from 'next/headers';
 import {redirect, notFound} from 'next/navigation';
-import {createHash, timingSafeEqual, randomBytes} from 'node:crypto';
+import {timingSafeEqual} from 'node:crypto';
 import {istAdmin} from './admin.js';
-import {personZuHash, zugangAnlegen, zugaengeLoeschen, einladungAnlegen, einladungOffen, einladungEinloesen} from './speicher.js';
+import {hash, hex, neuerCode, langGenug, personen} from './codes.js';
+import {personZuHash, zugangAnlegen, zugaengeLoeschen, einladungOffen, einladungEinloesen} from './speicher.js';
 
-const MIN_LAENGE = 16;
 const COOKIE = 'zugang';
-const hash = (s) => createHash('sha256').update(String(s)).digest();
 const gleich = (a, b) => timingSafeEqual(hash(a), hash(b));
 
-function personen() {
-	const liste = String(process.env.ZUGANGSCODES || '').split(',').map((e) => e.trim()).filter(Boolean).map((e) => {
-		const i = e.indexOf(':');
-		return {name: e.slice(0, i).trim(), code: e.slice(i + 1).trim()};
-	});
-	if (process.env.PRUEFCODE) liste.push({name: 'pruefer', code: process.env.PRUEFCODE.trim()});
-	return liste.filter((p) => p.name && p.code.length >= MIN_LAENGE);
-}
-
-const hex = (s) => hash(s).toString('hex');
-const neuerCode = () => randomBytes(24).toString('base64url');
-
 export async function personZuCode(code) {
-	if (!code || String(code).length < MIN_LAENGE) return null;
+	if (!langGenug(code)) return null;
 	let treffer = null;
 	for (const p of personen()) if (gleich(p.code, code)) treffer = p.name;
 	return treffer ?? await personZuHash(hex(code)).catch(() => null);
@@ -69,12 +56,6 @@ export const personName = (roh) => {
 	return /^[a-zäöüß][a-zäöüß0-9-]{1,23}$/.test(name) ? name : null;
 };
 
-// Einladung für eine Person; der Link gilt einmal und sieben Tage.
-export async function einladen(von, fuer) {
-	const token = neuerCode();
-	await einladungAnlegen(hex(token), fuer, von, 7);
-	return token;
-}
 export const eingeladen = (token) => einladungOffen(hex(String(token || '')));
 
 // Einlösen: erzeugt den Code für dieses Gerät und meldet es an.
