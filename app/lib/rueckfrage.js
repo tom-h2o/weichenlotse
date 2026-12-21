@@ -77,3 +77,18 @@ export function annahme(zustand, lage, planAnkunft, jetzt) {
 	if (!ankunft) return null;
 	return {ankunft, neu: !zustand.ankunft, vermerk: {ankunft, abweichungMin: Math.round((ms(ankunft) - ms(planAnkunft)) / 60000), angenommen: true}};
 }
+
+// Eine Option der Lage nach ihrer Kennung: aus der Liste oder aus „Alle Verbindungen anzeigen“.
+export const optionInLage = (lage, id) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].find((o) => o.id === id) ?? null;
+
+// Was eine Antwort auf die Rückfrage bewirkt. Null: Die Antwort gilt nicht (unbekannte Frage oder Antwort).
+// speichern: die Antwort, die abgelegt wird; option: die Weiterfahrt, die „Ja“ als Plan übernimmt.
+// „Ja“ auf die Weiterfahrt übernimmt sie wie „Die nehme ich“. Lässt sie sich nicht finden, wird nichts
+// abgelegt: Die Frage bleibt offen, und die Reise endet mit der Ankunft dieser Weiterfahrt.
+export function antwortFolge(fragen, schluessel, antwort, lage) {
+	const frage = fragen && Object.hasOwn(fragen, schluessel) ? fragen[schluessel] : null;
+	if (!frage || (antwort !== 'ja' && antwort !== 'nein')) return null;
+	if (frage.art !== 'weiter' || antwort !== 'ja') return {frage, speichern: antwort, option: null};
+	const option = lage ? optionInLage(lage, frage.option) ?? frage.wahl ?? null : null;
+	return {frage, speichern: option ? 'ja' : null, option};
+}

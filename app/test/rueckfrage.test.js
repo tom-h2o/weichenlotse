@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -168,4 +168,41 @@ test('angenommeneAnkunft: nicht ohne verpassten Anschluss, nicht nach „Nein“
 	assert.equal(angenommeneAnkunft({fragen, antworten: {}}, lageZu(0, spaet), spaet), null);
 	assert.equal(angenommeneAnkunft({fragen, antworten: {[k]: 'nein'}}, l, spaet), null);
 	assert.equal(angenommeneAnkunft({fragen, antworten: {}}, l, new Date(l.ankunft.weiter.erster.ab).getTime() - 60000), null);
+});
+
+test('antwortFolge: nur gemerkte Fragen, nur ja oder nein', () => {
+	const l = nein();
+	const fragen = fragenMerken({}, l, nach);
+	assert.equal(antwortFolge(fragen, 'gibt es nicht', 'ja', l), null);
+	assert.equal(antwortFolge(fragen, 'constructor', 'ja', l), null);
+	assert.equal(antwortFolge(fragen, kWeiter(l), 'vielleicht', l), null);
+	assert.equal(antwortFolge(undefined, kWeiter(l), 'ja', l), null);
+});
+
+test('antwortFolge: Umstiegsfrage legt die Antwort ab, sonst nichts', () => {
+	const fragen = fragenMerken({}, lageZu(12), jetzt);
+	const k = frageSchluessel('RE 2', z(135));
+	assert.deepEqual(antwortFolge(fragen, k, 'ja', null), {frage: fragen[k], speichern: 'ja', option: null});
+	assert.deepEqual(antwortFolge(fragen, k, 'nein', null), {frage: fragen[k], speichern: 'nein', option: null});
+});
+
+test('antwortFolge: „Ja“ auf die Weiterfahrt übernimmt sie, aus der Liste, aus allen Verbindungen oder aus der Frage', () => {
+	const l = nein();
+	const fragen = fragenMerken({}, l, nach);
+	const k = kWeiter(l);
+	const o = optionInLage(l, fragen[k].option);
+	assert.ok(o);
+	assert.equal(antwortFolge(fragen, k, 'ja', l).option, o);
+	assert.equal(antwortFolge(fragen, k, 'ja', l).speichern, 'ja');
+	// Nur noch unter „Alle Verbindungen anzeigen“.
+	const nurWeitere = {...l, alternativen: [], weitere: [o]};
+	assert.equal(antwortFolge(fragen, k, 'ja', nurWeitere).option, o);
+	// Gar nicht mehr in der Lage: die mit der Frage gemerkte Option.
+	const weg = {...l, alternativen: [], weitere: []};
+	assert.deepEqual(antwortFolge(fragen, k, 'ja', weg).option.abschnitte.map((a) => a.zug), ['RE 4']);
+	// Ohne gemerkte Option bleibt die Frage offen: kein „Ja“, das nichts übernimmt.
+	const ohne = {[k]: {...fragen[k], wahl: null}};
+	assert.deepEqual(antwortFolge(ohne, k, 'ja', weg), {frage: ohne[k], speichern: null, option: null});
+	// „Nein“ übernimmt nichts.
+	assert.deepEqual(antwortFolge(fragen, k, 'nein', l), {frage: fragen[k], speichern: 'nein', option: null});
 });

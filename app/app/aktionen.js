@@ -14,6 +14,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
+import {antwortFolge, optionInLage} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -78,12 +79,12 @@ async function option_uebernehmen(id, reise, lage, option) {
 	await runde({...reise, ...daten, zustand}).catch(() => null);
 }
 
-// "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans.
+// "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.
 export async function nehmenAktion(id, optionId) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
-	const option = lage?.alternativen.find((o) => o.id === optionId);
+	const option = optionInLage(lage, optionId);
 	if (!reise || !option) redirect(`/reise/${id}`);
 
 	await option_uebernehmen(id, reise, lage, option);
@@ -92,23 +93,22 @@ export async function nehmenAktion(id, optionId) {
 
 // Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
 // Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
+// Was die Antwort bewirkt, entscheidet antwortFolge.
 export async function antwortAktion(id, schluessel, antwort) {
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
-	const fragen = reise?.zustand?.fragen;
-	const frage = fragen && Object.hasOwn(fragen, schluessel) ? fragen[schluessel] : null;
-	if (!reise || !frage || (antwort !== 'ja' && antwort !== 'nein')) redirect(`/reise/${id}`);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const folge = reise ? antwortFolge(reise.zustand?.fragen, schluessel, antwort, lage) : null;
+	if (!folge) redirect(`/reise/${id}`);
 
-	await antwortSetzen(id, schluessel, antwort);
-	await vermerken(id, 'antwort', {schluessel, zug: frage.zug, antwort});
+	if (folge.speichern) {
+		await antwortSetzen(id, schluessel, folge.speichern);
+		await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern});
+	}
 	reise = await reiseLaden(id, person);
-	if (frage.art === 'weiter' && antwort === 'ja') {
-		const lage = sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
-		const option = lage?.alternativen.find((o) => o.id === frage.option);
-		if (option) {
-			await option_uebernehmen(id, reise, lage, option);
-			redirect(`/reise/${id}`);
-		}
+	if (folge.option) {
+		await option_uebernehmen(id, reise, lage, folge.option);
+		redirect(`/reise/${id}`);
 	}
 	await runde(reise).catch(() => null);
 	redirect(`/reise/${id}`);
