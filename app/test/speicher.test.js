@@ -79,3 +79,14 @@ test('Antwort und Handschalter überstehen eine Runde, die ihren alten Zustand s
 	assert.equal(z.handschalter, false);
 	assert.equal(z.runde, 3);
 });
+
+test('verlauf liefert den Plan ohne Halte, dazu aktuell und verpasst', async () => {
+	const id = await reise('thomas');
+	const plan = [{zug: 'ICE 1', halte: [{name: 'A'}], umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', halte: [], umstieg: null}];
+	await s.lageSpeichern(id, 100, {ankunft: {erwartet: 'x'}, aktuell: 0, verpasst: {bahnhof: 'C'}, plan}, null);
+	const [v] = await s.verlauf(id);
+	assert.equal(v.zug, 'ICE 1');
+	assert.equal(v.aktuell, 0);
+	assert.deepEqual(v.verpasst, {bahnhof: 'C'});
+	assert.deepEqual(v.plan, [{zug: 'ICE 1', umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', umstieg: null}]);
+});

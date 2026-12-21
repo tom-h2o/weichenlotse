@@ -168,12 +168,16 @@ export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
 	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
 
 // Der Verlauf für den Rückblick, ohne die großen Rohdaten.
+// Der Plan ohne die Halte der Züge: genug für das Kopfwort im Rückblick.
 export const verlauf = async (reiseId) => (await q(
 	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen,
-		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug
+		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug,
+		(lage->>'aktuell')::int as aktuell, lage->'verpasst' as verpasst,
+		(select jsonb_agg(p - 'halte') from jsonb_array_elements(coalesce(lage->'plan', '[]'::jsonb)) p) as plan
 		from lagen where reise = $1 order by zeit`, [reiseId]))
 	.map((z) => ({zeit: iso(z.zeit), ankunft: z.ankunft, ticket: z.ticket, alternativen: z.alternativen,
-		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet)}));
+		zugVersp: z.zug_versp ?? null, zug: z.zug ?? null, beendet: Boolean(z.beendet),
+		aktuell: z.aktuell ?? 0, verpasst: z.verpasst ?? null, plan: z.plan ?? []}));
 
 // Halte der Züge aus den Runden, Zeile je Runde und Halt. Mit trip, name, plan nur der eine Halt; mit seit nur jüngere Runden.
 const HALT_WERTE = `select l.zeit, p->>'tripId' as trip, h->>'name' as name, h->>'plan' as plan, h->>'zeit' as erwartet,

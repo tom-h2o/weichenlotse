@@ -197,3 +197,20 @@ export function empfehlung(lage) {
 	if (naechster.stufe === 'knapp') return mit(`${bis} zügig in ${naechster.zug.zug}${gleisText(naechster.zug)}. ${naechster.u.pufferMin} min.`, 'knapp');
 	return mit(`${bis} ${naechster.zug.zug}${gleisText(naechster.zug)}.`, 'sicher');
 }
+
+// Der Rückblick „Was die App angezeigt hat“: je Runde das Kopfwort der Ankunftskarte wie auf der Seite, nur die Runden,
+// in denen sich etwas geändert hat (Ankunft, Kopfwort, Zugbindung, Verspätung des Zugs).
+// lagen: verlauf() – je Runde {zeit, ankunft, ticket, zugVersp, zug, beendet, aktuell, verpasst, plan}.
+export function anzeigeWechsel(lagen) {
+	const zeilen = lagen.map((l) => ({
+		zeit: l.zeit, erwartet: l.ankunft?.erwartet ?? null, abweichungMin: l.ankunft?.abweichungMin ?? null,
+		zugVersp: l.zugVersp ?? null, zug: l.zug ?? null,
+		kopf: l.plan ? kopf(l) : {text: null, farbe: l.ankunft?.ampel ?? 'unbekannt'},
+		ticket: ticketZustand(l.ticket) ?? null,
+	}));
+	return zeilen.filter((z, i) => {
+		const v = zeilen[i - 1];
+		return !v || uhr(v.erwartet) !== uhr(z.erwartet) || v.kopf.text !== z.kopf.text || v.kopf.farbe !== z.kopf.farbe
+			|| v.ticket !== z.ticket || v.zugVersp !== z.zugVersp;
+	});
+}

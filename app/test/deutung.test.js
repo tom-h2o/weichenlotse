@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -410,4 +410,22 @@ test('empfehlung: alte Lage, schon gerissen, mit Weiterfahrt nur als Ankunft', (
 	assert.equal(text({...alt, ankunft: {...alt.ankunft, erwartet: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
 	// Neue Lagen ohne Weiterfahrt (weiter: null) sagen es wie bisher.
 	assert.equal(text({...alt, ankunft: {...alt.ankunft, weiter: null}}), 'RE 2 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+});
+
+test('anzeigeWechsel: Kopfwort wie auf der Seite, auch der Schritt von gefährdet zu nicht erreichbar', () => {
+	const runde = (l, m) => ({...l, zeit: z(m), zug: l.plan[l.aktuell].zug, plan: l.plan.map(({halte, ...p}) => p)});
+	const ruhig = runde(lageMit(reise(), laeufe(0)), 30);
+	const gefahr = runde(lageMit(reise(), laeufe(12)), 35);
+	const gleich = runde(lageMit(reise(), laeufe(12)), 40);
+	// Gleiche Zahlen, aber der Umstieg ist jetzt nicht erreichbar.
+	const schlimmer = {...gleich, zeit: z(45), plan: gleich.plan.map((p, i) => i === 0 ? {...p, umstieg: {...p.umstieg, stufe: 'nicht_erreichbar', stufeOhneTrend: 'nicht_erreichbar'}} : p)};
+	const zeilen = anzeigeWechsel([ruhig, gefahr, gleich, schlimmer]);
+	assert.deepEqual(zeilen.map((x) => x.zeit), [z(30), z(35), z(45)]);
+	assert.deepEqual(zeilen.map((x) => x.kopf.text), ['Anschluss sicher', 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)', 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar (eigene Rechnung)']);
+	assert.equal(zeilen[1].kopf.farbe, 'unwahrscheinlich');
+	assert.equal(zeilen[0].ticket, 'gilt');
+	// Gespeichertes eigene heißt prüfen.
+	assert.equal(anzeigeWechsel([{...ruhig, ticket: {zustand: 'eigene'}}])[0].ticket, 'pruefen');
+	// Ohne Plan (sehr alte Zeile): keine Ausnahme, Farbe aus der Ampel.
+	assert.deepEqual(anzeigeWechsel([{zeit: z(30), ankunft: {erwartet: z(180), ampel: 'knapp'}}])[0].kopf, {text: null, farbe: 'knapp'});
 });
