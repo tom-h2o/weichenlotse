@@ -88,8 +88,17 @@ test('Trend allein lässt den Plan nicht reißen', () => {
 	const l = berechne({reise: reise(), laeufe: laeufe(6), suchen: suchen(), bahn: {}, verlauf, jetzt});
 	assert.equal(l.plan[0].umstieg.stufe, 'gefaehrdet');
 	assert.equal(l.ankunft.geplatzt, false);
-	assert.equal(l.ankunft.planB, null);
 	assert.equal(l.inGefahr, false);
+	// C wird als Ausstieg des aktuellen Zugs ohnehin abgesucht: „Falls es nicht klappt“ steht trotzdem.
+	assert.deepEqual(l.ankunft.planB.zuege, ['RE 4']);
+});
+
+test('Gefährdet ohne gefundene Weiterfahrt: trotzdem in Gefahr', () => {
+	const ohneC = [suchen()[0]];
+	const l = berechne({reise: reise(), laeufe: laeufe(14), suchen: ohneC, bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.ankunft.geplatzt, false);
+	assert.equal(l.ankunft.planB, null);
+	assert.equal(l.inGefahr, true);
 });
 
 test('Trend ohne Puffer: Stufe bleibt unbekannt', () => {
@@ -771,6 +780,13 @@ test('gebuchte Verbindung nach Wahl am Bruch-Bahnhof: zurück nur, wenn der Ansc
 	aufgeholt[1].halte[1] = {...halt('C', 200, 5), echtzeit: true, quelle: 'bahn'};
 	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).zurueck, true);
 	assert.equal(gebuchtLage(r, aufgeholt, plan, jetztDrei).fahrbar, true);
+	// Nur gefährdet (Puffer 2): Der Plan reißt nicht, zurück geht noch.
+	const knapp = laeufeDrei();
+	knapp[1].halte[1] = {...halt('C', 200, 20), echtzeit: true, quelle: 'bahn'};
+	const g2 = gebuchtLage(r, knapp, plan, jetztDrei);
+	assert.equal(g2.zuege[1].umstieg.stufe, 'gefaehrdet');
+	assert.equal(g2.fahrbar, true);
+	assert.equal(g2.zurueck, true);
 });
 
 test('Halt fehlt an einem Zwischenhalt (geteilt aus dem Ausstieg des Plans): Halt entfällt', () => {

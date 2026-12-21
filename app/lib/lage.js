@@ -408,8 +408,10 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		&& (umstiege[i]?.stufeOhneTrend === 'nicht_erreichbar' || (i > iAktuell && p.haltFehlt)));
 	const planAusfall = !beendet && aktuell.ausfall;
 	const geplatzt = iBruch >= 0 || planAusfall;
-	// Hält der Plan, ist aber ein kommender Umstieg gefährdet (ohne Trend), gibt es ab dort einen Plan B.
+	// Hält der Plan, ist aber ein kommender Umstieg gefährdet (ohne Trend), ist er in Gefahr.
 	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufeOhneTrend === 'gefaehrdet');
+	// Plan B gibt es auch, wenn nur der Trend den Umstieg gefährdet: Sein Bahnhof wird ohnehin abgesucht.
+	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufe === 'gefaehrdet');
 	let farbe = 'sicher', verpasst = null, bahnhof = null, bruch = null, fehltBei = null, grund = null;
 	umstiege.forEach((u, i) => { if (i >= iAktuell) farbe = schlechtere(farbe, u.ampel); });
 	if (geplatzt) {
@@ -425,7 +427,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		farbe = 'unwahrscheinlich';
 	}
 	// Wo weitergefahren wird: am Bruch (frühestens), sonst am gefährdeten Umstieg (Plan B).
-	const weiterBei = geplatzt ? bahnhof : iGefahr >= 0 ? plan[iGefahr].nach : null;
+	const weiterBei = geplatzt ? bahnhof : iPlanB >= 0 ? plan[iPlanB].nach : null;
 	const kandidaten = !weiterBei ? [] : optionen
 		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN)
 		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
@@ -487,8 +489,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// vor dem Ticketziel), hebt die Zugbindung auf (Q22). Frühestens und Plan B rechnen am gefährdeten oder nicht
 	// erreichbaren Anschluss schon so; Zustand der Zugbindung und Liste bleiben, bis er wirklich verpasst ist.
 	const geschuetzt = (i) => !(iTicketStart > 0 && i < iTicketStart) && (ticketBisZiel || iTicketEnde < 0 || i < iTicketEnde);
-	const iWeiter = geplatzt ? iBruch : iGefahr;
-	const anschluss = geplatzt ? (fehltBei ? null : bruch) : iGefahr >= 0 ? umstiege[iGefahr] : null;
+	const iWeiter = geplatzt ? iBruch : iPlanB;
+	const anschluss = geplatzt ? (fehltBei ? null : bruch) : iPlanB >= 0 ? umstiege[iPlanB] : null;
 	const freiNachVerpassen = anschluss && !anschluss.verpasst && geschuetzt(iWeiter) ? weiterBei : null;
 
 	// Oben zählt die schnellste Weiterfahrt, die das Ticket schon jetzt sicher erlaubt, oder am geschützten Anschluss
@@ -581,7 +583,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	return {
 		zeit: new Date(jetzt).toISOString(),
 		beendet,
-		inGefahr: geplatzt || planB != null,
+		inGefahr: geplatzt || iGefahr >= 0,
 		ankunft: {
 			plan: reise.ankunft, erwartet, abweichungMin: abweichung, ampel: beendet ? 'sicher' : farbe, hinweis,
 			geplatzt, offen: geplatzt && !erwartet, weiter, planB, weiterAmpel: weiter ? weiterOption.ampel : null, fallsFrei,
@@ -678,7 +680,7 @@ export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
 	// Fahrbar heißt: ab der Abweichung kein Ausfall und kein Anschluss, der nicht zu schaffen ist.
 	const ausfall = zuege.slice(d).find((p) => p.ausfall);
 	// Beim Umstieg in den ersten abweichenden Zug zählt auch der Anschluss dorthin.
-	const bruch = umstiege.findIndex((u, i) => i >= (gekuerzt ? d : d - 1) && u.ampel === 'unwahrscheinlich');
+	const bruch = umstiege.findIndex((u, i) => i >= (gekuerzt ? d : d - 1) && u.stufeOhneTrend === 'nicht_erreichbar');
 	const fahrbar = !ausfall && bruch < 0;
 	const hier = plan[d];
 	if (gekuerzt ? hier && ms(hier.an) <= jetzt : ms(zuege[d].ab) <= jetzt || (hier && ms(hier.ab) <= jetzt)) {
