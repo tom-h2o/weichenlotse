@@ -44,6 +44,12 @@ test('kopf: schlechtester mit Bahnhof', () => {
 	assert.equal(kopf(lageMit(reise(), laeufe(6))).farbe, 'knapp');
 });
 
+test('kopf: Einzahl, wenn nur ein Umstieg eine bekannte Stufe hat', () => {
+	const bhf = {name: 'X'};
+	const l = {aktuell: 0, plan: [{zug: 'A', umstieg: {stufe: 'sicher', bahnhof: bhf}}, {zug: 'B', umstieg: {bahnhof: bhf}}, {zug: 'C'}]};
+	assert.deepEqual(kopf(l), {text: 'Anschluss sicher', farbe: 'sicher'});
+});
+
 test('kopf: nur der schlechteste von mehreren kommenden Umstiegen', () => {
 	const l = laeufeZwei();
 	l[0] = {...l[0], halte: [halt('A', -2), halt('B', 60, 17)]};

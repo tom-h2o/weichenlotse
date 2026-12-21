@@ -37,7 +37,7 @@ export function kopf(lage) {
 	const bekannte = kommende.map((u) => ({u, stufe: stufeVon(u)})).filter((x) => x.stufe in STUFEN_RANG);
 	if (!bekannte.length) return {text: null, farbe: 'sicher'};
 	const schlechtester = bekannte.reduce((a, b) => STUFEN_RANG[b.stufe] > STUFEN_RANG[a.stufe] ? b : a);
-	if (schlechtester.stufe === 'sicher') return {text: kommende.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher', farbe: 'sicher'};
+	if (schlechtester.stufe === 'sicher') return {text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher', farbe: 'sicher'};
 	const eigene = schlechtester.u.lautBahn === false ? ' (eigene Rechnung)' : '';
 	return {text: `Anschluss in ${schlechtester.u.bahnhof.name} ${STUFE_KURZ[schlechtester.stufe]}${eigene}`, farbe: FARBE[schlechtester.stufe]};
 }
