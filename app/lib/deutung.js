@@ -91,3 +91,81 @@ export function zugbindungZeilen(lage) {
 			: ERKLAERUNG,
 	};
 }
+
+// Ab so vielen Minuten früherer Ankunft empfiehlt die Zeile eine erlaubte Alternative.
+export const SCHNELLER_EMPFEHLEN_MIN = 15;
+
+const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
+const gleisText = (p) => p?.gleisAb ? `, Gleis ${p.gleisAb}` : '';
+const ms = (iso) => new Date(iso).getTime();
+
+// Die eine Zeile, die sagt, was jetzt zu tun ist; die erste passende Zeile der Vorrangfolge gilt.
+// zusatz (Q14): ein Hinweis, der an jede Zeile gehört, wenn die Zugbindung zu prüfen ist.
+export function empfehlung(lage) {
+	const ohne = (text, anlass) => ({text, zusatz: null, anlass});
+	if (lage.beendet) return ohne(null, null);
+	if (lage.frage) return ohne(lage.frage.text, 'frage');
+
+	const plan = lage.plan ?? [];
+	const aktuell = lage.aktuell ?? 0;
+	const hier = plan[aktuell];
+	const a = lage.ankunft ?? {};
+	const w = a.weiter ?? null;
+
+	const empfohlen = w?.ankunft ?? a.planB?.ankunft ?? a.erwartet ?? null;
+	const f = a.fallsFrei;
+	const zusatz = ticketZustand(lage.ticket) === 'pruefen' && f?.ab && (!empfohlen || ms(f.ankunft) < ms(empfohlen))
+		? `Im DB Navigator prüfen, ob die Zugbindung aufgehoben ist. Dann wäre ${f.zuege} um ${uhr(f.ab)} schneller.`
+		: null;
+	const mit = (text, anlass) => ({text, zusatz, anlass});
+	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12.
+	const nimm = (vorn, anlass) => w
+		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}.`, anlass)
+		: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+
+	if (hier?.ausfall && !hier.haltFehlt) return nimm(`${hier.zug} fällt aus.`, 'ausfall');
+	if (lage.verpasst) return nimm(`${plan[aktuell + 1]?.zug ?? 'Der Anschluss'} ist weg.`, 'verpasst');
+	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
+	if (fehlt) {
+		const vorn = `${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}.`;
+		return w && fehlt.ersatz
+			? mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt')
+			: mit(`${vorn} ${KEINE_WEITERFAHRT}`, 'keine_weiterfahrt');
+	}
+
+	// Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
+	const kommende = lage.beendet ? [] : plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, i: aktuell + k}))
+		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
+	const nicht = kommende.find((x) => x.stufe === 'nicht_erreichbar');
+	if (nicht) {
+		if (!w) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
+		const frei = w.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
+		return mit(`In ${nicht.u.bahnhof.name} zum ${nicht.zug.zug} gehen${gleisText(nicht.zug)}. Ist er weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
+	}
+	const gefahr = kommende.find((x) => x.stufe === 'gefaehrdet');
+	if (gefahr) {
+		const zeit = gefahr.u.pufferMin != null ? ` ${gefahr.u.pufferMin} min zum Umsteigen.` : '';
+		return mit(`In ${gefahr.u.bahnhof.name} zügig zum ${gefahr.zug.zug}${gleisText(gefahr.zug)}.${zeit}`, 'gefaehrdet');
+	}
+	if (a.geplatzt) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
+
+	const schneller = (lage.alternativen ?? [])
+		.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
+		.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+	if (schneller) {
+		const erster = schneller.abschnitte[0];
+		const amStart = hier?.status === 'kommt' && hier.von?.id === schneller.ausstieg?.id;
+		const wo = amStart ? `ab ${schneller.ausstieg.name} ${erster.zug} um ${uhr(erster.ab)}` : `in ${schneller.ausstieg.name} aussteigen, ${erster.zug} um ${uhr(erster.ab)}`;
+		return mit(`Schneller: ${wo}. An ${uhr(schneller.ankunft)}, ${versatz(schneller.versatzMin)} statt ${versatz(a.abweichungMin)}.`, 'schneller');
+	}
+
+	if (hier?.status === 'kommt') {
+		if (aktuell === 0) return mit(`Um ${uhr(hier.ab)} in ${hier.zug} einsteigen${gleisText(hier)}.`, 'abfahrt');
+		return mit(`In ${hier.von.name} auf ${hier.zug} warten${gleisText(hier)}, ab ${uhr(hier.ab)}.`, 'warten');
+	}
+	const naechster = kommende[0];
+	if (!naechster) return mit(`Bis ${hier.nach.name} sitzen bleiben.`, 'sicher');
+	const bis = `Bis ${naechster.u.bahnhof.name} sitzen bleiben, dann`;
+	if (naechster.stufe === 'knapp') return mit(`${bis} zügig in ${naechster.zug.zug}${gleisText(naechster.zug)}. ${naechster.u.pufferMin} min.`, 'knapp');
+	return mit(`${bis} ${naechster.zug.zug}${gleisText(naechster.zug)}.`, 'sicher');
+}
