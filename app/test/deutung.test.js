@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -205,4 +205,9 @@ test('alte Lage ohne neue Felder', () => {
 	// Alt und geplatzt, ohne Weiterfahrt-Feld.
 	const geplatzt = {...alt, ankunft: {...alt.ankunft, geplatzt: true, erwartet: z(210), abweichungMin: 30}};
 	assert.deepEqual(ankunftsKarte(geplatzt).rechts, {art: 'fruehestens', zeit: z(210)});
+});
+
+test('ticketZustand: gespeichertes eigene gilt wie pruefen', () => {
+	assert.equal(ticketZustand({zustand: 'eigene'}), 'pruefen');
+	for (const z of ['gilt', 'pruefen', 'aufgehoben', 'flex']) assert.equal(ticketZustand({zustand: z}), z);
 });

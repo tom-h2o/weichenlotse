@@ -17,6 +17,9 @@ const FARBE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'unwahrscheinlich',
 // außer der Anschluss ist verpasst oder fällt aus.
 export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel);
 
+// Gespeicherte Lagen von vor dem Umbau kennen noch den Ticketzustand eigene: er gilt wie pruefen.
+export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zustand;
+
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
 // Das Wort über der Ankunft: der Grund, wenn der Plan nicht an einem Umstieg bricht,

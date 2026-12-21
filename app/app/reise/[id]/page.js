@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, zugbindungZeilen, stufeVon, versatz} from '../../../lib/deutung.js';
+import {ankunftsKarte, zugbindungZeilen, stufeVon, versatz, ticketZustand} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -205,6 +205,7 @@ export default async function Reise({params}) {
 
 	const alter = jetzt - new Date(lage.zeit).getTime();
 	const t = lage.ticket;
+	const zustand = ticketZustand(t);
 	const karte = ankunftsKarte(lage);
 	const bindung = zugbindungZeilen(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
@@ -237,10 +238,10 @@ export default async function Reise({params}) {
 			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
 
 			<h2>Ticket</h2>
-			<div className={`karte ticket ${t.zustand === 'pruefen' ? 'pruefen' : ''}`}>
-				<div className="zeile"><strong>{TICKET[t.zustand] ?? t.zustand}</strong>{!['gilt', 'flex', 'pruefen'].includes(t.zustand) && <span className={`ampel ${TICKET_FARBE[t.zustand]}`}>Fernzüge frei</span>}</div>
+			<div className={`karte ticket ${zustand === 'pruefen' ? 'pruefen' : ''}`}>
+				<div className="zeile"><strong>{TICKET[zustand] ?? zustand}</strong>{!['gilt', 'flex', 'pruefen'].includes(zustand) && <span className={`ampel ${TICKET_FARBE[zustand]}`}>Fernzüge frei</span>}</div>
 				{t.grund && <div className="leise">{t.grund}</div>}
-				{t.zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
+				{zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
 				{bindung && (
 					<>
 						<dl className="werte">
@@ -249,7 +250,7 @@ export default async function Reise({params}) {
 						<div className="leise">{bindung.erklaerung}</div>
 					</>
 				)}
-				{t.art !== 'flexpreis' && t.zustand !== 'pruefen' && (
+				{t.art !== 'flexpreis' && zustand !== 'pruefen' && (
 					<Handschalter id={id} an={!!t.handschalter} />
 				)}
 			</div>
