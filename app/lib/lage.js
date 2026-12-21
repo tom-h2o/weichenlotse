@@ -12,10 +12,16 @@ export const ZUGBINDUNG_AB_MIN = 20;
 const TENDENZ_AB_MIN = 3;
 const MAX_ERLAUBT = 3;
 const MAX_GESPERRT = 2;
-const MAX_SPAETER_MIN = 60;
+// Bei intaktem Plan zeigt die Liste nur Alternativen, die mindestens so viele Minuten früher ankommen.
+const FRUEHER_AB_MIN = 5;
+const MAX_WEITERE = 10;
 // So viele Verbindungen fragt eine Suche an; weniger Treffer heißt: mehr gibt es nicht.
 // Sechs statt vier, weil die Suche fürs Safety Net 15 Minuten früher beginnt.
 export const SUCHE_ANZAHL = 6;
+
+// Erst sicher/knapp, dann gefährdet/nicht erreichbar; innerhalb nach Ankunft.
+const rang = (o) => o.stufe === 'sicher' || o.stufe === 'knapp' ? 0 : 1;
+const nachRangUndAnkunft = (a, b) => rang(a) - rang(b) || ms(a.ankunft) - ms(b.ankunft);
 
 // Vier Stufen für einen Anschluss; die Farbe (CSS-Klasse) fasst die beiden schlechten zusammen.
 export const stufe = (puffer) => puffer == null ? 'unbekannt'
@@ -546,17 +552,20 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			// Nur behaupten, wenn die Suche nicht an ihrer Obergrenze abgeschnitten wurde.
 			letzte: o.spaeter ? tagOrt(o.spaeter) !== tagOrt(o.ankunft) : o.vollstaendig,
 			stand: o.stand,
+			stufe: stufe(o.pufferMin), versatzMin: minuten(o.ankunft, reise.ankunft),
 		};
-	}).sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
-	// Erlaubte Optionen, die höchstens eine Stunde später ankommen als erwartet; gesperrte nur, wenn sie schneller wären.
-	// Ist die Ankunft offen, zählt jede.
-	// Liegt keine erlaubte in dieser Stunde (nachts, letzte Verbindungen), bleibt die früheste sichtbar.
-	const naheErlaubte = fertig.filter((o) => o.erlaubt && (o.gewinnMin == null || o.gewinnMin >= -MAX_SPAETER_MIN)).slice(0, MAX_ERLAUBT);
-	const erlaubte = naheErlaubte.length ? naheErlaubte : fertig.filter((o) => o.erlaubt).slice(0, 1);
-	// Frühestens selbst bleibt sichtbar, auch wenn es erst nach verpasstem Anschluss frei ist.
-	const gesperrte = fertig.filter((o) => !o.erlaubt && (o.gewinnMin == null || o.gewinnMin > 0
-		|| (o.gewinnMin === 0 && o.vermerk === FREI_NACH_VERPASSEN))).slice(0, MAX_GESPERRT);
-	const alternativen = [...erlaubte, ...gesperrte].sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
+	}).sort(nachRangUndAnkunft);
+	// Hält der Plan, zählen nur Alternativen, die mindestens FRUEHER_AB_MIN früher ankommen. In Gefahr zählt jede.
+	// Die Weiterfahrt, die erst nach verpasstem Anschluss frei ist, bleibt in Gefahr sichtbar, auch bei gewinnMin 0.
+	const inGefahr = geplatzt || iGefahr >= 0;
+	const weiterIds = [weiter?.optionId, planB?.optionId].filter(Boolean);
+	const frueher = (o) => o.gewinnMin != null && o.gewinnMin >= FRUEHER_AB_MIN;
+	const erlaubte = fertig.filter((o) => o.erlaubt && (inGefahr || frueher(o))).slice(0, MAX_ERLAUBT);
+	const bleibt = (o) => inGefahr && weiterIds.includes(o.id);
+	const gesperrte = fertig.filter((o) => !o.erlaubt && (inGefahr ? o.gewinnMin == null || o.gewinnMin > 0 || bleibt(o) : frueher(o)));
+	const gesperrtGezeigt = [...gesperrte.filter(bleibt), ...gesperrte.filter((o) => !bleibt(o))].slice(0, MAX_GESPERRT);
+	const alternativen = [...erlaubte, ...gesperrtGezeigt].sort(nachRangUndAnkunft);
+	const weitere = fertig.filter((o) => !alternativen.includes(o)).slice(0, MAX_WEITERE);
 
 	// Hinweise zu Taxi und Hotel. Vorrang hat immer, was die Bahn selbst organisiert.
 	const hinweise = [];
@@ -574,7 +583,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	return {
 		zeit: new Date(jetzt).toISOString(),
 		beendet,
-		inGefahr: geplatzt || iGefahr >= 0,
+		inGefahr,
 		ankunft: {
 			plan: reise.ankunft, erwartet, abweichungMin: abweichung, ampel: beendet ? 'sicher' : farbe, hinweis,
 			geplatzt, offen: geplatzt && !erwartet, weiter, planB, weiterAmpel: weiter ? weiterOption.ampel : null, fallsFrei,
@@ -592,6 +601,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		kommende: aktuell.kommende,
 		verpasst,
 		alternativen,
+		weitere,
 		hinweise,
 		aeltesteDaten: stand,
 	};

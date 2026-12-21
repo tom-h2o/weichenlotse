@@ -851,12 +851,59 @@ test('Ausstieg entfällt: Nach dessen Planzeit gilt der Zug nicht als angekommen
 	}
 });
 
-test('Alternativen: liegt keine erlaubte innerhalb einer Stunde, bleibt die früheste sichtbar', () => {
+test('Alternativen: liegt keine erlaubte innerhalb einer Stunde, bleibt die Liste leer, weitere hat sie', () => {
 	const r = reise(true, 'flexpreis');
 	const weit = [{halt: H('B'), zeit: z(30), verbindungen: [
 		{abschnitte: [leg('RE 7', 't7', false, 'B', 75, 'E', 290)]},
 		{abschnitte: [leg('RE 8', 't8', false, 'B', 95, 'E', 320)]},
 	]}];
 	const l = berechne({reise: r, laeufe: laeufe(0), suchen: weit, bahn: {}, verlauf: [], jetzt});
-	assert.deepEqual(l.alternativen.map((o) => o.abschnitte[0].zug), ['RE 7']);
+	assert.deepEqual(l.alternativen, []);
+	assert.deepEqual(l.weitere.map((o) => o.abschnitte[0].zug), ['RE 7', 'RE 8']);
+});
+
+test('Plan hält: spätere erlaubte Alternativen sind versteckt', () => {
+	const l = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.ok(!l.alternativen.some((o) => o.abschnitte[0].zug === 'RE 4'));
+	assert.ok(l.weitere.some((o) => o.abschnitte[0].zug === 'RE 4'));
+	assert.ok(l.alternativen.some((o) => o.abschnitte[0].zug === 'ICE 9'));
+});
+
+test('Plan hält: erlaubte ab 5 Minuten früher erscheinen', () => {
+	const l = berechne({reise: reise(true, 'flexpreis'), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	assert.equal(ice.erlaubt, true);
+	const s = suchen();
+	s[0].verbindungen = [{abschnitte: [leg('ICE 9', 't9', true, 'B', 75, 'E', 176)]}];
+	const knapp = berechne({reise: reise(true, 'flexpreis'), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt});
+	assert.ok(!knapp.alternativen.some((o) => o.abschnitte[0].zug === 'ICE 9'));
+	assert.ok(knapp.weitere.some((o) => o.abschnitte[0].zug === 'ICE 9'));
+});
+
+test('In Gefahr: ohne Zeitgrenze', () => {
+	const s = suchen();
+	s[1].verbindungen.push({abschnitte: [leg('RE 5', 't5', false, 'C', 225, 'E', 270)]});
+	const l = berechne({reise: reise(), laeufe: laeufe(12), suchen: s, bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.inGefahr, true);
+	const zuege = l.alternativen.map((o) => o.abschnitte[0].zug);
+	assert.ok(zuege.includes('RE 4') && zuege.includes('RE 5'), zuege.join());
+});
+
+test('Rote Alternativen ans Ende', () => {
+	const s = suchen();
+	s[1].verbindungen = [
+		{abschnitte: [leg('RE 2', 't2', false, 'C', 135, 'E', 180)]},
+		{abschnitte: [leg('RE 4', 't4', false, 'C', 134, 'E', 190)]},
+		{abschnitte: [leg('RE 5', 't5', false, 'C', 144, 'E', 195)]},
+	];
+	const l = berechne({reise: reise(), laeufe: laeufe(12), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const zuege = l.alternativen.map((o) => o.abschnitte[0].zug).filter((x) => x === 'RE 4' || x === 'RE 5');
+	assert.deepEqual(zuege, ['RE 5', 'RE 4']);
+});
+
+test('versatzMin und stufe je Alternative', () => {
+	const l = berechne({reise: reise(), laeufe: laeufe(14), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const re4 = l.alternativen.find((o) => o.abschnitte[0].zug === 'RE 4');
+	assert.equal(re4.versatzMin, 30);
+	assert.equal(re4.stufe, stufe(re4.pufferMin));
 });
