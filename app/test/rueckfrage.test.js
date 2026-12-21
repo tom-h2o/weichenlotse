@@ -206,3 +206,31 @@ test('antwortFolge: „Ja“ auf die Weiterfahrt übernimmt sie, aus der Liste, 
 	// „Nein“ übernimmt nichts.
 	assert.deepEqual(antwortFolge(fragen, k, 'nein', l), {frage: fragen[k], speichern: 'nein', option: null});
 });
+
+test('fragenMerken: Umstiegsfrage folgt der Lage bis zur Abfahrt', () => {
+	const k = frageSchluessel('RE 2', z(135));
+	const t = (m) => new Date(z(m)).getTime();
+	const r = (m, l) => berechne({reise: {...reise(false), zustand: {}}, laeufe: l, suchen: suchen(), bahn: {}, verlauf: [], jetzt: t(m)});
+	// Um 100 gefährdet (3 min), gemerkt mit Abfahrt 135.
+	const f1 = fragenMerken({}, r(100, laeufe(12)), t(100));
+	assert.equal(f1[k].ab, z(135));
+	// Um 120 hat RE 2 eine Minute Verspätung: Die Frage folgt der neuen Abfahrt.
+	const f2 = fragenMerken(f1, r(120, laeufe(13, 1)), t(120));
+	assert.equal(f2[k].ab, z(136));
+	assert.equal(offeneFrage({fragen: f2, antworten: {}, plan: r(135, laeufe(13, 1)).plan}, t(135)), null);
+	assert.equal(offeneFrage({fragen: f2, antworten: {}, plan: r(136, laeufe(13, 1)).plan}, t(136)).text, 'Sitzt du im RE 2?');
+	// RE 2 fährt 10 Minuten später, der Umstieg ist wieder sicher: Die Frage entfällt.
+	const f3 = fragenMerken(f1, r(120, laeufe(12, 10)), t(120));
+	assert.equal(f3[k], undefined);
+	assert.equal(r(136, laeufe(12, 10)).frage, null);
+	// Eine beantwortete Frage bleibt.
+	assert.equal(fragenMerken(f1, r(120, laeufe(12, 10)), t(120), {[k]: 'ja'})[k].art, 'umstieg');
+});
+
+test('offeneFrage: auch eine alt gemerkte Umstiegsfrage erst bei der Abfahrt laut Plan', () => {
+	const k = frageSchluessel('RE 2', z(135));
+	const fragen = {[k]: {art: 'umstieg', zug: 'RE 2', bahnhof: 'Bahnhof C', ab: z(135)}};
+	const t = new Date(z(136)).getTime();
+	const plan = berechne({reise: {...reise(false), zustand: {}}, laeufe: laeufe(12, 10), suchen: suchen(), bahn: {}, verlauf: [], jetzt: t}).plan;
+	assert.equal(offeneFrage({fragen, antworten: {}, plan}, t), null);
+});

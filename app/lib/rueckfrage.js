@@ -9,16 +9,19 @@ const FESTHALTEN_NACH_MIN = 10;
 
 export const frageSchluessel = (zug, planAb) => `${zug}@${planAb}`;
 
-// Merkt die Fragen, die diese Lage aufwirft. Schon gemerkte Umstiegsfragen bleiben, wie sie waren.
+// Merkt die Fragen, die diese Lage aufwirft. Gefragt wird nach einem Umstieg, der in der letzten Runde vor der
+// Abfahrt des Anschlusses gefährdet oder nicht erreichbar war: Bis zur Abfahrt folgt die Frage der Lage (neue
+// Abfahrtszeit, oder sie entfällt, wenn der Umstieg wieder hält). Danach bleibt sie, wie sie war.
 export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 	const neu = {...fragen};
 	lage.plan.forEach((p, i) => {
 		const n = lage.plan[i + 1];
 		if (!n || i < lage.aktuell || !p.umstieg) return;
-		if (!['gefaehrdet', 'nicht_erreichbar'].includes(p.umstieg.stufeOhneTrend)) return;
 		if (ms(n.ab) <= jetzt) return;
 		const k = frageSchluessel(n.zug, n.planAb);
-		neu[k] ??= {art: 'umstieg', zug: n.zug, bahnhof: p.umstieg.bahnhof?.name ?? p.nach?.name ?? null, ab: n.ab};
+		if (['gefaehrdet', 'nicht_erreichbar'].includes(p.umstieg.stufeOhneTrend)) {
+			neu[k] = {...neu[k], art: 'umstieg', zug: n.zug, bahnhof: p.umstieg.bahnhof?.name ?? p.nach?.name ?? null, ab: n.ab};
+		} else if (neu[k]?.art === 'umstieg' && !antworten?.[k]) delete neu[k];
 	});
 	const w = lage.verpasst ? lage.ankunft?.weiter : null;
 	const aktuell = w?.erster ? frageSchluessel(w.erster.zug, w.erster.planAb) : null;
@@ -44,14 +47,17 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 
 // Die älteste Frage ohne Antwort, deren Abfahrt erreicht ist und deren Zug noch nicht angekommen ist.
 export function offeneFrage({fragen, antworten, plan}, jetzt) {
+	const imPlan = (f) => (plan ?? []).find((p) => p.zug === f.zug);
+	// Beim Umstieg zählt die Abfahrt des Anschlusses laut Plan dieser Runde, nicht die gemerkte.
+	const ab = (f) => ms(f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab);
 	const offen = Object.entries(fragen ?? {})
-		.filter(([k, f]) => !antworten?.[k] && ms(f.ab) <= jetzt)
+		.filter(([k, f]) => !antworten?.[k] && ab(f) <= jetzt)
 		.filter(([, f]) => {
-			const im = (plan ?? []).find((p) => p.zug === f.zug);
+			const im = imPlan(f);
 			// Die Weiterfahrt liegt meist nicht im Plan: Ihre Frage endet mit ihrer Ankunft.
 			return f.art === 'umstieg' ? Boolean(im) && im.status !== 'fertig' : jetzt < ms(f.ankunft) && im?.status !== 'fertig';
 		})
-		.sort((a, b) => ms(a[1].ab) - ms(b[1].ab));
+		.sort((a, b) => ab(a[1]) - ab(b[1]));
 	if (!offen.length) return null;
 	const [schluessel, f] = offen[0];
 	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, text: `Sitzt du im ${f.zug}?`};
