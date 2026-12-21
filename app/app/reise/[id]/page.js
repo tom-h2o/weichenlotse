@@ -223,7 +223,7 @@ export default async function Reise({params}) {
 					<p className="empfehlung-text">{lage.frage.text}</p>
 					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'ja')}><button className="breit">Ja</button></form>
 					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'nein')}><button className="breit">{(lage.frage.bahnhof?.name ?? lage.frage.bahnhof) ? `Nein, noch in ${lage.frage.bahnhof?.name ?? lage.frage.bahnhof}` : 'Nein'}</button></form>
-					<p className="empfehlung-zusatz"><a href="#alternativen">Anderer Zug …</a></p>
+					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'anders')}><button className="breit zweit">Anderer Zug …</button></form>
 				</div>
 			) : rat.text && (
 				<div className="empfehlung">

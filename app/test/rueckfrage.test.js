@@ -247,3 +247,14 @@ test('fragenMerken fragt nicht nach einem ausgefallenen Anschluss oder bei fehle
 	assert.equal(h.plan[0].haltFehlt, true);
 	assert.deepEqual(fragenMerken({}, h, jetzt), {});
 });
+
+test('antwortFolge: „Anderer Zug …“ gilt wie „Nein“ und springt zu den Alternativen', () => {
+	const fragen = fragenMerken({}, lageZu(12), jetzt);
+	const k = frageSchluessel('RE 2', z(135));
+	assert.deepEqual(antwortFolge(fragen, k, 'anders', null), {frage: fragen[k], speichern: 'nein', option: null, anker: 'alternativen'});
+	// Danach rechnet die Lage ab Bahnhof C, wo man steht.
+	const l = lageZu(12, nach, {antworten: {[k]: 'nein'}});
+	assert.deepEqual(l.verpasst, {bahnhof: 'Bahnhof C'});
+	assert.equal(l.inGefahr, true);
+	assert.ok(l.alternativen.some((o) => o.ausstieg.name === 'Bahnhof C'));
+});

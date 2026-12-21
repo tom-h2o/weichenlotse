@@ -103,7 +103,7 @@ export async function antwortAktion(id, schluessel, antwort) {
 
 	if (folge.speichern) {
 		await antwortSetzen(id, schluessel, folge.speichern);
-		await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern});
+		await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, ...(folge.anker ? {anders: true} : {})});
 	}
 	reise = await reiseLaden(id, person);
 	if (folge.option) {
@@ -111,7 +111,7 @@ export async function antwortAktion(id, schluessel, antwort) {
 		redirect(`/reise/${id}`);
 	}
 	await runde(reise).catch(() => null);
-	redirect(`/reise/${id}`);
+	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
 }
 
 export async function loeschenAktion(id) {

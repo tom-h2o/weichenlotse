@@ -90,12 +90,16 @@ export function annahme(zustand, lage, planAnkunft, jetzt) {
 export const optionInLage = (lage, id) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].find((o) => o.id === id) ?? null;
 
 // Was eine Antwort auf die Rückfrage bewirkt. Null: Die Antwort gilt nicht (unbekannte Frage oder Antwort).
-// speichern: die Antwort, die abgelegt wird; option: die Weiterfahrt, die „Ja“ als Plan übernimmt.
+// antwort: 'ja', 'nein' oder 'anders' („Anderer Zug …“).
+// speichern: die Antwort, die abgelegt wird; option: die Weiterfahrt, die „Ja“ als Plan übernimmt;
+// anker: wohin die Seite danach springt.
 // „Ja“ auf die Weiterfahrt übernimmt sie wie „Die nehme ich“. Lässt sie sich nicht finden, wird nichts
 // abgelegt: Die Frage bleibt offen, und die Reise endet mit der Ankunft dieser Weiterfahrt.
+// „Anderer Zug …“ heißt: nicht in diesem Zug. Das gilt wie „Nein“, dann geht es zu den Alternativen ab dort.
 export function antwortFolge(fragen, schluessel, antwort, lage) {
 	const frage = fragen && Object.hasOwn(fragen, schluessel) ? fragen[schluessel] : null;
-	if (!frage || (antwort !== 'ja' && antwort !== 'nein')) return null;
+	if (!frage || !['ja', 'nein', 'anders'].includes(antwort)) return null;
+	if (antwort === 'anders') return {frage, speichern: 'nein', option: null, anker: 'alternativen'};
 	if (frage.art !== 'weiter' || antwort !== 'ja') return {frage, speichern: antwort, option: null};
 	const option = lage ? optionInLage(lage, frage.option) ?? frage.wahl ?? null : null;
 	return {frage, speichern: option ? 'ja' : null, option};
