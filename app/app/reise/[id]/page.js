@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -171,7 +171,7 @@ export default async function Reise({params}) {
 			fehler = String(e?.message || e);
 		}
 	}
-	const lage = letzte?.lage;
+	const lage = ohneBeantworteteFrage(letzte?.lage, reise.zustand?.antworten);
 	const dticket = await hatDeutschlandticket(person);
 	const kopf = <Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />;
 

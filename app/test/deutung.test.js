@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -383,4 +383,14 @@ test('empfehlung: Halt fehlt später, Weiterfahrt gehört zum früheren Bruch', 
 	const e = empfehlung(lage);
 	assert.equal(e.text, `In Bahnhof B zum ICE 5 gehen. Ist er weg: RB 9 um ${uhr(z(100))}.`);
 	assert.equal(e.anlass, 'nicht_erreichbar');
+});
+
+test('ohneBeantworteteFrage: beantwortet verschwindet die Frage, die Empfehlung kehrt zurück', () => {
+	const l = {...lageMit(reise(), laeufe(12)), frage: {schluessel: 'RE 2@x', text: 'Sitzt du im RE 2?'}};
+	assert.equal(ohneBeantworteteFrage(l, {}), l);
+	assert.equal(ohneBeantworteteFrage(l, undefined), l);
+	const ohne = ohneBeantworteteFrage(l, {'RE 2@x': 'nein'});
+	assert.equal(ohne.frage, null);
+	assert.equal(empfehlung(ohne).anlass, 'gefaehrdet');
+	assert.equal(ohneBeantworteteFrage(undefined, {}), undefined);
 });

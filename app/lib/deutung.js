@@ -21,6 +21,11 @@ export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.v
 // Gespeicherte Lagen von vor dem Umbau kennen noch den Ticketzustand eigene: er gilt wie pruefen.
 export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zustand;
 
+// Eine schon beantwortete Rückfrage steht nicht mehr da, auch wenn die Runde nach der Antwort scheiterte
+// und die Seite die Lage von davor zeigt. Dann gilt die Empfehlung dieser Lage.
+export const ohneBeantworteteFrage = (lage, antworten) =>
+	lage?.frage && antworten?.[lage.frage.schluessel] ? {...lage, frage: null} : lage;
+
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
 // Das Wort über der Ankunft: der Grund, wenn der Plan nicht an einem Umstieg bricht,
