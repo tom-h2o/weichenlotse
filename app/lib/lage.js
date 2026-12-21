@@ -66,7 +66,7 @@ function abschnittLage(a, lauf, jetzt) {
 	}) : [];
 	return {
 		halte: strecke,
-		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), tripId: a.tripId ?? null,
+		zug: a.zug, zugLang: a.zugLang ?? null, fern: a.fern, aufTicket: Boolean(a.aufTicket), angehaengt: Boolean(a.angehaengt), gewaehlt: Boolean(a.gewaehlt), tripId: a.tripId ?? null,
 		von: a.von, nach: a.nach,
 		planAb: a.planAb, ab, verspAb: minuten(ab, a.planAb),
 		planAn: a.planAn, an, verspAn: minuten(an, a.planAn),
@@ -596,6 +596,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticket: {
 			zustand: ticketstand, grund: ticketGrund, handschalter: Boolean(reise.zustand?.handschalter), bahnhof: bahnhof?.name ?? null,
 			ziel: ticket.ziel?.name ?? zielHalt.name, eigeneVersp, bahnVersp, art: ticket.art,
+			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
+			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},
 		aktuell: iAktuell,
 		plan: plan.map(({kommende, ...p}) => p),

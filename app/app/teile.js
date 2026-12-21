@@ -1,5 +1,6 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
+import {stufeVon} from '../lib/deutung.js';
 
 const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
 export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
@@ -29,12 +30,9 @@ export function Zeit({plan, ist}) {
 
 export const STUFE_KURZ = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
 
-// Alte Lagen haben keine Stufe: aus der Ampel ableiten.
-const stufeAusAmpel = (u) => u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel;
-
 // Umstieg zwischen zwei Zügen: Puffer und Stufe in einer Zeile, der Bahnhof darunter.
 export function Umstieg({u}) {
-	const stufe = u.stufe ?? stufeAusAmpel(u);
+	const stufe = stufeVon(u);
 	const text = u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`;
 	return (
 		<div className="umstieg">
