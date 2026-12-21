@@ -4,7 +4,7 @@ import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, einladen, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
-	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken,
+	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
@@ -51,7 +51,7 @@ export async function handschalterAktion(id, an) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	await reiseAendern(id, {zustand: {...reise.zustand, handschalter: an}});
+	await handschalterSetzen(id, an);
 	await vermerken(id, 'handschalter', {an});
 	await runde({...reise, zustand: {...reise.zustand, handschalter: an}}).catch(() => null);
 	revalidatePath(`/reise/${id}`);
@@ -90,8 +90,8 @@ export async function nehmenAktion(id, optionId) {
 	redirect(`/reise/${id}`);
 }
 
-// Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise
-// (runde speichert den ganzen Zustand aus der Reise, die man ihr gibt).
+// Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
+// Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
 export async function antwortAktion(id, schluessel, antwort) {
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
@@ -99,7 +99,7 @@ export async function antwortAktion(id, schluessel, antwort) {
 	const frage = fragen && Object.hasOwn(fragen, schluessel) ? fragen[schluessel] : null;
 	if (!reise || !frage || (antwort !== 'ja' && antwort !== 'nein')) redirect(`/reise/${id}`);
 
-	await reiseAendern(id, {zustand: {...reise.zustand, antworten: {...reise.zustand.antworten, [schluessel]: antwort}}});
+	await antwortSetzen(id, schluessel, antwort);
 	await vermerken(id, 'antwort', {schluessel, zug: frage.zug, antwort});
 	reise = await reiseLaden(id, person);
 	if (frage.art === 'weiter' && antwort === 'ja') {

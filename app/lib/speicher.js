@@ -132,8 +132,26 @@ export async function reiseAendern(id, {status, daten, zustand, spalten}) {
 	}
 	if (status) await q(`update reisen set status = $2 where id = $1`, [id, status]);
 	if (daten) await q(`update reisen set daten = $2::jsonb where id = $1`, [id, JSON.stringify(daten)]);
-	if (zustand) await q(`update reisen set zustand = $2::jsonb where id = $1`, [id, JSON.stringify(zustand)]);
+	// Antworten auf die Rückfrage und den Handschalter setzt nur die Person (antwortSetzen, handschalterSetzen).
+	// Wer den ganzen Zustand schreibt, etwa eine Runde mit ihrer Kopie vom Anfang, lässt sie, wie sie in der
+	// Datenbank stehen: Sonst ginge eine Antwort verloren, die während der Runde kam.
+	if (zustand) {
+		await q(`update reisen set zustand = $2::jsonb
+			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter'))
+			where id = $1`, [id, JSON.stringify(zustand)]);
+	}
 }
+
+// Eine Antwort auf die Rückfrage, ohne den übrigen Zustand anzufassen.
+export const antwortSetzen = (id, schluessel, antwort) => q(
+	`update reisen set zustand = zustand || jsonb_build_object('antworten',
+		(case when jsonb_typeof(zustand->'antworten') = 'object' then zustand->'antworten' else '{}'::jsonb end)
+		|| jsonb_build_object($2::text, $3::text))
+	where id = $1`, [id, schluessel, antwort]);
+
+// Der Handschalter der Zugbindung, ohne den übrigen Zustand anzufassen.
+export const handschalterSetzen = (id, an) => q(
+	`update reisen set zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
 
 export const reiseLoeschen = async (id, person) => {
 	await q(`delete from reisen where id = $1 and person = $2`, [id, person]);
