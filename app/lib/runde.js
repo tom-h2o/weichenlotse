@@ -20,6 +20,15 @@ const TAFEL_VORLAUF_MIN = 10;
 // ab 23:27 nicht auf der Bonner Tafel (plan 23:37). Fehlt der Zug auf einer Tafel mit Einträgen, wird
 // in Schritten später nachgefragt.
 const NACHFRAGEN_MIN = [30, 60, 90];
+// Ein Zug kann seine Verspätung unterwegs aufholen: ICE 921 fuhr am 21.12.2026 in Hamburg mit +20 ab und kam laut
+// Bahn pünktlich nach Bonn, weil er in Köln lange steht. Gefragt wird deshalb zuerst zur Planzeit plus Verspätung
+// (dort steht er meist), dann ab der Planzeit bis dahin, dann später. Minuten nach der Planzeit.
+const FRAGE_SCHRITT_MIN = 30;
+function fragezeiten(verspMin) {
+	const davor = [];
+	for (let m = 0; m < verspMin; m += FRAGE_SCHRITT_MIN) davor.push(m);
+	return [verspMin, ...davor, ...NACHFRAGEN_MIN.map((m) => verspMin + m)];
+}
 const NACHLAUF_MIN = 5;
 // Die Tafeln der Bahn werden für alle Züge der Reise gefragt: Die Bahn hat ihre Prognose für den
 // Ausstieg oft Stunden vorher (ICE 552: Köln +26 schon um 18:45 für 23:14). Die Grenze von zwölf
@@ -98,23 +107,25 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Sie kennen „Halt entfällt“ und haben eine Prognose, wo Transitous am Halt keine Echtzeit hat.
 	const abfahrten = {}, ankuenfte = {}, zwischen = {};
 	const tafelFehler = [];
-	const fragen = async (art, a, i, ort, zeit, ablegen) => {
+	const fragen = async (art, a, i, ort, zeit, ablegen, versp = 0) => {
 		// Die Tafel kennt die Zugnummer; bei "MEX16 (19149)" ist das die letzte Zahl.
 		const nummern = zugnummern(a.zugLang ?? a.zug).reverse();
 		const start = zeit - TAFEL_VORLAUF_MIN * 60000;
 		let gesehen = 0;
-		for (const spaeter of [0, ...NACHFRAGEN_MIN]) {
+		const zeiten = fragezeiten(versp / 60000);
+		for (const [k, spaeter] of zeiten.entries()) {
 			const r = await tafelHolen(art, ort, start + spaeter * 60000);
 			if (!r.ok) { tafelFehler.push({zug: a.zug, art, ort, fehler: r.fehler, status: r.status}); return null; }
 			const treffer = nummern.map((n) => r.daten.find((e) => e.nummer === n)).find(Boolean);
 			if (treffer) {
-				console.log('tafel', art, a.zug, ort, `${treffer.zeitArt} plan ${treffer.plan} zeit ${treffer.zeit}${treffer.ausfall ? ' Ausfall' : ''}${spaeter ? ` (+${spaeter} nachgefragt)` : ''}`);
+				console.log('tafel', art, a.zug, ort, `${treffer.zeitArt} plan ${treffer.plan} zeit ${treffer.zeit}${treffer.ausfall ? ' Ausfall' : ''}${spaeter !== zeiten[0] ? ` (nachgefragt ab +${spaeter})` : ''}`);
 				ablegen(treffer);
 				return {treffer, gesehen};
 			}
 			gesehen += r.daten.length;
-			// Eine leere Tafel heißt: falscher Bahnhof oder nichts los; später fragen hilft dann nicht.
-			if (!r.daten.length) break;
+			// Eine leere Tafel heißt: falscher Bahnhof oder nichts los; später fragen hilft dann nicht. Die Zeiten
+			// ab der Planzeit kommen aber noch dran: Nachts kann der aufgeholte Zug der letzte sein.
+			if (!r.daten.length && k >= zeiten.length - 1 - NACHFRAGEN_MIN.length) break;
 		}
 		console.log('tafel', art, a.zug, ort, `ohne Treffer unter ${gesehen}`);
 		return {treffer: null, gesehen};
@@ -137,7 +148,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		const ausAbfahrt = abfahrt && !abfahrt.ausfall && abfahrt.zeit && abfahrt.plan && abfahrt.zeitArt !== 'SCHEDULE'
 			? new Date(abfahrt.zeit) - new Date(abfahrt.plan) : null;
 		const versp = Math.max(0, (a.tripId && gemerkt[a.tripId]) ?? ausAbfahrt ?? 0);
-		const ankunft = ortAn && an + versp >= hinten && an <= vorne ? fragen('arrivals', a, i, ortAn, an + versp, ablegenAn) : null;
+		const ankunft = ortAn && an + versp >= hinten && an <= vorne ? fragen('arrivals', a, i, ortAn, an, ablegenAn, versp) : null;
 		const [rAn, ...rZw] = await Promise.all([ankunft, ...(zwischenAuch ? zwischenAuch(versp) : [])]);
 		// Halt fehlt: Die Tafel am Ausstieg ist nicht leer, der Zug steht auch nach allen Nachfragen nicht darauf,
 		// fährt laut Bahn aber (Abfahrt oder ein Zwischenhalt auf der Tafel). So zeigt die Bahn einen Halt,
@@ -159,7 +170,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 				const h = zuglaeufe[i].halte[j];
 				const ort = dhid(h.id);
 				if (!ort || !h.planAn) return [];
-				return [fragen('arrivals', a, i, ort, new Date(h.planAn).getTime() + versp, (e) => { (zwischen[i] ??= []).push({index: j, eintrag: e}); })];
+				return [fragen('arrivals', a, i, ort, new Date(h.planAn).getTime(), (e) => { (zwischen[i] ??= []).push({index: j, eintrag: e}); }, versp)];
 			}))));
 	}
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte, zwischen});
