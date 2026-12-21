@@ -109,7 +109,7 @@ test('Rückfrage meldet einmal mit eigenem Schlüssel', () => {
 	assert.equal(meldungen(l, a.gemeldet).neu.filter((x) => x.schluessel.startsWith('frage:')).length, 0);
 });
 
-test('offene Rückfrage: nur sie geht hinaus, das Ereignis folgt nach der Antwort mit der Empfehlung', () => {
+test('offene Rückfrage: das Ereignis an ihrem Umstieg folgt nach der Antwort mit der Empfehlung, die Zugbindung sofort', () => {
 	const r = reise(false);
 	const zustand = {fragen: {}, antworten: {}, gemeldet: []};
 	const runde = (m) => {
@@ -123,7 +123,11 @@ test('offene Rückfrage: nur sie geht hinaus, das Ereignis folgt nach der Antwor
 	runde(100);
 	const frage = runde(136);
 	assert.ok(frage.l.frage);
-	assert.deepEqual(frage.neu.map((m) => [m.titel, m.text]), [['Kurze Frage', 'Sitzt du im RE 2?']]);
+	// Kein „verpasst“ neben der Frage nach demselben Umstieg; die Zugbindung folgt den Daten und geht hinaus.
+	assert.deepEqual(frage.neu.map((m) => [m.titel, m.text]), [
+		['Kurze Frage', 'Sitzt du im RE 2?'],
+		['Zugbindung aufgehoben', 'Anschluss in Bahnhof C verpasst. Fernzüge sind frei.'],
+	]);
 	zustand.antworten[frage.l.frage.schluessel] = 'nein';
 	const danach = runde(137);
 	const weg = danach.neu.find((m) => m.schluessel.startsWith('verpasst:'));
@@ -150,4 +154,58 @@ test('zwei gefährdete Umstiege zugleich: eine Meldung', () => {
 	const m = meldungen(lage).neu.filter((x) => !x.schluessel.startsWith('ticket:'));
 	assert.deepEqual(m.map((x) => x.schluessel), ['gefaehrdet:Bahnhof B']);
 	assert.equal(m[0].text, empfehlung(lage).text);
+});
+
+// Drei Züge: R 0 A → B, ICE 5 B → C, RB 8 C → D. Der Umstieg in B ist gefährdet (3 min) und klappt; ab Minute 120
+// hat ICE 5 +30, der Umstieg in C reißt. Runde für Runde wie die Runde es tut, ohne Antwort auf die Frage nach ICE 5.
+const dreiZuege = () => ({
+	abschnitte: [
+		{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(0), planAn: z(60)},
+		{zug: 'ICE 5', fern: true, aufTicket: true, tripId: 'i5', von: H('B'), nach: H('C'), planAb: z(80), planAn: z(200)},
+		{zug: 'RB 8', fern: false, aufTicket: true, tripId: 'r8', von: H('C'), nach: H('D'), planAb: z(220), planAn: z(251)},
+	],
+	startHalt: H('A'), zielHalt: H('D'), ankunft: z(251), ticket: {art: 'sparpreis', ziel: null, planAn: z(251)}, zustand: {},
+});
+const dreiLaeufe = (m) => [
+	{halte: [halt('A', -2), halt('B', 60, 17)], ausfall: false, echtzeit: true},
+	{halte: [halt('B', 78), halt('C', 200, m >= 120 ? 30 : 0)], ausfall: false, echtzeit: true},
+	{halte: [halt('C', 218), halt('D', 251)], ausfall: false, echtzeit: true},
+];
+function dreiRunden(von, bis) {
+	const r = dreiZuege();
+	const zustand = {fragen: {}, antworten: {}, gemeldet: []};
+	const log = [];
+	for (let m = von; m <= bis; m++) {
+		const t = new Date(z(m)).getTime();
+		const l = berechne({reise: {...r, zustand}, laeufe: dreiLaeufe(m), suchen: [], bahn: {}, verlauf: [], jetzt: t});
+		const g = meldungen(l, zustand.gemeldet);
+		zustand.gemeldet = g.gemeldet;
+		zustand.fragen = fragenMerken(zustand.fragen, l, t, zustand.antworten);
+		log.push({m, frage: l.frage?.text ?? null, neu: g.neu});
+	}
+	return log;
+}
+
+test('offene Rückfrage zu einem Umstieg: Meldungen zu einem späteren Umstieg und zur Zugbindung gehen trotzdem hinaus', () => {
+	const log = dreiRunden(50, 225);
+	const bei = (m) => log.find((x) => x.m === m);
+	// Die Frage nach ICE 5 geht einmal hinaus und steht bis zur Ankunft von ICE 5.
+	assert.deepEqual(log.flatMap((x) => x.neu).filter((p) => p.titel === 'Kurze Frage').map((p) => [p.text, log.find((x) => x.neu.includes(p)).m]), [['Sitzt du im ICE 5?', 80]]);
+	for (const m of [120, 220]) assert.equal(bei(m).frage, 'Sitzt du im ICE 5?');
+	// Um 120 wird der Umstieg in C unerreichbar: Meldung und Zugbindung prüfen, ohne die Frage als Text.
+	const s120 = bei(120).neu;
+	const c = s120.find((p) => p.schluessel === 'nicht_erreichbar:Bahnhof C');
+	assert.ok(c, JSON.stringify(s120));
+	assert.equal(c.titel, 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar (eigene Rechnung)');
+	assert.equal(c.text, 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	assert.ok(s120.some((p) => p.schluessel === 'ticket:pruefen:Bahnhof C'));
+	// Um 220 ist RB 8 weg: verpasst und Zugbindung aufgehoben.
+	const s220 = bei(220).neu;
+	const weg = s220.find((p) => p.schluessel === 'verpasst:Bahnhof C');
+	assert.ok(weg, JSON.stringify(s220));
+	assert.equal(weg.titel, 'Anschluss in Bahnhof C verpasst');
+	assert.equal(bei(220).frage, 'Sitzt du im ICE 5?');
+	assert.equal(weg.text, 'RB 8 ist weg. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
+	assert.ok(s220.some((p) => p.schluessel === 'ticket:aufgehoben'));
+	for (const p of log.flatMap((x) => x.neu)) if (p.titel !== 'Kurze Frage') assert.doesNotMatch(p.text, /Sitzt du/);
 });

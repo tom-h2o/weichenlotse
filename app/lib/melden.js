@@ -14,31 +14,37 @@ export function meldungen(lage, gemeldet = []) {
 		neu.push({schluessel, titel, text});
 	};
 	if (lage.beendet) return {neu, gemeldet: [...schon]};
-	// Ist eine Rückfrage offen, steht sie auf der Seite anstelle der Empfehlung: Dann geht nur sie hinaus.
-	// Alles andere bleibt ungemeldet und kommt mit der Empfehlung der Runde nach der Antwort.
-	if (lage.frage) {
-		melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
-		return {neu, gemeldet: [...schon].slice(-40)};
-	}
+	// Ist eine Rückfrage offen, steht sie auf der Seite anstelle der Empfehlung und geht als eigene Meldung hinaus.
+	// Was den Umstieg betrifft, nach dem sie fragt (sein Bahnhof), bleibt ungemeldet und kommt mit der Empfehlung
+	// der Runde nach der Antwort. Alles andere geht hinaus, mit der Empfehlung, die ohne die Frage gälte.
+	if (lage.frage) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
+	const gefragt = (bahnhof) => Boolean(lage.frage?.bahnhof) && bahnhof === lage.frage.bahnhof;
 
 	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
-	const rat = empfehlung(lage);
+	const rat = empfehlung({...lage, frage: null});
 	const ratText = [rat.text, rat.zusatz].filter(Boolean).join(' ');
 	const titel = kopf(lage).text;
+
+	// 1 und 2 sagen, was am verpassten Anschluss zu tun ist (Kopfwort und Empfehlung beginnen damit). Fragt die
+	// Rückfrage gerade nach diesem Umstieg, warten sie auf die Antwort.
+	const amGefragten = Boolean(lage.verpasst) && gefragt(lage.verpasst.bahnhof);
 
 	// 1: Ereignisse, die den Plan treffen: Ausfall, verpasster Anschluss, fehlender Halt.
 	const hier = plan[aktuell];
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	let ereignis = false;
-	if (hier?.ausfall && !hier.haltFehlt) { ereignis = true; melde(`ausfall:${hier.zug}`, titel, ratText); }
-	if (lage.verpasst) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
-	if (fehlt) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
+	if (!amGefragten) {
+		if (hier?.ausfall && !hier.haltFehlt) { ereignis = true; melde(`ausfall:${hier.zug}`, titel, ratText); }
+		if (lage.verpasst) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
+		if (fehlt) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
+	}
 
 	// 2: Umstiege, die ohne Trend gefährdet oder nicht erreichbar sind. Ein Ereignis hat sie schon erklärt.
 	// Sind es mehrere, nennen Titel und Text ohnehin den schlechtesten: Eine Meldung, für ihn (bei gleicher Stufe den ersten).
-	if (!ereignis) {
-		const unsicher = plan.slice(aktuell, -1).map((p) => p.umstieg).filter(Boolean)
+	// Der Umstieg, nach dem die Rückfrage fragt, zählt nicht.
+	if (!ereignis && !amGefragten) {
+		const unsicher = plan.slice(aktuell, -1).map((p) => p.umstieg).filter((u) => u && !gefragt(u.bahnhof?.name))
 			.map((u) => ({u, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
 			.filter((x) => x.stufe === 'gefaehrdet' || x.stufe === 'nicht_erreichbar');
 		const x = unsicher.find((y) => y.stufe === 'nicht_erreichbar') ?? unsicher[0];
