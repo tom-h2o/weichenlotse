@@ -51,6 +51,14 @@ test('offeneFrage: Weiterfahrt nach ihrer Abfahrt offen, nach ihrer Ankunft nich
 	assert.equal(offeneFrage({fragen, antworten: {}, plan: l.plan}, new Date(w.ankunft).getTime()), null);
 });
 
+test('fragenMerken speichert den Bahnhof der Weiterfahrt als Namen', () => {
+	const l = nein();
+	assert.equal(typeof l.ankunft.weiter.bahnhof, 'object');
+	const f = fragenMerken({}, l, nach)[kWeiter(l)];
+	assert.equal(f.bahnhof, l.ankunft.weiter.bahnhof.name);
+	assert.equal(typeof f.bahnhof, 'string');
+});
+
 test('fragenMerken lässt überholte und nicht mehr aktuelle Weiterfahrten fallen', () => {
 	const l = nein();
 	const alt = {art: 'weiter', option: 'x', zug: 'ICE 7', bahnhof: 'Bahnhof C', ab: z(100), ankunft: z(150)};

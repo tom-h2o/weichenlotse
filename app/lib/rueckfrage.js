@@ -22,7 +22,7 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 	for (const [k, f] of Object.entries(neu)) if (f.art === 'weiter' && k !== aktuell && !antworten?.[k]) delete neu[k];
 	if (w?.erster) {
 		neu[aktuell] = {
-			art: 'weiter', option: w.optionId, zug: w.erster.zug, bahnhof: w.bahnhof, ab: w.erster.ab, ankunft: w.ankunft,
+			art: 'weiter', option: w.optionId, zug: w.erster.zug, bahnhof: w.bahnhof?.name ?? w.bahnhof ?? null, ab: w.erster.ab, ankunft: w.ankunft,
 		};
 	}
 	return neu;

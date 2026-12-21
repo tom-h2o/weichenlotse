@@ -95,7 +95,8 @@ export async function nehmenAktion(id, optionId) {
 export async function antwortAktion(id, schluessel, antwort) {
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
-	const frage = reise?.zustand?.fragen?.[schluessel];
+	const fragen = reise?.zustand?.fragen;
+	const frage = fragen && Object.hasOwn(fragen, schluessel) ? fragen[schluessel] : null;
 	if (!reise || !frage || (antwort !== 'ja' && antwort !== 'nein')) redirect(`/reise/${id}`);
 
 	await reiseAendern(id, {zustand: {...reise.zustand, antworten: {...reise.zustand.antworten, [schluessel]: antwort}}});
