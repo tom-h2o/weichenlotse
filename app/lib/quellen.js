@@ -61,7 +61,17 @@ export function gleicherHalt(a, b) {
 
 // ---------- Transitous ----------
 
+// Wie oft die App Zugläufe und Tafeln abgefragt hat, seit die letzte Runde es in die Datenbank schrieb. Verbindungssuchen
+// zählt die Runde selbst, denn davon hängt das Tageskontingent ab.
+const abrufe = {laeufe: 0, tafeln: 0};
+export function abrufeNehmen() {
+	const n = {...abrufe};
+	abrufe.laeufe = 0; abrufe.tafeln = 0;
+	return n;
+}
+
 async function transitous(pfad, parameter, signal) {
+	if (pfad === 'v5/trip') abrufe.laeufe += 1;
 	const antwort = await fetch(`${TRANSITOUS}/${pfad}?${new URLSearchParams(parameter)}`, {headers: {'User-Agent': KENNUNG_TRANSITOUS}, signal});
 	if (!antwort.ok) throw await fehlerAus(antwort);
 	// Die Streckengeometrie macht jede Antwort riesig und wird nicht gebraucht.
@@ -165,6 +175,7 @@ export const tafelEintrag = (a) => ({
 // Die Tafel eines Bahnhofs für die 30 Minuten ab einem Zeitpunkt. art: 'arrivals' oder 'departures'.
 // mitRoh: jeder Eintrag behält die Antwort der Bahn unter roh, zum Prüfen ihrer Feldnamen.
 export async function tafel(art, bahnhofDhid, ab, signal, {mitRoh = false} = {}) {
+	abrufe.tafeln += 1;
 	const antwort = await fetch(`${OPENBOARDS}/${art}`, {
 		method: 'POST',
 		headers: {

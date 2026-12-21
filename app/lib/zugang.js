@@ -5,10 +5,11 @@
 //   PRUEFCODE    = "<code>"                           eigene Person "pruefer" nur zum Testen
 import {cookies, headers} from 'next/headers';
 import {redirect, notFound} from 'next/navigation';
+import {after} from 'next/server';
 import {timingSafeEqual} from 'node:crypto';
 import {istAdmin} from './admin.js';
 import {hash, hex, neuerCode, langGenug, personen} from './codes.js';
-import {personZuHash, zugangAnlegen, zugaengeLoeschen, zugangBeenden, andereZugaenge, andereZugaengeBeenden, ANMELDUNG_TAGE, einladungOffen, einladungEinloesen} from './speicher.js';
+import {personZuHash, benutztMerken, zugangAnlegen, zugaengeLoeschen, zugangBeenden, andereZugaenge, andereZugaengeBeenden, ANMELDUNG_TAGE, einladungOffen, einladungEinloesen} from './speicher.js';
 
 const COOKIE = 'zugang';
 const gleich = (a, b) => timingSafeEqual(hash(a), hash(b));
@@ -30,6 +31,8 @@ export async function person() {
 export async function verlangt() {
 	const p = await person();
 	if (!p) redirect('/anmelden');
+	// Für „zuletzt“ auf der Admin-Seite; hält die Seite nicht auf.
+	after(() => benutztMerken(p).catch(() => null));
 	return p;
 }
 
