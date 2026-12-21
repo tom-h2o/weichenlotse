@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, zugbindungZeilen, stufeVon, versatz, ticketZustand} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -208,6 +208,7 @@ export default async function Reise({params}) {
 	const zustand = ticketZustand(t);
 	const karte = ankunftsKarte(lage);
 	const bindung = zugbindungZeilen(lage);
+	const rat = empfehlung(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
 	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
@@ -217,6 +218,12 @@ export default async function Reise({params}) {
 			<Auffrischen />
 			<Ziehen id={id} />
 			{kopf}
+			{rat.text && (
+				<div className="empfehlung">
+					<p className="empfehlung-text">{rat.text}</p>
+					{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
+				</div>
+			)}
 			<div className={`karte ankunft ${karte.kopf.farbe}`}>
 				<div className="zeile kopfzeile">
 					<small>Ankunft {reise.ziel}</small>

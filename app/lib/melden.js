@@ -1,8 +1,9 @@
 // Wann sich die App per Push meldet. Reine Rechnung: aus der Lage und dem, was schon gemeldet wurde.
-// Vier Fälle: Zug fällt aus, Anschluss kippt, Zugbindung fällt, ist zu prüfen oder steht kurz davor, schnellere erlaubte Verbindung.
-import {uhr} from './zeit.js';
+// Die Wörter kommen aus der Deutung, damit Push und Seite dasselbe sagen. Die Anlässe leitet dieses Modul
+// aus der Lage selbst ab (nicht aus empfehlung().anlass, der nach einem Ereignis ohne Weiterfahrt wechselt).
+import {kopf, empfehlung, ticketZustand, stufeVon, SCHNELLER_EMPFEHLEN_MIN} from './deutung.js';
 
-export const SCHNELLER_AB_MIN = 15;
+const ms = (iso) => new Date(iso).getTime();
 
 // Liefert die neuen Meldungen und die fortgeschriebene Liste der schon gemeldeten Schlüssel.
 export function meldungen(lage, gemeldet = []) {
@@ -15,35 +16,43 @@ export function meldungen(lage, gemeldet = []) {
 	};
 	if (lage.beendet) return {neu, gemeldet: [...schon]};
 
-	// 1 und 2: Ausfall oder geplatzter Anschluss. Der Hinweis nennt den Grund und, falls gefunden, die Weiterfahrt.
-	const hinweis = lage.ankunft.hinweis;
-	const t = lage.ticket;
-	const ankunft = lage.ankunft.erwartet ? `Ankunft jetzt ${uhr(lage.ankunft.erwartet)}` : 'Ankunft noch offen';
-	const falls = lage.ankunft.fallsFrei ? ` Falls aufgehoben: ${lage.ankunft.fallsFrei.zuege}, an ${uhr(lage.ankunft.fallsFrei.ankunft)}.` : '';
-	if (hinweis) {
-		const grund = hinweis.split(',')[0];
-		// Laut Bahn nicht erreichbar: eine Meldung mit der Bitte, die Zugbindung zu prüfen, einmal je Bahnhof.
-		if (t.zustand === 'pruefen' && !schon.has(`bruch:${grund}`)) {
-			schon.add(`bruch:${grund}`);
-			melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen',
-				`${t.grund?.split(/\. (?:Im DB Navigator|Zugbindung womöglich aufgehoben)/)[0] ?? `Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar`}. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
+	const plan = lage.plan ?? [];
+	const aktuell = lage.aktuell ?? 0;
+	const rat = empfehlung(lage);
+	const ratText = [rat.text, rat.zusatz].filter(Boolean).join(' ');
+	const titel = kopf(lage).text;
+
+	// 1: Ereignisse, die den Plan treffen: Ausfall, verpasster Anschluss, fehlender Halt.
+	const hier = plan[aktuell];
+	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
+	let ereignis = false;
+	if (hier?.ausfall && !hier.haltFehlt) { ereignis = true; melde(`ausfall:${hier.zug}`, titel, ratText); }
+	if (lage.verpasst) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
+	if (fehlt) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
+
+	// 2: Umstiege, die ohne Trend gefährdet oder nicht erreichbar sind. Ein Ereignis hat sie schon erklärt.
+	if (!ereignis) {
+		for (const p of plan.slice(aktuell, -1)) {
+			const u = p.umstieg;
+			if (!u) continue;
+			const stufe = u.stufeOhneTrend ?? stufeVon(u);
+			if (stufe === 'gefaehrdet' || stufe === 'nicht_erreichbar') melde(`${stufe}:${u.bahnhof.name}`, titel, ratText);
 		}
-		melde(`bruch:${grund}`, grund, `${hinweis.slice(grund.length + 2) || 'Bitte in die App schauen'}. ${ankunft}.${falls}`);
 	}
 
 	// 3: Zugbindung.
-	if (t.zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen', `${t.grund}`);
-	if (t.zustand === 'aufgehoben' && !t.handschalter) melde('ticket:aufgehoben', 'Zugbindung aufgehoben', `${t.grund}. Fernzüge sind frei.`);
-	else if (t.zustand === 'gilt' && t.grund?.startsWith('Kurz davor')) melde('ticket:kurz', 'Zugbindung kurz vor dem Fall', t.grund);
+	const t = lage.ticket;
+	const zustand = ticketZustand(t);
+	if (zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof ?? 'ziel'}`, 'Zugbindung prüfen', t.grund);
+	if (zustand === 'aufgehoben' && !t.handschalter) melde('ticket:aufgehoben', 'Zugbindung aufgehoben', `${t.grund}. Fernzüge sind frei.`);
+	else if (zustand === 'gilt' && t?.grund?.startsWith('Kurz davor')) melde('ticket:kurz', 'Zugbindung kurz vor dem Fall', t.grund);
 
-	// 4: schnellere erlaubte Verbindung, die mindestens "knapp" erreichbar ist. Nur die beste je Runde.
-	const beste = lage.alternativen
-		.filter((o) => o.erlaubt && o.gewinnMin >= SCHNELLER_AB_MIN && (o.ampel === 'sicher' || o.ampel === 'knapp'))
-		.sort((a, b) => b.gewinnMin - a.gewinnMin)[0];
-	if (beste) {
-		const zuege = beste.abschnitte.map((a) => a.zug);
-		melde(`schneller:${zuege.join('>')}`, `${beste.gewinnMin} Minuten früher am Ziel`,
-			`Ab ${beste.ausstieg.name} mit ${zuege.join(', ')}, Ankunft ${uhr(beste.ankunft)}, Umstieg ${beste.ampel}.`);
+	// 4: schnellere erlaubte Verbindung, die die Empfehlung auch nennt: dieselbe Auswahl wie dort.
+	if (rat.anlass === 'schneller') {
+		const beste = (lage.alternativen ?? [])
+			.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && ['sicher', 'knapp'].includes(stufeVon(o)))
+			.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+		if (beste) melde(`schneller:${beste.abschnitte.map((a) => a.zug).join('>')}`, `${beste.gewinnMin} Minuten früher am Ziel`, ratText);
 	}
 	return {neu, gemeldet: [...schon].slice(-40)};
 }
