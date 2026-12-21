@@ -258,3 +258,22 @@ test('antwortFolge: „Anderer Zug …“ gilt wie „Nein“ und springt zu den
 	assert.equal(l.inGefahr, true);
 	assert.ok(l.alternativen.some((o) => o.ausstieg.name === 'Bahnhof C'));
 });
+
+test('Runde für Runde: nach der Ankunft der unbeantworteten Weiterfahrt keine neue Frage und keine alte Meldung bis zum Ende', () => {
+	const nachMinute = (log, m) => log.filter((x) => x.m > m);
+	// Nur Daten, ab C auch RE 6: Die Frage nach RE 4 steht bis zu seiner Ankunft (210). Danach fragt die App nicht
+	// nach RE 6 und meldet den verpassten Anschluss nicht mehr nach; um 215 endet die Reise mit der Ankunft von RE 4.
+	for (const suche of [suchen, suchenMitRe6]) {
+		const log = runden({versp: 20, suche});
+		assert.equal(ersteMinute(log, 'Sitzt du im RE 6?'), null);
+		assert.deepEqual(nachMinute(log, 180).flatMap((x) => x.push), []);
+		assert.equal(log.at(-1).m, 215);
+		assert.equal(log.at(-1).annahme?.ankunft, z(210));
+	}
+	// Nach „Nein“ auf RE 2, RE 4 ohne Antwort: ebenso.
+	const log = runden({suche: suchenMitRe6, antworten: {137: () => [frageSchluessel('RE 2', z(135)), 'nein']}});
+	assert.equal(ersteMinute(log, 'Sitzt du im RE 4?'), 165);
+	assert.equal(ersteMinute(log, 'Sitzt du im RE 6?'), null);
+	assert.deepEqual(nachMinute(log, 165).flatMap((x) => x.push), []);
+	assert.equal(log.at(-1).annahme?.ankunft, z(210));
+});

@@ -3,7 +3,7 @@
 // der Hauptbildschirm zeigt.
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, stundeOrt, tagOrt} from './zeit.js';
-import {frageSchluessel, offeneFrage} from './rueckfrage.js';
+import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
 export const SICHER_AB_MIN = 10;
@@ -629,6 +629,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		kommende: aktuell.kommende,
 		verpasst,
 		frage: offeneFrage({fragen: reise.zustand?.fragen, antworten: reise.zustand?.antworten, plan}, jetzt),
+		// Nach verpasstem Anschluss: die Weiterfahrt, deren Frage unbeantwortet blieb und deren Zug abgefahren ist.
+		// Die App nimmt an, dass man in ihr sitzt, bis die Reise mit ihrer Ankunft endet.
+		angenommen: verpasst ? angenommeneWeiterfahrt({fragen: reise.zustand?.fragen, antworten: reise.zustand?.antworten}, jetzt) : null,
 		alternativen,
 		weitere,
 		hinweise,

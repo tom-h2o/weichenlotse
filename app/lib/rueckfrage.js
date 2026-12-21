@@ -48,12 +48,16 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 }
 
 // Die älteste Frage ohne Antwort, deren Abfahrt erreicht ist und deren Zug noch nicht angekommen ist.
+// Nach einer Weiterfahrt fragt nur die angenommene: Ist sie angekommen, folgt keine Frage nach einer späteren mehr,
+// die Reise endet mit ihrer Ankunft.
 export function offeneFrage({fragen, antworten, plan}, jetzt) {
 	const imPlan = (f) => (plan ?? []).find((p) => p.zug === f.zug);
 	// Beim Umstieg zählt die Abfahrt des Anschlusses laut Plan dieser Runde, nicht die gemerkte.
 	const ab = (f) => ms(f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab);
+	const angenommen = angenommeneWeiterfahrt({fragen, antworten}, jetzt);
 	const offen = Object.entries(fragen ?? {})
 		.filter(([k, f]) => !antworten?.[k] && ab(f) <= jetzt)
+		.filter(([k, f]) => f.art !== 'weiter' || !angenommen || k === angenommen.schluessel)
 		.filter(([, f]) => {
 			const im = imPlan(f);
 			// Die Weiterfahrt liegt meist nicht im Plan: Ihre Frage endet mit ihrer Ankunft.
@@ -65,15 +69,20 @@ export function offeneFrage({fragen, antworten, plan}, jetzt) {
 	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, text: `Sitzt du im ${f.zug}?`};
 }
 
-// Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft. Es zählt die gemerkte
-// Frage, nicht die Weiterfahrt der Lage: Die wechselt, sobald der Zug abfährt. Bei mehreren die früheste, deren
-// Zug abgefahren ist; eine mit „Nein“ beantwortete zählt nicht.
+// Die Weiterfahrt, in der die App einen ohne Antwort annimmt. Es zählt die gemerkte Frage, nicht die Weiterfahrt
+// der Lage: Die wechselt, sobald der Zug abfährt. Bei mehreren die früheste, deren Zug abgefahren ist; eine mit
+// „Nein“ beantwortete zählt nicht.
+export function angenommeneWeiterfahrt({fragen, antworten}, jetzt) {
+	const [schluessel, f] = Object.entries(fragen ?? {})
+		.filter(([k, f]) => f.art === 'weiter' && !antworten?.[k] && ms(f.ab) <= jetzt)
+		.sort((a, b) => ms(a[1].ab) - ms(b[1].ab))[0] ?? [];
+	return f ? {schluessel, zug: f.zug, bahnhof: f.bahnhof, ab: f.ab, ankunft: f.ankunft} : null;
+}
+
+// Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft.
 export function angenommeneAnkunft({fragen, antworten}, lage, jetzt) {
 	if (!lage.verpasst) return null;
-	const f = Object.entries(fragen ?? {})
-		.filter(([k, f]) => f.art === 'weiter' && !antworten?.[k] && ms(f.ab) <= jetzt)
-		.map(([, f]) => f)
-		.sort((a, b) => ms(a.ab) - ms(b.ab))[0];
+	const f = angenommeneWeiterfahrt({fragen, antworten}, jetzt);
 	if (!f) return null;
 	return jetzt >= ms(f.ankunft) + NACHLAUF_MIN * 60000 ? f.ankunft : null;
 }

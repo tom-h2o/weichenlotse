@@ -17,8 +17,10 @@ export function meldungen(lage, gemeldet = []) {
 	// Ist eine Rückfrage offen, steht sie auf der Seite anstelle der Empfehlung und geht als eigene Meldung hinaus.
 	// Was den Umstieg betrifft, nach dem sie fragt (sein Bahnhof), bleibt ungemeldet und kommt mit der Empfehlung
 	// der Runde nach der Antwort. Alles andere geht hinaus, mit der Empfehlung, die ohne die Frage gälte.
+	// Ebenso nach der Ankunft einer Weiterfahrt, deren Frage unbeantwortet blieb: Die App nimmt an, dass man in ihr
+	// saß, und meldet den verpassten Anschluss dort nicht mehr nach, bis die Reise endet.
 	if (lage.frage) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
-	const gefragt = (bahnhof) => Boolean(lage.frage?.bahnhof) && bahnhof === lage.frage.bahnhof;
+	const gefragt = (bahnhof) => Boolean(bahnhof) && [lage.frage?.bahnhof, lage.angenommen?.bahnhof].includes(bahnhof);
 
 	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
