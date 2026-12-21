@@ -417,11 +417,13 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-halt { fill: var(--reihe-zug); stroke: var(--flaeche); stroke-width: 2; transition: r .15s; }
 .kurve-halt.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-zug); stroke-width: 2; }
 .kurve-halt.aktiv { r: 7; }
-.kurve-marke { fill: var(--leise); font-size: 10.5px; paint-order: stroke; stroke: var(--flaeche); stroke-width: 3px; stroke-linejoin: round; }
 .kurve-ende { fill: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--flaeche); stroke-width: 3px; }
-.kurve-ereignis line { stroke: var(--leise); stroke-opacity: .35; stroke-width: 1; }
-.kurve-ereignis circle { fill: var(--flaeche); stroke: var(--leise); stroke-width: 1; }
-.kurve-ereignis text { fill: var(--leise); font-size: 10px; font-weight: 600; }
+.kurve-umstieg rect { fill: var(--leise); fill-opacity: .14; }
+.kurve-umstieg line { stroke: var(--leise); stroke-opacity: .55; stroke-width: 1; }
+.kurve-name { fill: var(--text); font-size: 11px; font-weight: 600; }
+.kurve-balken { fill: var(--reihe-zug); }
+.kurve-sprung rect { fill: var(--flaeche); stroke: var(--unw); stroke-width: 1.5; }
+.kurve-sprung text { fill: var(--unw); font-size: 11px; font-weight: 700; }
 .kurve-zeiger line { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
 .kurve-fang { cursor: crosshair; outline: none; }
 .kurve-fang:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
@@ -434,7 +436,11 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-tip-zeile .zeichen { align-self: center; }
 .kurve-tip-zeile strong { font-size: .95rem; }
 .kurve-ereignisse { list-style: none; margin: .6rem .25rem 0; padding: 0; font-size: .8rem; color: var(--leise); display: grid; gap: .2rem; }
-.kurve-ereignisse .nummer { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border: 1px solid var(--leise); border-radius: 50%; font-size: .68rem; font-weight: 600; margin-right: .4rem; }
+.kurve-ereignisse li { display: grid; grid-template-columns: 1.2rem 1fr; gap: .45rem; align-items: start; }
+.kurve-ereignisse .nummer { display: grid; place-items: center; height: 1.2rem; font-size: .68rem; font-weight: 700; }
+.kurve-ereignisse .nummer:empty::after { content: ''; width: .35rem; height: .35rem; border-radius: 50%; background: var(--leise); }
+.kurve-ereignisse .sprung .nummer { border: 1.5px solid var(--unw); border-radius: 50%; color: var(--unw); }
+.kurve-ereignisse .sprung strong { color: var(--text); }
 @media (prefers-reduced-motion: no-preference) {
 	.kurve-linie { stroke-dasharray: 1; stroke-dashoffset: 1; animation: kurve-zeichnen 1.1s cubic-bezier(.3, .7, .2, 1) forwards; }
 	.kurve-linie.zug { animation-delay: .25s; }

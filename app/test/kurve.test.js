@@ -47,3 +47,80 @@ test('Kurve: Schwelle nur, wenn das Ticket bis zum Reiseziel reicht', () => {
 	assert.equal(mit('Bonn Hbf').schwelle, 20);
 	assert.equal(mit('Köln Hbf').schwelle, null, 'Ticket endet in Köln: die Ziel-Reihe misst Bonn');
 });
+
+// ---------- Umstiege, Züge, Sprünge ----------
+const zugA = {trip: 'a', zug: 'ICE 885', zeit: z(60), halte: [h('Hamburg Hbf', 0, 0), h('Hannover Hbf', 20, 5)]};
+const zugB = {trip: 'b', zug: 'ICE 552', zeit: z(60), halte: [h('Hannover Hbf', 40, 1), h('Bielefeld', 50, 2), h('Köln Hbf', 120, 2)]};
+const kurveMit = (zuege, bis = 60, mehr = {}) => verspaetungsKurve({lagen: [runde(0, 0), runde(bis, 0)], zuege, abschnitte, ...mehr});
+
+test('Umstieg: von der Ankunft bis zur Abfahrt, mit Minuten', () => {
+	assert.deepEqual(kurveMit([zugA, zugB]).umstiege, [{bahnhof: 'Hannover Hbf', von: z(25), bis: z(41), min: 16, laeuft: false}]);
+});
+
+test('Umstieg läuft noch: Band bis zur letzten Runde, ohne Minuten', () => {
+	const wartet = {...zugB, zeit: z(30), halte: zugB.halte};
+	assert.deepEqual(kurveMit([{...zugA, zeit: z(30)}, wartet], 30).umstiege, [{bahnhof: 'Hannover Hbf', von: z(25), bis: z(30), min: null, laeuft: true}]);
+});
+
+test('Umstieg: noch nicht angekommen heißt kein Band', () => {
+	assert.deepEqual(kurveMit([{...zugA, zeit: z(10)}, {...zugB, zeit: z(10)}], 10).umstiege, []);
+});
+
+test('Umstieg gibt es auch, wenn am Bahnhof nur Fahrplanzeiten vorliegen', () => {
+	const plan = {...zugB, halte: [h('Hannover Hbf', 40, 0, {quelle: 'fahrplan'}), ...zugB.halte.slice(1)]};
+	assert.equal(kurveMit([zugA, plan]).umstiege[0].min, 15);
+});
+
+test('Züge: Balken von der Abfahrt bis zur Ankunft, der laufende bis zur letzten Runde', () => {
+	assert.deepEqual(kurveMit([zugA, zugB]).zuege, [{zug: 'ICE 885', von: z(0), bis: z(25)}, {zug: 'ICE 552', von: z(41), bis: z(60)}]);
+});
+
+const umstieg = (stufe, mehr = {}) => ({bahnhof: {name: 'Hannover Hbf'}, pufferMin: 0, stufe, ausfall: false, ...mehr});
+const lage = (min, abw, geplatzt, mehr = {}, trips = ['a', 'b']) => ({
+	zeit: z(min), aktuell: 0, beendet: false, verpasst: null, ticket: {art: 'sparpreis'},
+	ankunft: {abweichungMin: abw, erwartet: abw == null ? null : z(300 + abw), plan: z(300), offen: abw == null, geplatzt},
+	plan: [{zug: 'ICE 885', tripId: trips[0], umstieg: umstieg(geplatzt ? 'nicht_erreichbar' : 'knapp')}, {zug: 'ICE 552', tripId: trips[1], umstieg: null}], ...mehr,
+});
+const spruenge = (lagen) => verspaetungsKurve({lagen, abschnitte}).spruenge;
+const GRUND = 'Anschluss in Hannover Hbf voraussichtlich nicht erreichbar';
+
+test('Sprung: der Anschluss reißt laut Prognose, lange vor dem Umstieg', () => {
+	assert.deepEqual(spruenge([lage(0, 0, false), lage(5, 60, true), lage(10, 60, true)]), [{zeit: z(5), text: GRUND, von: 0, auf: 60}]);
+});
+
+test('Sprung ins Offene: keine Weiterfahrt gefunden', () => {
+	assert.deepEqual(spruenge([lage(0, 2, false), lage(5, null, true)]), [{zeit: z(5), text: GRUND, von: 2, auf: null}]);
+});
+
+test('Kein Sprung: verpasst nach „nicht erreichbar“ ohne neue Ankunft, kleine Änderung, bloß mehr Verspätung', () => {
+	assert.equal(spruenge([lage(0, 0, false), lage(5, 60, true), lage(10, 61, true, {verpasst: {bahnhof: 'Hannover Hbf'}})]).length, 1);
+	assert.deepEqual(spruenge([lage(0, 0, false), lage(5, 3, true)]), []);
+	assert.deepEqual(spruenge([lage(0, 0, false), lage(5, 25, false)]), []);
+});
+
+test('Sprung zurück: wieder erreichbar, aber nicht, wenn eine Alternative gewählt wurde', () => {
+	assert.deepEqual(spruenge([lage(0, 0, false), lage(5, 60, true), lage(10, 0, false)])[1],
+		{zeit: z(10), text: 'Anschluss in Hannover Hbf wieder erreichbar', von: 60, auf: 0});
+	assert.equal(spruenge([lage(0, 0, false), lage(5, 60, true), lage(10, 40, false, {}, ['a', 'x'])]).length, 1);
+});
+
+test('Sprung: keine Aussage über den Abstand, wenn sich das Ziel geändert hat', () => {
+	const neu = lage(5, 60, true);
+	neu.ankunft.plan = z(400);
+	assert.deepEqual(spruenge([lage(0, 0, false), neu]), [{zeit: z(5), text: GRUND, von: null, auf: 60}]);
+});
+
+test('Ereignisse: gleichzeitige stehen in einer Zeile, die Wahl nennt ihre Züge', () => {
+	const k = verspaetungsKurve({lagen: [runde(0, 0)], protokoll: [
+		{zeit: z(6), art: 'ticket', daten: {zu: 'aufgehoben'}}, {zeit: new Date(Date.parse(z(6)) + 400).toISOString(), art: 'verpasst', daten: {bahnhof: 'Hannover Hbf'}},
+		{zeit: z(8), art: 'gewählt', daten: {ausstieg: 'Hannover Hbf', zuege: ['ICE 545', 'RE 5']}}]});
+	assert.deepEqual(k.ereignisse, [{zeit: z(6), text: 'Zugbindung aufgehoben, Anschluss verpasst in Hannover Hbf'}, {zeit: z(8), text: 'Weiterfahrt gewählt: ICE 545, RE 5'}]);
+});
+
+test('Anschluss verpasst, nichts gewählt: der weggefahrene Zug ist nicht „dein Zug“, das Warten ist der Umstieg', () => {
+	const weg = {...zugB, halte: [h('Hannover Hbf', 22, 0), h('Bielefeld', 50, 0)]};
+	const k = verspaetungsKurve({lagen: [runde(0, 0), lage(60, null, true, {verpasst: {bahnhof: 'Hannover Hbf'}})], zuege: [zugA, weg], abschnitte});
+	assert.deepEqual(k.halte.map((p) => p.name), ['Hamburg Hbf', 'Hannover Hbf']);
+	assert.deepEqual(k.zuege.map((x) => x.zug), ['ICE 885']);
+	assert.deepEqual(k.umstiege, [{bahnhof: 'Hannover Hbf', von: z(25), bis: z(60), min: null, laeuft: true}]);
+});
