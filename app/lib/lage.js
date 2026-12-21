@@ -572,7 +572,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	}).sort(nachRangUndAnkunft);
 	// Hält der Plan, zählen nur Alternativen, die mindestens FRUEHER_AB_MIN früher ankommen. In Gefahr zählt jede.
 	// Die Weiterfahrt, die erst nach verpasstem Anschluss frei ist, bleibt in Gefahr sichtbar, auch bei gewinnMin 0.
-	const inGefahr = geplatzt || iGefahr >= 0;
+	// In Gefahr auch, wenn nur der Trend den Umstieg gefährdet: Das Kopfwort sagt dann „gefährdet“, die Liste darf
+	// nicht „Du bist richtig unterwegs“ sagen. Gesucht wird dafür nicht zusätzlich (der Umstieg wird ohnehin abgesucht).
+	const inGefahr = geplatzt || iGefahr >= 0 || iPlanB >= 0;
 	const weiterIds = [weiter?.optionId, planB?.optionId].filter(Boolean);
 	const frueher = (o) => o.gewinnMin != null && o.gewinnMin >= FRUEHER_AB_MIN;
 	const bleibt = (o) => inGefahr && weiterIds.includes(o.id);

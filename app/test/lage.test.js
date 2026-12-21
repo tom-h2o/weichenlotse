@@ -62,9 +62,11 @@ test('Trend allein lässt den Plan nicht reißen', () => {
 	const l = berechne({reise: reise(), laeufe: laeufe(6), suchen: suchen(), bahn: {}, verlauf, jetzt});
 	assert.equal(l.plan[0].umstieg.stufe, 'gefaehrdet');
 	assert.equal(l.ankunft.geplatzt, false);
-	assert.equal(l.inGefahr, false);
+	// Ruling R15: Das Kopfwort sagt „gefährdet“, also ist der Plan in Gefahr und die Liste zeigt die Weiterfahrt.
+	assert.equal(l.inGefahr, true);
 	// C wird als Ausstieg des aktuellen Zugs ohnehin abgesucht: „Falls es nicht klappt“ steht trotzdem.
 	assert.deepEqual(l.ankunft.planB.zuege, ['RE 4']);
+	assert.ok(l.alternativen.some((o) => o.id === l.ankunft.planB.optionId));
 });
 
 test('Gefährdet ohne gefundene Weiterfahrt: trotzdem in Gefahr', () => {
