@@ -907,3 +907,33 @@ test('versatzMin und stufe je Alternative', () => {
 	assert.equal(re4.versatzMin, 30);
 	assert.equal(re4.stufe, stufe(re4.pufferMin));
 });
+
+test('Weiterfahrt bleibt in der Liste: erlaubt und rot, trotz drei späteren sicheren', () => {
+	const s = suchen();
+	s[1].verbindungen = [
+		{abschnitte: [leg('RE 2', 't2', false, 'C', 135, 'E', 180)]},
+		{abschnitte: [leg('RE 3', 't3', false, 'C', 140, 'D', 150), leg('RE 4', 't4', false, 'D', 152, 'E', 175)]},
+		{abschnitte: [leg('RE 5', 't5', false, 'C', 145, 'E', 190)]},
+		{abschnitte: [leg('RE 6', 't6', false, 'C', 150, 'E', 195)]},
+		{abschnitte: [leg('RE 8', 't8', false, 'C', 155, 'E', 200)]},
+	];
+	const l = berechne({reise: reise(), laeufe: laeufe(12), suchen: s, bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.inGefahr, true);
+	const id = l.ankunft.planB?.optionId;
+	assert.ok(id, 'planB vorhanden');
+	assert.equal(l.ankunft.planB.stufe, 'gefaehrdet');
+	assert.ok(l.alternativen.some((o) => o.id === id));
+	assert.ok(l.alternativen.length <= 5);
+});
+
+test('Weiterfahrt nach verpasstem Anschluss bleibt trotz zwei schnellerer gesperrter', () => {
+	const s = suchen();
+	s[0].verbindungen.push({abschnitte: [leg('ICE 8', 't8', true, 'B', 80, 'E', 155)]});
+	s[1].verbindungen.push({abschnitte: [leg('IC 7', 't7', true, 'C', 150, 'E', 170)]});
+	const l = berechne({reise: reise(false), laeufe: laeufe(16), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const id = l.ankunft.weiter?.optionId;
+	assert.ok(id);
+	const ic = l.alternativen.find((o) => o.id === id);
+	assert.ok(ic && ic.erlaubt === false);
+	assert.ok(l.alternativen.length <= 5);
+});

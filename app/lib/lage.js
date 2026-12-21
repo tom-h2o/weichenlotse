@@ -560,8 +560,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const inGefahr = geplatzt || iGefahr >= 0;
 	const weiterIds = [weiter?.optionId, planB?.optionId].filter(Boolean);
 	const frueher = (o) => o.gewinnMin != null && o.gewinnMin >= FRUEHER_AB_MIN;
-	const erlaubte = fertig.filter((o) => o.erlaubt && (inGefahr || frueher(o))).slice(0, MAX_ERLAUBT);
 	const bleibt = (o) => inGefahr && weiterIds.includes(o.id);
+	const erlaubtKandidaten = fertig.filter((o) => o.erlaubt && (inGefahr || frueher(o)));
+	const erlaubte = [...erlaubtKandidaten.filter(bleibt), ...erlaubtKandidaten.filter((o) => !bleibt(o))].slice(0, MAX_ERLAUBT);
 	const gesperrte = fertig.filter((o) => !o.erlaubt && (inGefahr ? o.gewinnMin == null || o.gewinnMin > 0 || bleibt(o) : frueher(o)));
 	const gesperrtGezeigt = [...gesperrte.filter(bleibt), ...gesperrte.filter((o) => !bleibt(o))].slice(0, MAX_GESPERRT);
 	const alternativen = [...erlaubte, ...gesperrtGezeigt].sort(nachRangUndAnkunft);
