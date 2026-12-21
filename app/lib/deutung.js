@@ -214,3 +214,14 @@ export function anzeigeWechsel(lagen) {
 			|| v.ticket !== z.ticket || v.zugVersp !== z.zugVersp;
 	});
 }
+
+// Der Hinweis, wenn das Tageskontingent der Verbindungssuche aufgebraucht ist: von wann die gezeigten Alternativen sind
+// und ab wann wieder gesucht wird. null, solange gesucht wird.
+export function suchpauseText(lage) {
+	if (!lage.suchpause) return null;
+	const zeiten = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].map((o) => o.stand).filter(Boolean).sort();
+	const von = uhr(zeiten[0]), bis = uhr(zeiten.at(-1));
+	const alter = !zeiten.length ? 'Bis dahin kommen keine neuen Alternativen dazu.'
+		: `Die Alternativen unten ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
+	return `Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht. ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
+}

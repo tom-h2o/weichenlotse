@@ -2,11 +2,11 @@
 // die Prognose der Bahn holen, die Lage berechnen und alles ablegen.
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
-import {messen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
+import {messen, abrufeNehmen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
 import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
-import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, suchenZaehlen, NACHLAUF_STUNDEN} from './speicher.js';
+import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, NACHLAUF_STUNDEN} from './speicher.js';
 
 // Transitous bittet um Abstimmung ab etwa 720 Verbindungssuchen in 24 Stunden.
 const TAGESBUDGET = 600;
@@ -292,7 +292,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 		gesucht, tafelFehler, safetyNet, suchenHeute: TAGESBUDGET - budget, budget: TAGESBUDGET,
 	};
 
-	await suchenZaehlen(suchenGemacht);
+	await abrufeZaehlen({suchen: suchenGemacht, ...abrufeNehmen()});
 	if (await fassungVon(reise.id) !== reise.fassung) return {lage, iAktuell, dauerMs: Date.now() - start, beendet: false, verworfen: true};
 
 	zustand.freigabe = lage.freigabe;

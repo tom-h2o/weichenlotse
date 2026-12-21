@@ -56,6 +56,9 @@ const TABELLEN = [
 		daten jsonb
 	)`,
 	`create table if not exists zaehler (tag date primary key, suchen integer not null default 0)`,
+	`alter table zaehler add column if not exists laeufe integer not null default 0, add column if not exists tafeln integer not null default 0`,
+	// Wann eine Person die App zuletzt offen hatte.
+	`create table if not exists benutzung (person text primary key, zuletzt timestamptz not null default now())`,
 	// Zugänge: gespeichert wird nur der Hash des Codes. Eine Einladung gilt einmal.
 	`create table if not exists zugaenge (
 		code_hash text primary key,
@@ -125,10 +128,10 @@ export const NACHLAUF_STUNDEN = 8;
 const SCHLUSS = `greatest(ankunft, (daten->'abschnitte'->-1->>'planAn')::timestamptz) + interval '${NACHLAUF_STUNDEN} hours'`;
 
 // Reisen, die jetzt zu beobachten sind: ab 2 Stunden vor Abfahrt bis sie als beendet gelten.
+const AKTIV = `status = 'bereit'
+		and abfahrt - interval '2 hours' <= $1 and ${SCHLUSS} >= $1`;
 export const aktiveReisen = async (jetzt = new Date()) => (await q(
-	`select * from reisen where status = 'bereit'
-		and abfahrt - interval '2 hours' <= $1 and ${SCHLUSS} >= $1
-		order by abfahrt`, [iso(jetzt)])).map(reise);
+	`select * from reisen where ${AKTIV} order by abfahrt`, [iso(jetzt)])).map(reise);
 // Reisen, die ohne Ankunft offen blieben, etwa weil der letzte Zug ausfiel und keine Alternative gewählt wurde.
 export const verwaisteReisen = async (jetzt = new Date()) => (await q(
 	`select * from reisen where status = 'bereit' and ${SCHLUSS} < $1`, [iso(jetzt)])).map(reise);
@@ -231,13 +234,18 @@ export const protokollVon = async (reiseId) => (await q(
 	`select zeit, art, daten from protokoll where reise = $1 order by zeit`, [reiseId]))
 	.map((z) => ({zeit: iso(z.zeit), art: z.art, daten: z.daten}));
 
-// Tageszähler der Verbindungssuchen bei Transitous.
+// Tageszähler: Verbindungssuchen und Zugläufe bei Transitous, Tafeln der Bahn. Der Tag beginnt um 0 Uhr deutscher Zeit.
+const HEUTE = `(now() at time zone 'Europe/Berlin')::date`;
 export async function suchenHeute() {
-	return (await q(`select suchen from zaehler where tag = current_date`))[0]?.suchen ?? 0;
+	return (await q(`select suchen from zaehler where tag = ${HEUTE}`))[0]?.suchen ?? 0;
 }
-export const suchenZaehlen = (anzahl) => anzahl > 0 && q(
-	`insert into zaehler (tag, suchen) values (current_date, $1)
-		on conflict (tag) do update set suchen = zaehler.suchen + excluded.suchen`, [anzahl]);
+export const abrufeZaehlen = ({suchen = 0, laeufe = 0, tafeln = 0}) => suchen + laeufe + tafeln > 0 && q(
+	`insert into zaehler (tag, suchen, laeufe, tafeln) values (${HEUTE}, $1, $2, $3)
+		on conflict (tag) do update set suchen = zaehler.suchen + excluded.suchen,
+			laeufe = zaehler.laeufe + excluded.laeufe, tafeln = zaehler.tafeln + excluded.tafeln`, [suchen, laeufe, tafeln]);
+export const suchenZaehlen = (suchen) => abrufeZaehlen({suchen});
+export const abrufeJeTag = (tage = 7) => q(
+	`select tag::text as tag, suchen, laeufe, tafeln from zaehler where tag > ${HEUTE} - $1::int order by zaehler.tag desc`, [tage]);
 
 // Übersicht je Reise: wie viele Runden, wie gleichmäßig der Takt war, wie viel Platz sie belegen.
 export const stand = async () => ({
@@ -331,11 +339,28 @@ export const personenUebersicht = async () => (await q(`
 		(select count(*) from reisen r where r.person = a.person)::int as reisen,
 		(select count(*) from passkeys p where p.person = a.person)::int as passkeys,
 		(select count(*) from abos b where b.person = a.person)::int as geraete,
-		greatest((select max(angelegt) from reisen r where r.person = a.person),
+		greatest((select b.zuletzt from benutzung b where b.person = a.person),
+			(select max(angelegt) from reisen r where r.person = a.person),
 			(select max(zuletzt) from passkeys p where p.person = a.person),
 			(select max(angelegt) from zugaenge z where z.person = a.person)) as zuletzt
 	from alle a order by zuletzt desc nulls last, a.person`))
 	.map((z) => ({...z, zuletzt: iso(z.zuletzt)}));
+
+// Höchstens einmal je Minute, damit nicht jeder Seitenaufruf schreibt.
+export const benutztMerken = (person) => q(
+	`insert into benutzung (person) values ($1)
+		on conflict (person) do update set zuletzt = now() where benutzung.zuletzt < now() - interval '1 minute'`, [person]);
+
+// Wer gerade beobachtet wird: die aktiven Reisen aller Personen mit dem Stand ihrer letzten Runde.
+export const liveReisen = async (jetzt = new Date()) => (await q(`
+	select r.id, r.person, r.start_name as start, r.ziel_name as ziel, r.abfahrt, l.zeit as letzte,
+		l.lage->'plan'->((l.lage->>'aktuell')::int) as zug, l.lage->'zugVersp' as zug_versp,
+		l.lage->'ankunft'->>'erwartet' as erwartet, l.lage->'ankunft'->'abweichungMin' as abweichung
+	from reisen r left join lateral (select zeit, lage from lagen where reise = r.id order by zeit desc limit 1) l on true
+	where ${AKTIV} order by r.abfahrt`, [iso(jetzt)]))
+	.map((z) => ({id: z.id, person: z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), letzte: iso(z.letzte),
+		zug: z.zug?.zug ?? null, unterwegs: z.zug?.status === 'läuft', angekommen: z.zug?.status === 'fertig', ausfall: Boolean(z.zug?.ausfall),
+		zugVersp: z.zug_versp ?? null, erwartet: z.erwartet ?? null, abweichungMin: z.abweichung ?? null}));
 
 // Alle Reisen aller Personen, mit Runden und Lücken im Takt (Abstand über 7 Minuten).
 export const alleReisen = async (limit = 30) => (await q(`

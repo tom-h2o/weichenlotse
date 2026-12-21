@@ -7,6 +7,8 @@ const {test} = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const s = await import('../lib/speicher.js');
 const {runde, datenVon} = await import('../lib/runde.js');
+const {abrufeNehmen} = await import('../lib/quellen.js');
+const {tagOrt} = await import('../lib/zeit.js');
 console.log = () => {};
 
 const t0 = Date.now();
@@ -244,4 +246,48 @@ test('3: Ein Ausfall bleibt bekannt, wenn die Tafel nicht mehr gefragt wird oder
 		globalThis.fetch = vorher;
 		delete process.env.DB_CLIENT_ID; delete process.env.DB_API_KEY;
 	}
+});
+
+// ---------- Admin: live, Nutzung, Abrufe ----------
+test('Admin: Live-Reisen mit Zug, Verspätung und letzter Runde, ohne beendete und künftige', async () => {
+	const id = await anlegen(), zu = await anlegen(), bald = await anlegen();
+	q.versp = 7;
+	await rechne(id);
+	await s.reiseAendern(zu, {status: 'beendet'});
+	await s.reiseAendern(bald, {spalten: {start: A.name, ziel: E.name, abfahrt: T(300), ankunft: T(500)}});
+	const live = await s.liveReisen();
+	const r = live.find((x) => x.id === id);
+	assert.ok(!live.some((x) => [zu, bald].includes(x.id)));
+	assert.equal(r.person, 'anna');
+	assert.equal(r.zug, 'ICE 1');
+	assert.equal(r.zugVersp, 7);
+	assert.equal(r.unterwegs, true);
+	assert.ok(r.letzte && r.erwartet);
+	await rechne(id, 130);
+	const da = (await s.liveReisen()).find((x) => x.id === id);
+	assert.deepEqual([da.unterwegs, da.angekommen, da.zug], [false, false, 'RE 2']);
+});
+test('Admin: zuletzt benutzt zählt das Öffnen der App', async () => {
+	await s.zugangAnlegen('nina1', 'nina', 'app');
+	await globalThis.__pglite.query(`update zugaenge set angelegt = now() - interval '9 days' where person = 'nina'`);
+	const alter = async () => Date.now() - new Date((await s.personenUebersicht()).find((p) => p.person === 'nina').zuletzt);
+	assert.ok(await alter() > 8 * 86400_000);
+	await s.benutztMerken('nina');
+	await s.benutztMerken('nina');
+	assert.ok(await alter() < 60_000);
+});
+test('Admin: Abrufe je Tag, getrennt nach Suchen, Zugläufen und Tafeln der Bahn', async () => {
+	await globalThis.__pglite.query('delete from zaehler');
+	const id = await anlegen();
+	abrufeNehmen();
+	await rechne(id);
+	const [heute] = await s.abrufeJeTag();
+	assert.equal(heute.suchen, q.suchen);
+	assert.equal(heute.laeufe, 2);
+	assert.equal(heute.tafeln, 0);
+	assert.equal(heute.tag, tagOrt(new Date()), 'der Tag beginnt um Mitternacht deutscher Zeit');
+	await s.abrufeZaehlen({laeufe: 1, tafeln: 20});
+	const [danach] = await s.abrufeJeTag();
+	assert.deepEqual([danach.suchen, danach.laeufe, danach.tafeln], [q.suchen, 3, 20]);
+	assert.equal(await s.suchenHeute(), q.suchen);
 });

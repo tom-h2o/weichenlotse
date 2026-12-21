@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage, suchpauseText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -291,7 +291,7 @@ export default async function Reise({params}) {
 			<Einstiege reise={reise} />
 
 			<h2 id="alternativen">Alternativen</h2>
-			{lage.suchpause && <p className="karte warnung">Das Tageskontingent der Verbindungssuche ist aufgebraucht. Neue Alternativen gibt es erst morgen wieder, die Verspätungen bleiben aktuell.</p>}
+			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
 			{!lage.alternativen.length && <p className="karte leise">{(lage.inGefahr ?? lage.ankunft.geplatzt) ? 'Keine Weiterfahrt gefunden.' : 'Keine schnellere Verbindung. Du bist richtig unterwegs.'}</p>}
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>

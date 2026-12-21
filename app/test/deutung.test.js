@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -429,4 +429,15 @@ test('anzeigeWechsel: Kopfwort wie auf der Seite, auch der Schritt von gefährde
 	assert.equal(anzeigeWechsel([{...ruhig, ticket: {zustand: 'eigene'}}])[0].ticket, 'pruefen');
 	// Ohne Plan (sehr alte Zeile): keine Ausnahme, Farbe aus der Ampel.
 	assert.deepEqual(anzeigeWechsel([{zeit: z(30), ankunft: {erwartet: z(180), ampel: 'knapp'}}])[0].kopf, {text: null, farbe: 'knapp'});
+});
+
+test('suchpauseText: von wann die Alternativen sind und ab wann wieder gesucht wird', () => {
+	const o = (min) => ({stand: z(min)});
+	assert.equal(suchpauseText({suchpause: false, alternativen: [o(0)]}), null);
+	assert.equal(suchpauseText({alternativen: []}), null);
+	const t = suchpauseText({suchpause: true, alternativen: [o(10)], weitere: [o(3), o(10)]});
+	assert.ok(t.includes(`zwischen ${uhr(z(3))} und ${uhr(z(10))} Uhr`), t);
+	assert.match(t, /Ab 0 Uhr wird wieder gesucht/);
+	assert.ok(suchpauseText({suchpause: true, alternativen: [o(10)]}).includes(`von ${uhr(z(10))} Uhr`));
+	assert.match(suchpauseText({suchpause: true, alternativen: [], weitere: []}), /Ab 0 Uhr/);
 });
