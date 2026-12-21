@@ -1,9 +1,7 @@
 // Wann sich die App per Push meldet. Reine Rechnung: aus der Lage und dem, was schon gemeldet wurde.
 // Die Wörter kommen aus der Deutung, damit Push und Seite dasselbe sagen. Die Anlässe leitet dieses Modul
 // aus der Lage selbst ab (nicht aus empfehlung().anlass, der nach einem Ereignis ohne Weiterfahrt wechselt).
-import {kopf, empfehlung, ticketZustand, stufeVon, SCHNELLER_EMPFEHLEN_MIN} from './deutung.js';
-
-const ms = (iso) => new Date(iso).getTime();
+import {kopf, empfehlung, ticketZustand, stufeVon, schnellsteAlternative} from './deutung.js';
 
 // Liefert die neuen Meldungen und die fortgeschriebene Liste der schon gemeldeten Schlüssel.
 export function meldungen(lage, gemeldet = []) {
@@ -49,9 +47,7 @@ export function meldungen(lage, gemeldet = []) {
 
 	// 4: schnellere erlaubte Verbindung, die die Empfehlung auch nennt: dieselbe Auswahl wie dort.
 	if (rat.anlass === 'schneller') {
-		const beste = (lage.alternativen ?? [])
-			.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && ['sicher', 'knapp'].includes(stufeVon(o)))
-			.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+		const beste = schnellsteAlternative(lage);
 		if (beste) melde(`schneller:${beste.abschnitte.map((a) => a.zug).join('>')}`, `${beste.gewinnMin} Minuten früher am Ziel`, ratText);
 	}
 	return {neu, gemeldet: [...schon].slice(-40)};

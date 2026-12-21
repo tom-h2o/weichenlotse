@@ -95,6 +95,12 @@ export function zugbindungZeilen(lage) {
 // Ab so vielen Minuten früherer Ankunft empfiehlt die Zeile eine erlaubte Alternative.
 export const SCHNELLER_EMPFEHLEN_MIN = 15;
 
+// Die erlaubte Alternative, die mindestens so viel früher ankommt und mindestens knapp erreichbar ist.
+// Empfehlung und Push wählen beide hier, damit sie dieselbe nennen.
+export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
+	.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
+	.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+
 const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
 const gleisText = (p) => p?.gleisAb ? `, Gleis ${p.gleisAb}` : '';
 const ms = (iso) => new Date(iso).getTime();
@@ -153,9 +159,7 @@ export function empfehlung(lage) {
 	}
 	if (a.geplatzt) return mit(KEINE_WEITERFAHRT, 'keine_weiterfahrt');
 
-	const schneller = (lage.alternativen ?? [])
-		.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
-		.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+	const schneller = schnellsteAlternative(lage);
 	if (schneller) {
 		const erster = schneller.abschnitte[0];
 		const amStart = hier?.status === 'kommt' && hier.von?.id === schneller.ausstieg?.id;

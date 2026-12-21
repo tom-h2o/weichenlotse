@@ -61,7 +61,7 @@ test('Zugbindung prüfen, aufgehoben, kurz davor; Handschalter meldet nicht', ()
 	assert.ok(p);
 	assert.match(p.schluessel, /^ticket:pruefen:/);
 	assert.match(p.text, /Im DB Navigator nachsehen/);
-	const kurz = meldungen(lageMit(reise(), laeufe(17), {}));
+	const kurz = meldungen(lageMit(reise(), laeufe(17)));
 	assert.ok(kurz.neu.some((m) => m.schluessel === 'ticket:kurz' && m.titel === 'Zugbindung kurz vor dem Fall'));
 	const bahn = {'ICE 1': {plan: z(120), zeit: z(141), ausfall: false}};
 	const auf = meldungen(lageMit(reise(), laeufe(0), {bahn}));
