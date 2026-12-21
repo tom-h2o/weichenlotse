@@ -13,6 +13,12 @@ export function meldungen(lage, gemeldet = []) {
 		neu.push({schluessel, titel, text});
 	};
 	if (lage.beendet) return {neu, gemeldet: [...schon]};
+	// Ist eine Rückfrage offen, steht sie auf der Seite anstelle der Empfehlung: Dann geht nur sie hinaus.
+	// Alles andere bleibt ungemeldet und kommt mit der Empfehlung der Runde nach der Antwort.
+	if (lage.frage) {
+		melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
+		return {neu, gemeldet: [...schon].slice(-40)};
+	}
 
 	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
@@ -51,7 +57,5 @@ export function meldungen(lage, gemeldet = []) {
 		if (beste) melde(`schneller:${beste.abschnitte.map((a) => a.zug).join('>')}`, `${beste.gewinnMin} Minuten früher am Ziel`, ratText);
 	}
 
-	// 5: Rückfrage nach einem unsicheren Umstieg.
-	if (lage.frage) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
 	return {neu, gemeldet: [...schon].slice(-40)};
 }

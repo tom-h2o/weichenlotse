@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {meldungen} from '../lib/melden.js';
 import {berechne} from '../lib/lage.js';
 import {empfehlung} from '../lib/deutung.js';
+import {fragenMerken} from '../lib/rueckfrage.js';
+import {uhr} from '../lib/zeit.js';
 import {reise, laeufe, suchen, jetzt, z} from './fixtures.js';
 
 const lageMit = (r, l, mehr = {}) => berechne({reise: r, laeufe: l, suchen: suchen(), bahn: {}, verlauf: [], jetzt, ...mehr});
@@ -102,4 +104,26 @@ test('Rückfrage meldet einmal mit eigenem Schlüssel', () => {
 	assert.equal(m[0].titel, 'Kurze Frage');
 	assert.equal(m[0].text, 'Sitzt du im RE 2?');
 	assert.equal(meldungen(l, a.gemeldet).neu.filter((x) => x.schluessel.startsWith('frage:')).length, 0);
+});
+
+test('offene Rückfrage: nur sie geht hinaus, das Ereignis folgt nach der Antwort mit der Empfehlung', () => {
+	const r = reise(false);
+	const zustand = {fragen: {}, antworten: {}, gemeldet: []};
+	const runde = (m) => {
+		const t = new Date(z(m)).getTime();
+		const l = berechne({reise: {...r, zustand}, laeufe: laeufe(20), suchen: suchen(), bahn: {}, verlauf: [], jetzt: t});
+		const g = meldungen(l, zustand.gemeldet);
+		zustand.gemeldet = g.gemeldet;
+		zustand.fragen = fragenMerken(zustand.fragen, l, t, zustand.antworten);
+		return {l, neu: g.neu};
+	};
+	runde(100);
+	const frage = runde(136);
+	assert.ok(frage.l.frage);
+	assert.deepEqual(frage.neu.map((m) => [m.titel, m.text]), [['Kurze Frage', 'Sitzt du im RE 2?']]);
+	zustand.antworten[frage.l.frage.schluessel] = 'nein';
+	const danach = runde(137);
+	const weg = danach.neu.find((m) => m.schluessel.startsWith('verpasst:'));
+	assert.ok(weg);
+	assert.equal(weg.text, 'RE 2 ist weg. Nimm RE 4 um ' + uhr(z(165)) + ' ab Bahnhof C.');
 });
