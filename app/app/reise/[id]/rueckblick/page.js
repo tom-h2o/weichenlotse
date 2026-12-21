@@ -15,7 +15,7 @@ import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
-const TICKET = {gilt: 'gilt', pruefen: 'laut Bahn wohl aufgehoben, zu prüfen', eigene: 'eigene Rechnung: aufgehoben', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
+const TICKET = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
 const ART = {
 	'ticket-zugeordnet': () => 'Ticket zugeordnet',
 	ticket: (d) => `Zugbindung: ${TICKET[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,

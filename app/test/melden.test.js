@@ -23,12 +23,10 @@ test('geplatzter Anschluss wird einmal gemeldet, auch wenn die Weiterfahrt wechs
 	assert.equal(b.neu.length, 0);
 });
 
-test('Zugbindung: kurz davor, eigene Rechnung, aufgehoben; Handschalter meldet nicht', () => {
+test('Zugbindung: kurz davor, aufgehoben; Handschalter meldet nicht', () => {
 	const kurz = meldungen(lage({ticket: {zustand: 'gilt', grund: 'Kurz davor: +17 Minuten, ab 20 fällt die Zugbindung'}}));
 	assert.equal(kurz.neu[0].schluessel, 'ticket:kurz');
-	const eigene = meldungen(lage({ticket: {zustand: 'eigene', grund: 'Erwartete Verspätung +22 Minuten'}}), kurz.gemeldet);
-	assert.equal(eigene.neu[0].schluessel, 'ticket:eigene');
-	const auf = meldungen(lage({ticket: {zustand: 'aufgehoben', grund: 'ICE 100 fällt aus'}}), eigene.gemeldet);
+	const auf = meldungen(lage({ticket: {zustand: 'aufgehoben', grund: 'ICE 100 fällt aus'}}), kurz.gemeldet);
 	assert.equal(auf.neu[0].schluessel, 'ticket:aufgehoben');
 	assert.equal(meldungen(lage({ticket: {zustand: 'aufgehoben', grund: 'von Hand', handschalter: true}})).neu.length, 0);
 });

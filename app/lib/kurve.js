@@ -13,7 +13,7 @@ const EREIGNIS = {
 	verpasst: (d) => `Anschluss verpasst${d?.bahnhof ? ` in ${d.bahnhof}` : ''}`,
 	angehaengt: (d) => d?.seite === 'davor' ? 'Vorn angehängt' : `Angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	handschalter: (d) => d?.an ? 'Zugbindung von Hand aufgehoben' : null,
-	ticket: (d) => d?.zu === 'aufgehoben' || d?.zu === 'eigene' ? 'Zugbindung aufgehoben' : null,
+	ticket: (d) => d?.zu === 'aufgehoben' ? 'Zugbindung aufgehoben' : null,
 	angekommen: () => 'Angekommen',
 };
 

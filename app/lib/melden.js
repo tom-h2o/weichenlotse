@@ -26,15 +26,14 @@ export function meldungen(lage, gemeldet = []) {
 		if (t.zustand === 'pruefen' && !schon.has(`bruch:${grund}`)) {
 			schon.add(`bruch:${grund}`);
 			melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen',
-				`${t.grund?.split('. Im DB Navigator')[0] ?? `Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar`}. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
+				`${t.grund?.split(/\. (?:Im DB Navigator|Zugbindung womöglich)/)[0] ?? `Anschluss in ${t.bahnhof} laut Bahn nicht erreichbar`}. Im DB Navigator nachsehen, ob die Zugbindung aufgehoben ist. ${ankunft}.${falls}`);
 		}
 		melde(`bruch:${grund}`, grund, `${hinweis.slice(grund.length + 2) || 'Bitte in die App schauen'}. ${ankunft}.${falls}`);
 	}
 
-	// 3: Zugbindung. "eigene" heißt: nach eigener Rechnung über der Schwelle, die Bahn sagt es noch nicht.
+	// 3: Zugbindung.
 	if (t.zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof}`, 'Zugbindung prüfen', `${t.grund}`);
 	if (t.zustand === 'aufgehoben' && !t.handschalter) melde('ticket:aufgehoben', 'Zugbindung aufgehoben', `${t.grund}. Fernzüge sind frei.`);
-	else if (t.zustand === 'eigene') melde('ticket:eigene', 'Zugbindung fällt voraussichtlich', `${t.grund}. Die Bahn meldet es noch nicht.`);
 	else if (t.zustand === 'gilt' && t.grund?.startsWith('Kurz davor')) melde('ticket:kurz', 'Zugbindung kurz vor dem Fall', t.grund);
 
 	// 4: schnellere erlaubte Verbindung, die mindestens "knapp" erreichbar ist. Nur die beste je Runde.

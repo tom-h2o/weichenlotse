@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
 
 // Ein kleiner erfundener Fahrplan. Zeiten als Minuten nach 12:00 UTC.
 const z = (min) => new Date(Date.UTC(2027, 1, 3, 12, 0) + min * 60000).toISOString();
@@ -132,16 +132,24 @@ test('Anschluss am Ticketziel ist nicht geschützt: keine Freigabe nach verpasst
 	assert.equal(l.alternativen.find((o) => o.abschnitte[0].zug === 'IC 7').vermerk, 'Zugbindung gilt');
 });
 
-test('Ticket bis zum Ziel: geplatzter Anschluss zählt, laut eigener Rechnung aufgehoben', () => {
+test('Ticket bis zum Ziel, Anschluss nicht erreichbar (eigene Rechnung): prüfen, Fernzüge gesperrt', () => {
 	// +16: In B ist der eigene Zug erst um 76 da, ICE 9 fährt dort um 80.
 	const s = suchen();
 	s[0].verbindungen = [{abschnitte: [leg('ICE 9', 't9', true, 'B', 80, 'E', 150)]}];
 	const l = berechne({reise: reise(false), laeufe: laeufe(16), suchen: s, bahn: {}, verlauf: [], jetzt});
 	assert.equal(l.ticket.eigeneVersp, 30);
-	assert.equal(l.ticket.zustand, 'eigene');
+	assert.equal(l.ticket.zustand, 'pruefen');
+	assert.equal(l.ticket.grund, 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar (eigene Rechnung). ' + PRUEFEN_TEXT);
 	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
-	assert.equal(ice.erlaubt, true);
-	assert.match(ice.vermerk, /eigener Rechnung/);
+	assert.equal(ice.erlaubt, false);
+	assert.equal(ice.vermerk, 'erst wenn die Zugbindung aufgehoben ist');
+});
+
+test('Deine Ankunft ab +20, Bahn weniger: prüfen', () => {
+	const l = berechne({reise: reise(false), laeufe: laeufe(0, 25), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.ticket.eigeneVersp, 25);
+	assert.equal(l.ticket.zustand, 'pruefen');
+	assert.equal(l.ticket.grund, 'Deine Ankunft laut App: +25 Minuten. ' + PRUEFEN_TEXT);
 });
 
 test('Prognose der Bahn ab 20 Minuten, Handschalter und Flexpreis geben Fernzüge frei', () => {
@@ -682,9 +690,13 @@ test('Gefährdeter Umstieg vor dem Bruch: gesucht wird an beiden', () => {
 });
 
 test('Anschluss laut Bahn nicht erreichbar: Zugbindung prüfen, frühestens der IC, frei nach verpasstem Anschluss', () => {
-	const l = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
+	// Beide Enden des Umstiegs von der Bahn: kein Zusatz „(eigene Rechnung)“.
+	const beideDb = laeufeDrei();
+	beideDb[2].halte[0] = {...beideDb[2].halte[0], quelle: 'bahn'};
+	const l = berechne({reise: reiseDrei(), laeufe: beideDb, suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
 	assert.equal(l.ticket.zustand, 'pruefen');
 	assert.equal(l.ticket.bahnhof, 'Bahnhof C');
+	assert.equal(l.ticket.grund, 'Anschluss in Bahnhof C voraussichtlich nicht erreichbar. ' + PRUEFEN_TEXT);
 	assert.equal(l.ankunft.geplatzt, true);
 	assert.equal(l.ankunft.erwartet, z(259));
 	assert.equal(l.ankunft.abweichungMin, 8);
@@ -711,7 +723,8 @@ test('nach Bestätigung mit dem Schalter: aufgehoben, oben der IC', () => {
 
 test('Bruch nur laut Transitous: eigene Rechnung, frühestens der IC nach verpasstem Anschluss', () => {
 	const l = berechne({reise: reiseDrei(), laeufe: laeufeDrei({quelle: 'transitous'}), suchen: sucheAbC, bahn: {}, verlauf: [], jetzt: jetztDrei});
-	assert.equal(l.ticket.zustand, 'eigene');
+	assert.equal(l.ticket.zustand, 'pruefen');
+	assert.match(l.ticket.grund, /nicht erreichbar \(eigene Rechnung\)\./);
 	assert.equal(l.ankunft.erwartet, z(259));
 	assert.equal(l.ankunft.fallsFrei, null);
 	assert.equal(l.ankunft.weiter.nachVerpassenFrei, true);

@@ -27,8 +27,8 @@ const ALT_MS = 7 * 60_000;
 
 const TICKET = {
 	gilt: 'Zugbindung gilt',
-	pruefen: 'Zugbindung wahrscheinlich aufgehoben',
-	eigene: 'Zugbindung laut eigener Rechnung aufgehoben',
+	pruefen: 'Zugbindung womöglich aufgehoben',
+	eigene: 'Zugbindung womöglich aufgehoben',
 	aufgehoben: 'Zugbindung aufgehoben',
 	flex: 'Flexpreis: keine Zugbindung',
 };

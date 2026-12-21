@@ -128,6 +128,7 @@ function option(v, sucheHalt, eigenAn, namen) {
 	};
 }
 
+export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben: im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.';
 const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 
 // Welche Züge einer Option das Ticket erlaubt.
@@ -136,8 +137,7 @@ const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 // erst mit aufgehobener Zugbindung erlaubt wäre, ist frei, sobald der Anschluss verpasst ist, vorher nicht (Q22).
 function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
 	if (!freiNachVerpassen || !gleicherHalt(opt.ausstieg, freiNachVerpassen)) return ticketErlaubt(opt, rechte);
-	const schonJetzt = ticketErlaubt(opt, {...rechte, ticketstand: rechte.ticketstand === 'eigene' ? 'gilt' : rechte.ticketstand});
-	if (!schonJetzt.erlaubt && ticketErlaubt(opt, {...rechte, ticketstand: 'aufgehoben'}).erlaubt) return {erlaubt: false, vermerk: FREI_NACH_VERPASSEN};
+	if (!ticketErlaubt(opt, rechte).erlaubt && ticketErlaubt(opt, {...rechte, ticketstand: 'aufgehoben'}).erlaubt) return {erlaubt: false, vermerk: FREI_NACH_VERPASSEN};
 	return ticketErlaubt(opt, rechte);
 }
 
@@ -146,19 +146,17 @@ function ticketErlaubt(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vo
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
 	let aufTicketstrecke = !hinterTicketziel;
 	const frei = ticket.art === 'flexpreis' || ticketstand === 'aufgehoben';
-	let vermerk = null;
 	let vorStart = Boolean(vorTicketstart);
 	for (const a of opt.abschnitte) {
 		if (vorStart && gleicherHalt(a.von, ticket.start)) vorStart = false;
 		if (a.fern) {
 			if (vorStart || !aufTicketstrecke) return {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'};
 			if (!frei && ticketstand === 'pruefen') return {erlaubt: false, vermerk: 'erst wenn die Zugbindung aufgehoben ist'};
-			if (!frei && ticketstand !== 'eigene') return {erlaubt: false, vermerk: 'Zugbindung gilt'};
-			if (!frei) vermerk = 'nur laut eigener Rechnung erlaubt';
+			if (!frei) return {erlaubt: false, vermerk: 'Zugbindung gilt'};
 		}
 		if (!ticketBisZiel && gleicherHalt(a.nach, ticket.ziel)) aufTicketstrecke = false;
 	}
-	return {erlaubt: true, vermerk};
+	return {erlaubt: true, vermerk: null};
 }
 
 // Die Tafeln der Bahn wissen manchmal mehr als der Zuglauf von Transitous: „Halt entfällt“, und ihre
@@ -432,7 +430,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN)
 		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
 
-	// Ticketstatus: gilt, prüfen (laut Bahn absehbar, bitte bestätigen), eigene Rechnung, aufgehoben, Flexpreis.
+	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
 	const ticket = reise.ticket;
 	const zielHalt = reise.zielHalt;
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
@@ -456,9 +454,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Ein fehlender Halt ist kein gemeldeter Ausfall: Die Zugbindung bestätigt man selbst im DB Navigator.
 	const ticketFehlt = plan.slice(iAktuell).find((p, k) => p.aufTicket && p.haltFehlt
 		&& (ticketBisZiel || iTicketEnde < 0 || iAktuell + k <= iTicketEnde));
-	// Kommt der Bruch aus Zeiten der Bahn, ist er so gut wie sicher. Aufheben muss die Bahn aber selbst:
-	// Das bestätigt man nach einem Blick in den DB Navigator mit dem Schalter.
-	const bruchLautBahn = Boolean(bruch) && (plan[iBruch].quelleAn === 'db' || plan[iBruch + 1].quelleAb === 'db');
+	// Aufheben muss die Bahn die Zugbindung selbst: Das bestätigt man nach einem Blick in den DB Navigator mit dem Schalter.
 
 	let ticketstand = 'gilt', ticketGrund = null;
 	if (ticket.art === 'flexpreis') {
@@ -476,13 +472,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticketstand = 'pruefen';
 		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`;
 	} else if (bruch && bruchVorTicketziel && !bruch.ausfall) {
-		if (bruchLautBahn) {
-			ticketstand = 'pruefen';
-			ticketGrund = `Anschluss in ${bahnhof.name} laut Bahn nicht erreichbar. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`;
-		} else {
-			ticketstand = 'eigene';
-			ticketGrund = `Anschluss in ${bahnhof.name} nicht erreichbar, gerechnet ohne Prognose der Bahn`;
-		}
+		ticketstand = 'pruefen';
+		ticketGrund = `Anschluss in ${bahnhof.name} voraussichtlich nicht erreichbar${umstiege[iBruch].lautBahn ? '' : ' (eigene Rechnung)'}. ${PRUEFEN_TEXT}`;
 	}
 
 	// Ein verpasster Anschluss, den das Ticket schützt (nicht vor dem ersten Ticketzug bei getrennten Fahrscheinen,
@@ -496,7 +487,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Oben zählt die schnellste Weiterfahrt, die das Ticket schon jetzt sicher erlaubt, oder am geschützten Anschluss
 	// nach dem Verpassen. Ist eine schnellere nur mit aufgehobener Zugbindung möglich, steht sie als „falls aufgehoben“ daneben.
 	const rechte = {ticket, zielHalt, hinterTicketziel, vorTicketstart};
-	const sicherErlaubt = (o) => erlaubnis(o, {...rechte, ticketstand: ticketstand === 'eigene' ? 'gilt' : ticketstand}).erlaubt;
+	const sicherErlaubt = (o) => erlaubnis(o, {...rechte, ticketstand}).erlaubt;
 	const nachVerpassenErlaubt = (o) => Boolean(freiNachVerpassen) && erlaubnis(o, {...rechte, ticketstand: 'aufgehoben'}).erlaubt;
 	const weiterOption = kandidaten.find((o) => sicherErlaubt(o) || nachVerpassenErlaubt(o)) ?? null;
 	const schnellste = kandidaten[0] ?? null;
@@ -526,7 +517,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		: ticketBisZiel || bruchVorTicketziel ? abweichung
 		: ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : abweichung;
 	if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN) {
-		ticketstand = 'eigene'; ticketGrund = hinweis ? `${hinweis}: +${eigeneVersp} Minuten` : `Erwartete Verspätung +${eigeneVersp} Minuten`;
+		ticketstand = 'pruefen'; ticketGrund = `Deine Ankunft laut App: +${eigeneVersp} Minuten. ${PRUEFEN_TEXT}`;
 	} else if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN - 5) {
 		ticketGrund = `Kurz davor: +${eigeneVersp} Minuten, ab ${ZUGBINDUNG_AB_MIN} fällt die Zugbindung`;
 	}
