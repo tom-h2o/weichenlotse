@@ -1,7 +1,7 @@
 // Wird alle 5 Minuten vom Zeitgeber aufgerufen und rechnet für jede aktive Reise eine Runde.
 // Ohne aktive Reise passiert nichts, und es wird keine Quelle abgefragt.
 import {after} from 'next/server';
-import {aktiveReisen, einstellungSchreiben} from '../../../lib/speicher.js';
+import {aktiveReisen, verwaisteReisen, reiseAendern, vermerken, einstellungSchreiben} from '../../../lib/speicher.js';
 import {runde} from '../../../lib/runde.js';
 import {istZeitgeber, person} from '../../../lib/zugang.js';
 
@@ -13,6 +13,11 @@ async function takt() {
 	if (!zeitgeber && !(await person())) return Response.json({fehler: 'kein Zugang'}, {status: 401});
 	// Nur der echte Zeitgeber zählt für die Statusseite, ein Aufruf von Hand soll einen toten Takt nicht verdecken.
 	if (zeitgeber) await einstellungSchreiben('takt', new Date().toISOString()).catch(() => null);
+	// Reisen, die ohne Ankunft offen blieben, enden hier. Sonst stünden sie für immer unter den laufenden.
+	for (const r of await verwaisteReisen()) {
+		const zu = await reiseAendern(r.id, {status: 'beendet'}, {nurFassung: r.fassung});
+		if (zu != null && !r.zustand.ankunft) await vermerken(r.id, 'ohne-ankunft', null);
+	}
 	const reisen = await aktiveReisen();
 	console.log(`takt: ${reisen.length} aktive Reise(n)`);
 	if (!reisen.length) return Response.json({aktiv: 0});

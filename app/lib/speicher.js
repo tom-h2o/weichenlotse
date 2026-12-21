@@ -37,6 +37,8 @@ const TABELLEN = [
 		daten jsonb not null,
 		zustand jsonb not null default '{}'::jsonb
 	)`,
+	// fassung steigt, wenn die Person etwas an der Reise ändert: Eine Runde, die davor begann, erkennt sich daran als überholt.
+	`alter table reisen add column if not exists fassung integer not null default 0`,
 	`create table if not exists lagen (
 		id bigserial primary key,
 		zeit timestamptz not null default now(),
@@ -99,7 +101,7 @@ const iso = (z) => z == null ? null : new Date(z).toISOString();
 const reise = (z) => z && {
 	id: z.id, person: z.person, angelegt: iso(z.angelegt), status: z.status, gelesenVon: z.gelesen_von,
 	start: z.start_name, ziel: z.ziel_name, abfahrt: iso(z.abfahrt), ankunft: iso(z.ankunft),
-	...z.daten, zustand: z.zustand ?? {},
+	...z.daten, zustand: z.zustand ?? {}, fassung: z.fassung ?? 0,
 };
 
 // daten: {abschnitte, startHalt, zielHalt, ticket}
@@ -118,40 +120,56 @@ export const reiseLaden = async (id, person) => reise((await q(
 export const reisenVon = async (person) => (await q(
 	`select * from reisen where person = $1 order by abfahrt desc limit 30`, [person])).map(reise);
 
+// So lange nach der Planankunft (der gebuchten oder der gewählten, je nachdem, welche später ist) wird beobachtet.
+export const NACHLAUF_STUNDEN = 8;
+const SCHLUSS = `greatest(ankunft, (daten->'abschnitte'->-1->>'planAn')::timestamptz) + interval '${NACHLAUF_STUNDEN} hours'`;
+
 // Reisen, die jetzt zu beobachten sind: ab 2 Stunden vor Abfahrt bis sie als beendet gelten.
 export const aktiveReisen = async (jetzt = new Date()) => (await q(
 	`select * from reisen where status = 'bereit'
-		and abfahrt - interval '2 hours' <= $1 and ankunft + interval '8 hours' >= $1
+		and abfahrt - interval '2 hours' <= $1 and ${SCHLUSS} >= $1
 		order by abfahrt`, [iso(jetzt)])).map(reise);
+// Reisen, die ohne Ankunft offen blieben, etwa weil der letzte Zug ausfiel und keine Alternative gewählt wurde.
+export const verwaisteReisen = async (jetzt = new Date()) => (await q(
+	`select * from reisen where status = 'bereit' and ${SCHLUSS} < $1`, [iso(jetzt)])).map(reise);
 
 // spalten: {start, ziel, abfahrt, ankunft}, wenn sich Start oder Ziel der Reise ändern (Anhängen).
-export async function reiseAendern(id, {status, daten, zustand, spalten}) {
+// nurFassung: nur schreiben, wenn die Reise noch diese Fassung hat. Neue daten erhöhen die Fassung, außer mit nachtrag
+// (eine Runde ergänzt Fahrt-IDs). Liefert die gültige Fassung, oder null, wenn nichts geschrieben wurde.
+// Alles in einer Anweisung: Eine Runde dazwischen sähe sonst neue Züge mit altem Zustand.
+export async function reiseAendern(id, {status, daten, zustand, spalten}, {nurFassung = null, nachtrag = false} = {}) {
+	const werte = [id], setzen = [];
+	const wert = (w) => `$${werte.push(w)}`;
 	if (spalten) {
-		await q(`update reisen set start_name = $2, ziel_name = $3, abfahrt = $4, ankunft = $5 where id = $1`,
-			[id, spalten.start, spalten.ziel, iso(spalten.abfahrt), iso(spalten.ankunft)]);
+		setzen.push(`start_name = ${wert(spalten.start)}`, `ziel_name = ${wert(spalten.ziel)}`,
+			`abfahrt = ${wert(iso(spalten.abfahrt))}`, `ankunft = ${wert(iso(spalten.ankunft))}`);
 	}
-	if (status) await q(`update reisen set status = $2 where id = $1`, [id, status]);
-	if (daten) await q(`update reisen set daten = $2::jsonb where id = $1`, [id, JSON.stringify(daten)]);
+	if (status) setzen.push(`status = ${wert(status)}`);
+	if (daten) setzen.push(`daten = ${wert(JSON.stringify(daten))}::jsonb`);
+	if (daten && !nachtrag) setzen.push('fassung = fassung + 1');
 	// Antworten auf die Rückfrage und den Handschalter setzt nur die Person (antwortSetzen, handschalterSetzen).
 	// Wer den ganzen Zustand schreibt, etwa eine Runde mit ihrer Kopie vom Anfang, lässt sie, wie sie in der
 	// Datenbank stehen: Sonst ginge eine Antwort verloren, die während der Runde kam.
 	if (zustand) {
-		await q(`update reisen set zustand = $2::jsonb
-			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter'))
-			where id = $1`, [id, JSON.stringify(zustand)]);
+		setzen.push(`zustand = ${wert(JSON.stringify(zustand))}::jsonb
+			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter'))`);
 	}
+	if (!setzen.length) return null;
+	const bedingung = nurFassung == null ? '' : ` and fassung = ${wert(nurFassung)}`;
+	return (await q(`update reisen set ${setzen.join(', ')} where id = $1${bedingung} returning fassung`, werte))[0]?.fassung ?? null;
 }
+export const fassungVon = async (id) => (await q(`select fassung from reisen where id = $1`, [id]))[0]?.fassung ?? null;
 
 // Eine Antwort auf die Rückfrage, ohne den übrigen Zustand anzufassen.
 export const antwortSetzen = (id, schluessel, antwort) => q(
-	`update reisen set zustand = zustand || jsonb_build_object('antworten',
+	`update reisen set fassung = fassung + 1, zustand = zustand || jsonb_build_object('antworten',
 		(case when jsonb_typeof(zustand->'antworten') = 'object' then zustand->'antworten' else '{}'::jsonb end)
 		|| jsonb_build_object($2::text, $3::text))
 	where id = $1`, [id, schluessel, antwort]);
 
 // Der Handschalter der Zugbindung, ohne den übrigen Zustand anzufassen.
 export const handschalterSetzen = (id, an) => q(
-	`update reisen set zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
+	`update reisen set fassung = fassung + 1, zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
 
 export const reiseLoeschen = async (id, person) => {
 	// Verlauf und Protokoll gehen nur mit, wenn die Reise wirklich dieser Person gehört.
@@ -166,6 +184,13 @@ export const lageSpeichern = (reiseId, dauerMs, lage, roh) => q(
 
 export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
 	`select zeit, lage from lagen where reise = $1 order by zeit desc limit $2`, [reiseId, anzahl]))
+	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
+
+// Die Verspätungen seit einem Zeitpunkt, für die Tendenz: nach der Zeit, nicht nach der Zahl der Runden, denn mit
+// offener Seite läuft jede Minute eine. Nur die beiden Zahlen, neueste zuerst.
+export const verspaetungenSeit = async (reiseId, seit) => (await q(
+	`select zeit, jsonb_build_object('zugVersp', lage->'zugVersp', 'abweichungMin', lage->'abweichungMin') as lage
+		from lagen where reise = $1 and zeit >= $2 order by zeit desc`, [reiseId, iso(seit)]))
 	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
 
 // Der Verlauf für den Rückblick, ohne die großen Rohdaten.
@@ -233,7 +258,17 @@ export const stand = async () => ({
 });
 
 // Zugänge und Einladungen. Übergeben werden immer Hashes, nie der Code selbst.
-export const personZuHash = async (h) => (await q(`select person from zugaenge where code_hash = $1`, [h]))[0]?.person ?? null;
+// Eine Anmeldung gilt so lange wie ihr Cookie. Der Code des Kurzbefehls läuft nicht ab, ein neuer ersetzt ihn.
+export const ANMELDUNG_TAGE = 400;
+export const personZuHash = async (h) => (await q(
+	`select person from zugaenge where code_hash = $1 and (zweck = 'kurzbefehl' or angelegt > now() - make_interval(days => $2))`, [h, ANMELDUNG_TAGE]))[0]?.person ?? null;
+// Abmelden: Der Code dieser Anmeldung gilt nicht mehr. Der Kurzbefehl behält seinen, auch wenn man sich mit ihm angemeldet hat.
+export const zugangBeenden = (h) => q(`delete from zugaenge where code_hash = $1 and zweck <> 'kurzbefehl'`, [h]);
+// Die übrigen Anmeldungen einer Person; h ist der Hash der eigenen.
+const ANDERE = `from zugaenge where person = $1 and zweck <> 'kurzbefehl' and code_hash <> $2`;
+export const andereZugaenge = async (person, h) => (await q(
+	`select count(*)::int as n ${ANDERE} and angelegt > now() - make_interval(days => $3)`, [person, h, ANMELDUNG_TAGE]))[0].n;
+export const andereZugaengeBeenden = (person, h) => q(`delete ${ANDERE}`, [person, h]);
 export const zugangAnlegen = (h, person, zweck) => q(`insert into zugaenge (code_hash, person, zweck) values ($1, $2, $3)`, [h, person, zweck]);
 export const zugaengeVon = (person) => q(`select zweck, angelegt from zugaenge where person = $1 order by angelegt`, [person]);
 export const zugaengeLoeschen = (person, zweck) => q(`delete from zugaenge where person = $1 and zweck = $2`, [person, zweck]);

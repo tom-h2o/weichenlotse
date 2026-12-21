@@ -2,6 +2,7 @@ import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
+import {gebuchteZuege} from '../../../../lib/anlegen.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {ticketAktion} from '../../../aktionen.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
@@ -24,7 +25,7 @@ export default async function Ticket({params}) {
 			<form action={ticketAktion.bind(null, id)}>
 				<h2>Welche Züge stehen auf dem Ticket?</h2>
 				<div className="karte">
-					{reise.abschnitte.map((a, i) => a.angehaengt ? (
+					{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
 						<div className="wahl" key={i}>
 							<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
 							<span>

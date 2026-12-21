@@ -223,13 +223,14 @@ test('empfehlung: Rückfrage und Reiseende', () => {
 	assert.equal(SCHNELLER_EMPFEHLEN_MIN, 15);
 });
 
-test('empfehlung: eigener Zug fällt aus', () => {
+test('empfehlung: eigener Zug fällt aus, man sitzt schon darin', () => {
 	const fall = laeufe(0);
 	fall[0] = {...fall[0], ausfall: true};
-	const e = empfehlung(lageMit(reise(), fall));
+	const drin = () => ({...reise(), zustand: {unterwegs: ['t1']}});
+	const e = empfehlung(lageMit(drin(), fall));
 	assert.equal(e.text, `ICE 1 fällt aus. Nimm RE 4 um ${uhr(z(165))} ab Bahnhof C.`);
 	assert.equal(e.anlass, 'ausfall');
-	const ohne = empfehlung(lageMit(reise(), fall, []));
+	const ohne = empfehlung(lageMit(drin(), fall, []));
 	assert.equal(ohne.text, 'ICE 1 fällt aus. Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.');
 	assert.equal(ohne.anlass, 'keine_weiterfahrt');
 });

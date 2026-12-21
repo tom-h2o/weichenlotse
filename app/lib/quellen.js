@@ -45,12 +45,18 @@ export function dhid(haltId) {
 
 const glatt = (name) => String(name || '').toLowerCase().replace(/hauptbahnhof/g, 'hbf').replace(/[^a-z0-9äöüß]/g, '');
 
-// Zwei Angaben meinen denselben Bahnhof: gleiche DHID oder gleicher Name.
+// Namen, die fast jede Stadt hat: Die Auskunft nennt manche Bahnhöfe nur „Hauptbahnhof“ (Stuttgart).
+const ALLERWELTSNAME = /^(hbf|bahnhof|bf|bhf|zob|busbahnhof)(tief|oben|unten)?$/;
+const kreis = (id) => id.split(':').slice(0, 2).join(':');
+
+// Zwei Angaben meinen denselben Bahnhof: gleiche DHID oder gleicher Name. Ein Bahnhof kann mehrere DHIDs haben
+// (Leipzig Hbf), deshalb zählt der Name auch bei verschiedenen. Ein Allerweltsname zählt nur im selben Kreis.
 export function gleicherHalt(a, b) {
 	if (!a || !b) return false;
 	const [da, db] = [dhid(a.id), dhid(b.id)];
 	if (da && db && da === db) return true;
-	return Boolean(a.name && b.name && glatt(a.name) === glatt(b.name));
+	if (!a.name || !b.name || glatt(a.name) !== glatt(b.name)) return false;
+	return !(da && db && ALLERWELTSNAME.test(glatt(a.name))) || kreis(da) === kreis(db);
 }
 
 // ---------- Transitous ----------

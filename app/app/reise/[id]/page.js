@@ -162,7 +162,13 @@ export default async function Reise({params}) {
 	let fehler = null;
 	if (jetzt >= beginn && (!letzte || jetzt - new Date(letzte.zeit).getTime() > FRISCH_MS)) {
 		try {
-			const r = await runde(reise);
+			let r = await runde(reise);
+			if (r.verworfen) {
+				// Währenddessen wurde die Reise geändert, etwa auf einem anderen Gerät: mit dem neuen Plan noch einmal.
+				reise = await reiseLaden(id, person);
+				if (!reise) redirect('/');
+				r = await runde(reise);
+			}
 			if (r.beendet) redirect(`/reise/${id}/rueckblick`);
 			letzte = {zeit: r.lage.zeit, lage: r.lage};
 		} catch (e) {
@@ -285,6 +291,7 @@ export default async function Reise({params}) {
 			<Einstiege reise={reise} />
 
 			<h2 id="alternativen">Alternativen</h2>
+			{lage.suchpause && <p className="karte warnung">Das Tageskontingent der Verbindungssuche ist aufgebraucht. Neue Alternativen gibt es erst morgen wieder, die Verspätungen bleiben aktuell.</p>}
 			{!lage.alternativen.length && <p className="karte leise">{(lage.inGefahr ?? lage.ankunft.geplatzt) ? 'Keine Weiterfahrt gefunden.' : 'Keine schnellere Verbindung. Du bist richtig unterwegs.'}</p>}
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>

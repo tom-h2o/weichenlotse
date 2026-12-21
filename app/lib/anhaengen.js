@@ -53,12 +53,13 @@ export function pruefeVerbindung(reise, seite, abschnitte) {
 	return null;
 }
 
-// Das Ticket bleibt, wie es ist: Anhängen verschiebt nur seine Grenze zum angehängten Stück.
+// Das Ticket bleibt, wie es ist: Anhängen verschiebt nur seine Grenze zum angehängten Stück. Seine Planankunft ist die
+// gebuchte, auch wenn inzwischen eine Alternative gewählt ist: Gegen sie rechnen Zugbindung und Entschädigung.
 function ticketNach(reise, seite, art, abschnitte) {
 	const t = reise.ticket;
 	if (art === 'anhaengen') {
 		return seite === 'danach'
-			? {...t, ziel: t.ziel ?? reise.zielHalt, planAn: t.ziel ? t.planAn : reise.abschnitte.at(-1).planAn}
+			? {...t, ziel: t.ziel ?? reise.zielHalt, planAn: t.planAn ?? (reise.planUrsprung ?? reise.abschnitte).at(-1).planAn}
 			: {...t, start: t.start ?? reise.startHalt};
 	}
 	return seite === 'danach'
@@ -75,7 +76,7 @@ function ergebnis(reise, abschnitte, planUrsprung, seite, art) {
 		spalten: {
 			start: startHalt.name, ziel: zielHalt.name,
 			abfahrt: seite === 'davor' ? erster.planAb : reise.abfahrt,
-			ankunft: seite === 'danach' ? letzter.planAn : reise.ankunft,
+			ankunft: seite === 'danach' ? planUrsprung.at(-1).planAn : reise.ankunft,
 		},
 	};
 }
