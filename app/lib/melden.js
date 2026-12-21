@@ -2,6 +2,7 @@
 // Die Wörter kommen aus der Deutung, damit Push und Seite dasselbe sagen. Die Anlässe leitet dieses Modul
 // aus der Lage selbst ab (nicht aus empfehlung().anlass, der nach einem Ereignis ohne Weiterfahrt wechselt).
 import {kopf, empfehlung, ticketZustand, stufeVon, schnellsteAlternative} from './deutung.js';
+import {PRUEFEN_TEXT, PRUEFEN_PUSH} from './lage.js';
 
 // Liefert die neuen Meldungen und die fortgeschriebene Liste der schon gemeldeten Schlüssel.
 export function meldungen(lage, gemeldet = []) {
@@ -47,7 +48,7 @@ export function meldungen(lage, gemeldet = []) {
 	// 3: Zugbindung.
 	const t = lage.ticket;
 	const zustand = ticketZustand(t);
-	if (zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof ?? 'ziel'}`, 'Zugbindung prüfen', t.grund);
+	if (zustand === 'pruefen') melde(`ticket:pruefen:${t.bahnhof ?? 'ziel'}`, 'Zugbindung prüfen', t.grund?.replace(PRUEFEN_TEXT, PRUEFEN_PUSH));
 	if (zustand === 'aufgehoben' && !t.handschalter) melde('ticket:aufgehoben', 'Zugbindung aufgehoben', `${t.grund}. Fernzüge sind frei.`);
 	else if (zustand === 'gilt' && t?.grund?.startsWith('Kurz davor')) melde('ticket:kurz', 'Zugbindung kurz vor dem Fall', t.grund);
 

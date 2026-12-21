@@ -142,6 +142,8 @@ function option(v, sucheHalt, eigenAn, namen) {
 }
 
 export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.';
+// In einer Push-Meldung gibt es kein „unten“: Bestätigt wird in der App.
+export const PRUEFEN_PUSH = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.';
 const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 
 // Welche Züge einer Option das Ticket erlaubt.
@@ -489,7 +491,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticketstand = 'aufgehoben'; ticketGrund = `Die Bahn erwartet ${ticketZug.zug} mit +${bahnVersp} Minuten in ${ticketZug.nach.name}`;
 	} else if (ticketFehlt) {
 		ticketstand = 'pruefen';
-		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. Im DB Navigator nachsehen und unten bestätigen, wenn die Zugbindung dort aufgehoben ist.`;
+		ticketGrund = `${ticketFehlt.zug} hält laut Bahn nicht in ${ticketFehlt.nach.name}. ${PRUEFEN_TEXT}`;
 	} else if (bruch && bruchVorTicketziel && !bruch.ausfall) {
 		ticketstand = 'pruefen';
 		ticketGrund = `Anschluss in ${bahnhof.name} voraussichtlich nicht erreichbar${umstiege[iBruch].lautBahn ? '' : ' (eigene Rechnung)'}. ${PRUEFEN_TEXT}`;

@@ -63,6 +63,9 @@ test('Zugbindung prüfen, aufgehoben, kurz davor; Handschalter meldet nicht', ()
 	assert.ok(p);
 	assert.match(p.schluessel, /^ticket:pruefen:/);
 	assert.match(p.text, /Im DB Navigator nachsehen/);
+	// Kein „unten“ in einer Push-Meldung.
+	assert.equal(p.text, 'Deine Ankunft laut App: +25 Minuten. Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.');
+	assert.doesNotMatch(p.text, /unten/);
 	const kurz = meldungen(lageMit(reise(), laeufe(17)));
 	assert.ok(kurz.neu.some((m) => m.schluessel === 'ticket:kurz' && m.titel === 'Zugbindung kurz vor dem Fall'));
 	const bahn = {'ICE 1': {plan: z(120), zeit: z(141), ausfall: false}};

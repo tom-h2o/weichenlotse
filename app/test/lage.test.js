@@ -478,7 +478,7 @@ test('Halt fehlt laut Bahn: Ausstieg entfällt, gesucht wird ab dem Halt davor, 
 	assert.equal(l.ankunft.geplatzt, true);
 	assert.equal(l.ticket.bahnhof, 'Bahnhof B');
 	assert.equal(l.ticket.zustand, 'pruefen');
-	assert.match(l.ticket.grund, /ICE 1 hält laut Bahn nicht in Bahnhof C/);
+	assert.equal(l.ticket.grund, 'ICE 1 hält laut Bahn nicht in Bahnhof C. ' + PRUEFEN_TEXT);
 	assert.match(l.ankunft.hinweis, /hält laut Bahn nicht in Bahnhof C/);
 	// ICE 9 ab B wäre schneller, aber erst mit aufgehobener Zugbindung.
 	assert.equal(l.ankunft.fallsFrei.zuege, 'ICE 9');
