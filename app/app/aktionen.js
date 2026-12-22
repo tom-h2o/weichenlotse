@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -124,6 +124,34 @@ export async function antwortAktion(id, schluessel, formular) {
 	}
 	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
+}
+
+// Anderer Zug, eingetippt: gilt wie „Anderer Zug …“ als „Nein“. Nach dem Neurechnen wird der Zug unter den
+// Verbindungen ab dem Bahnhof der Frage gesucht; ein Treffer wird übernommen wie mit „Die nehme ich“, auch ein
+// nicht erlaubter. Sonst geht es zu den Alternativen, mit der Eingabe für den Satz darüber. Die Eingabe wird
+// nicht gespeichert.
+const ZUG_EINGABE_MAX = 40;
+export async function zugEintippenAktion(id, schluessel, formular) {
+	const person = await verlangt();
+	let reise = await reiseLaden(id, person);
+	if (!reise) redirect(`/reise/${id}`);
+	const eingabe = String(formular?.get?.('zug') ?? '').trim().slice(0, ZUG_EINGABE_MAX);
+	const vorher = sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const folge = antwortFolge(reise.zustand?.fragen, schluessel, 'anders', vorher);
+	if (!folge) redirect(`/reise/${id}`);
+
+	await antwortSetzen(id, schluessel, folge.speichern);
+	await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, anders: true});
+	await neuRechnen(id);
+	if (!eingabe) redirect(`/reise/${id}#alternativen`);
+
+	reise = await reiseLaden(id, person);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const bahnhof = folge.frage.bahnhof?.name ?? folge.frage.bahnhof;
+	const option = lage ? zugFinden(lage, eingabe, Date.now(), {suchen: reise.zustand?.suchen, bahnhof, schluessel}) : null;
+	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
+	await option_uebernehmen(id, reise, lage, option);
+	redirect(`/reise/${id}`);
 }
 
 // „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.

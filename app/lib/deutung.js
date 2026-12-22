@@ -95,8 +95,19 @@ export function frageAnsicht(frage) {
 		kontext: grund && `${grund} Mit deiner Antwort rechnet die App weiter.`,
 		ja: 'Ja, drin',
 		nein: bahnhof ? `Nein, noch in ${bahnhof}` : 'Nein',
+		// Für Seiten von vor dem Eingabefeld.
 		anders: 'Anderer Zug …',
+		feld: 'Anderer Zug, z. B. RE 4',
+		uebernehmen: 'Übernehmen',
 	};
+}
+
+// Der eingetippte Zug fährt in keiner Verbindung ab dem Bahnhof der Frage. Die Eingabe getrimmt, höchstens 20 Zeichen.
+const ZUG_KURZ = 20;
+export function ZUG_FEHLT_TEXT(eingabe, bahnhof) {
+	const zeichen = [...String(eingabe ?? '').trim()];
+	const kurz = zeichen.length > ZUG_KURZ ? `${zeichen.slice(0, ZUG_KURZ).join('')}…` : zeichen.join('');
+	return bahnhof ? `${kurz} fährt in keiner gefundenen Verbindung ab ${bahnhof}. Wähle unten.` : `${kurz} fährt in keiner gefundenen Verbindung. Wähle unten.`;
 }
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';

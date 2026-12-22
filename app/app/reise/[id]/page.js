@@ -9,13 +9,13 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, ZUG_FEHLT_TEXT, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
-import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion} from '../../aktionen.js';
+import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 import {Knopf} from '../../knopf.js';
@@ -214,9 +214,12 @@ function Ticket({id, t, ansicht, bindung}) {
 	);
 }
 
-export default async function Reise({params}) {
+export default async function Reise({params, searchParams}) {
 	const person = await verlangt();
 	const {id} = await params;
+	// Nach einem eingetippten Zug ohne Treffer: die Eingabe, für den Satz über den Alternativen.
+	const zugParam = (await searchParams)?.zug;
+	const zugGetippt = typeof zugParam === 'string' && zugParam.trim() ? zugParam : null;
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
@@ -309,7 +312,11 @@ export default async function Reise({params}) {
 										<Knopf name="antwort" value="ja">{frage.ja}</Knopf>
 										<Knopf className="zweit" name="antwort" value="nein">{frage.nein}</Knopf>
 									</div>
-									<Knopf className="textknopf" name="antwort" value="anders">{frage.anders}</Knopf>
+								</form>
+								<form className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
+									<input name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
+										placeholder={frage.feld} aria-label={frage.feld} maxLength={40} />
+									<Knopf className="zweit">{frage.uebernehmen}</Knopf>
 								</form>
 							</>
 						) : (
@@ -379,6 +386,8 @@ export default async function Reise({params}) {
 			<Einstiege reise={reise} />
 
 			<h2 id="alternativen">Alternativen</h2>
+			{/* Bahnhof: wo der Plan nach dem „Nein“ reißt, also der Bahnhof der beantworteten Frage. */}
+			{zugGetippt && <p className="leise">{ZUG_FEHLT_TEXT(zugGetippt, lage.verpasst?.bahnhof ?? null)}</p>}
 			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
 			<Liste optionen={lage.alternativen ?? []} reiseId={id} lage={lage} leer={leer} />
 			{(lage.weitere ?? []).length > 0 && (

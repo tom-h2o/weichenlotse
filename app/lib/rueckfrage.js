@@ -1,5 +1,6 @@
 // Die Rückfrage nach unsicheren Umstiegen („Sitzt du im RE 2?“). Rein: ohne Netz und Datenbank.
 // Zustand in reise.zustand: fragen {schluessel: Frage}, antworten {schluessel: 'ja' | 'nein' | …}.
+import {gleicherHalt} from './quellen.js';
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
 // Die Weiterfahrt der Lage wechselt, sobald ihr Zug abgefahren ist. Die Runde läuft alle fünf Minuten: Die Spanne
@@ -128,4 +129,60 @@ export function antwortFolge(fragen, schluessel, antwort, lage) {
 	if (frage.art !== 'weiter' || antwort !== 'ja') return {frage, speichern: antwort, option: null};
 	const option = lage ? optionInLage(lage, frage.option) ?? frage.wahl ?? null : null;
 	return {frage, speichern: option ? 'ja' : null, option};
+}
+
+// Schlüssel eines Zugnamens zum Abgleich mit einer Eingabe: klein, ohne Leerzeichen; der ganze Name, der Teil vor
+// „(“ und die Nummer in Klammern. „RE4 (26414)“ → re4(26414), re4, 26414.
+const glatt = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, '');
+export function zugSchluessel(name) {
+	const ganz = glatt(name);
+	if (!ganz) return [];
+	const teile = ganz.includes('(') ? [ganz.split('(')[0], ganz.match(/\(([^)]+)\)/)?.[1]] : [];
+	return [...new Set([ganz, ...teile].filter(Boolean))];
+}
+
+// Der eingetippte Zug unter den Verbindungen ab dem Bahnhof der Frage: der erste Zug jeder Option der Lage.
+// Mehrere Treffer (Stundentakt): der, dessen Abfahrt jetzt am nächsten liegt. Kein Treffer: null.
+// Nach „Nein“ rechnet die Lage ab „jetzt“: Ein Zug, der dort schon abgefahren ist und in dem man sitzt, fehlt in
+// ihr. Deshalb zählen auch die gespeicherten Verbindungen der Suche ab diesem Bahnhof (suchen, bahnhof), sofern
+// ihr erster Zug nach der eigenen Ankunft dort fuhr. Der gefragte Zug selbst (schluessel) trifft nie.
+export function zugFinden(lage, eingabe, jetzt, {suchen = null, bahnhof = null, schluessel = null} = {}) {
+	const gesucht = glatt(eingabe);
+	if (!gesucht || !lage) return null;
+	const gefragt = schluessel ? (lage.plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === schluessel)?.tripId : null;
+	const istGefragt = (a) => Boolean(schluessel) && (frageSchluessel(a.zug, a.planAb) === schluessel || (gefragt && a.tripId === gefragt));
+	const folge = (o) => o.abschnitte.map((a) => a.tripId).join('+');
+	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])];
+	const bekannt = new Set(optionen.map(folge));
+	const kandidaten = [...optionen, ...ausSuche(lage, suchen, bahnhof).filter((o) => !bekannt.has(folge(o)))]
+		.filter((o) => o.abschnitte?.length && !istGefragt(o.abschnitte[0]) && zugSchluessel(o.abschnitte[0].zug).includes(gesucht));
+	const abstand = (o) => Math.abs(ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb) - jetzt);
+	return kandidaten.reduce((best, o) => !best || abstand(o) < abstand(best) ? o : best, null);
+}
+
+// Die gespeicherten Verbindungen ab dem Bahnhof als Optionen, so weit „Die nehme ich“ sie braucht.
+// Ohne Bewertung: Ampel und Erlaubnis sind unbekannt.
+function ausSuche(lage, suchen, bahnhof) {
+	if (!bahnhof) return [];
+	const halt = {name: bahnhof?.name ?? bahnhof};
+	const suche = Object.values(suchen ?? {}).find((s) => gleicherHalt(s?.halt, halt));
+	if (!suche) return [];
+	const bekannte = (lage.plan ?? []).flatMap((p) => [p.von, p.nach]).filter(Boolean);
+	const name = (id, n) => bekannte.find((h) => gleicherHalt(h, {id, name: n}))?.name ?? n;
+	const seit = (lage.plan ?? []).find((p) => gleicherHalt(p.nach, suche.halt))?.an;
+	return (suche.verbindungen ?? [])
+		.filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall))
+		.filter((v) => !seit || ms(v.abschnitte[0].ab ?? v.abschnitte[0].planAb) >= ms(seit))
+		.map((v) => ({
+			id: `${v.abschnitte.map((a) => a.tripId).join('+')}@${name(suche.halt.id, suche.halt.name)}`,
+			ausstieg: {id: suche.halt.id, name: name(suche.halt.id, suche.halt.name)},
+			abschnitte: v.abschnitte.map((a) => ({
+				zug: a.zug, fern: a.fern, tripId: a.tripId,
+				von: {id: a.vonId, name: name(a.vonId, a.von)}, nach: {id: a.nachId, name: name(a.nachId, a.nach)},
+				planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
+			})),
+			ankunft: v.abschnitte.at(-1).an,
+			ampel: null,
+			erlaubt: null,
+		}));
 }

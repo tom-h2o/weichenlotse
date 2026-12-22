@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
+import {berechne, uebernehmen} from '../lib/lage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster, zugSchluessel, zugFinden} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
-import {z, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
+import {z, H, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
 const lageZu = (versp, t = jetzt, zustand = {}) =>
 	berechne({reise: {...reise(false), zustand}, laeufe: laeufe(versp), suchen: suchen(), bahn: {}, verlauf: [], jetzt: t});
@@ -324,3 +324,76 @@ test('antwortFenster: solange der Zug im Plan nicht angekommen ist, sonst bis zu
 	assert.equal(antwortFenster(umstieg, null, um(150)), false);
 	assert.equal(antwortFenster(undefined, lage('läuft'), um(150)), false);
 });
+
+test('zugSchluessel: ganzer Name, Teil vor der Klammer, Nummer in der Klammer', () => {
+	assert.deepEqual(zugSchluessel('RE4 (26414)'), ['re4(26414)', 're4', '26414']);
+	assert.deepEqual(zugSchluessel('ICE 654'), ['ice654']);
+	assert.deepEqual(zugSchluessel('S 1'), ['s1']);
+	assert.deepEqual(zugSchluessel(''), []);
+	assert.deepEqual(zugSchluessel(null), []);
+});
+
+// Optionen ab Bahnhof C: erster Zug und dessen Abfahrt.
+const opt = (zug, ab, tripId, mehr = {}) => ({
+	id: `${tripId}@Bahnhof C`, ausstieg: H('C'), erlaubt: true, ankunft: z(ab + 45),
+	abschnitte: [{zug, tripId, von: H('C'), nach: H('E'), planAb: z(ab), ab: z(ab), planAn: z(ab + 45), an: z(ab + 45)}], ...mehr,
+});
+const um = (min) => new Date(z(min)).getTime();
+const lageMitZuegen = {
+	alternativen: [opt('RE4 (26414)', 140, 'a'), opt('ICE 654', 150, 'b')],
+	weitere: [opt('RE4 (26416)', 200, 'c'), opt('RB 7', 210, 'd', {erlaubt: false})],
+};
+
+test('zugFinden: Schreibweise egal, Nummer in Klammern trifft auch', () => {
+	const id = (eingabe, t = um(138)) => zugFinden(lageMitZuegen, eingabe, t)?.id ?? null;
+	for (const e of ['re 4', 'RE4', '26414', ' RE 4 ']) assert.equal(id(e), 'a@Bahnhof C', e);
+	assert.equal(id('ice654'), 'b@Bahnhof C');
+	assert.equal(id('ICE 654'), 'b@Bahnhof C');
+	assert.equal(id('26416'), 'c@Bahnhof C');
+});
+
+test('zugFinden: bei zwei gleichnamigen der mit der Abfahrt am nächsten an jetzt', () => {
+	assert.equal(zugFinden(lageMitZuegen, 'RE 4', um(195)).id, 'c@Bahnhof C');
+	assert.equal(zugFinden(lageMitZuegen, 'RE 4', um(160)).id, 'a@Bahnhof C');
+});
+
+test('zugFinden: Weitere und nicht erlaubte treffen auch, sonst null', () => {
+	assert.equal(zugFinden(lageMitZuegen, 'rb7', um(138)).id, 'd@Bahnhof C');
+	assert.equal(zugFinden(lageMitZuegen, 'rb7', um(138)).erlaubt, false);
+	for (const e of ['RE 7', '', '   ', null]) assert.equal(zugFinden(lageMitZuegen, e, um(138)), null, String(e));
+	assert.equal(zugFinden(null, 'RE 4', um(138)), null);
+	assert.equal(zugFinden({}, 'RE 4', um(138)), null);
+});
+
+// Nach „Nein“ zählt als Ankunft in C „jetzt“: Ein Zug, der dort schon abgefahren ist, fehlt in der Lage.
+// Die Suche ab C kennt ihn noch.
+const sucheC = {halt: H('C'), zeit: z(125), verbindungen: [
+	{abschnitte: [leg('RE 2', 't2', false, 'C', 135, 'E', 180)]},
+	{abschnitte: [leg('RE 3', 't3', false, 'C', 134, 'E', 185)]},
+	{abschnitte: [leg('RB 1', 'r1', false, 'C', 128, 'E', 175)]},
+	{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]},
+]};
+const kRe2 = frageSchluessel('RE 2', z(135));
+const lageNachNein = (t) => berechne({reise: {...reise(false), zustand: {antworten: {[kRe2]: 'nein'}}}, laeufe: laeufe(12), suchen: [sucheC], bahn: {}, verlauf: [], jetzt: t});
+
+test('zugFinden: ein in C schon abgefahrener Zug trifft über die Suche ab dort', () => {
+	const l = lageNachNein(um(140));
+	assert.equal(optionenMit(l, 'RE 3'), false);
+	const mehr = {suchen: {c: sucheC}, bahnhof: 'Bahnhof C', schluessel: kRe2};
+	const o = zugFinden(l, 'RE3', um(140), mehr);
+	assert.equal(o.abschnitte[0].zug, 'RE 3');
+	assert.deepEqual(o.ausstieg, H('C'));
+	assert.deepEqual([o.abschnitte[0].von, o.abschnitte[0].nach], [H('C'), H('E')]);
+	assert.equal(o.ankunft, z(185));
+	// Uebernehmbar wie eine Option der Lage.
+	assert.equal(uebernehmen({...reise(false), zustand: {}}, l, o).at(-1).zug, 'RE 3');
+	// Was die Lage selbst kennt, kommt aus der Lage.
+	assert.equal(zugFinden(l, 'RE 4', um(140), mehr), l.alternativen.find((x) => x.abschnitte[0].zug === 'RE 4'));
+	// Der gefragte Zug selbst und einer, der vor der eigenen Ankunft in C (132) fuhr, treffen nicht.
+	assert.equal(zugFinden(l, 'RE 2', um(140), mehr), null);
+	assert.equal(zugFinden(l, 'RB 1', um(140), mehr), null);
+	// Ohne Bahnhof oder ohne Suche dort: nur die Lage.
+	assert.equal(zugFinden(l, 'RE 3', um(140), {...mehr, bahnhof: 'Bahnhof B'}), null);
+	assert.equal(zugFinden(l, 'RE 3', um(140)), null);
+});
+const optionenMit = (l, zug) => [...l.alternativen, ...l.weitere].some((o) => o.abschnitte[0].zug === zug);

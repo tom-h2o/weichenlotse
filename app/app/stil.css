@@ -162,10 +162,15 @@ button.schalter-zeile:active { transform: none; }
 .empfehlung .antwort-zeile + form { margin-top: 0; }
 .antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; padding-inline: 0; }
 
-/* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
+/* Rückfrage: Ja und Nein nebeneinander, darunter ein anderer Zug zum Eintippen */
 .frage p.leise { margin-top: .3rem; }
 .antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .antworten button { min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
+/* Anderer Zug, eingetippt: Feld und Knopf in einer Zeile, das Feld wächst. Reicht die Breite nicht für den ganzen
+   Platzhalter (iPhone), steht der Knopf in voller Breite darunter. */
+.zug-eingabe { display: flex; flex-wrap: wrap; gap: 12px; }
+.zug-eingabe input[type=text] { flex: 999 1 13rem; min-width: 0; min-height: 48px; }
+.zug-eingabe button { flex: 1 0 auto; border-radius: 16px; }
 
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
