@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile} from '../lib/deutung.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -37,8 +37,13 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 				assert.ok(['sicher', 'knapp', 'gefaehrdet', 'nicht_erreichbar'].includes(stufeVon(o)), name);
 				const zeilen = alternativeZeilen(o, l);
 				assert.match(versatz(zeilen.versatzMin), /^[+−±]/);
-				assert.doesNotMatch(`${zeilen.an} ${zeilen.details} ${zeilen.eigen}`, /undefined|NaN|geplatzt/, name);
+				const neu = [...zeilen.pillen.map((p) => `${p.text} ${p.farbe}`), zeilen.grund, zeilen.knopf.text, zeilen.ausstieg].filter(Boolean).join(' ');
+				assert.doesNotMatch(`${zeilen.an} ${zeilen.details} ${zeilen.eigen} ${neu}`, /undefined|NaN|geplatzt/, name);
 			}
+		}
+		for (const liste of [l.alternativen, l.weitere ?? []]) {
+			const {erlaubt, gesperrt} = nachErlaubnis(liste);
+			assert.equal(erlaubt.length + gesperrt.length, liste.length, name);
 		}
 		assert.ok(['gilt', 'pruefen', 'aufgehoben', 'flex'].includes(ticketZustand(l.ticket)), name);
 		// Text der Liste, wenn sie leer ist: alte Lagen kennen nur geplatzt.

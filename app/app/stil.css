@@ -525,7 +525,10 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .klappe .rechts { display: inline-flex; align-items: center; gap: .35rem; }
 .klappe-zeichen { display: inline-grid; color: var(--leise); transition: transform .2s; }
 .klappe-zeichen svg { width: 16px; height: 16px; }
-.klappe[open] .klappe-zeichen { transform: rotate(90deg); }
+.klappe .klappe-zeichen { transform: rotate(90deg); }
+.klappe[open] .klappe-zeichen { transform: rotate(270deg); }
+.klappe .gross { font-size: inherit; }
+.gesperrt .gross { color: var(--leise); font-weight: 600; }
 .klappe .weg { margin: .15rem 0 .2rem; }
 .klappe form { margin-top: .9rem; }
 @media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }

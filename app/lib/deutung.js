@@ -236,8 +236,20 @@ export function alternativenLeer(lage) {
 // Ab diesem Alter der Suche, gemessen an der Runde, steht dabei, wann eine Alternative gefunden wurde.
 export const ALT_GEFUNDEN_MIN = 10;
 
-// Was eine Alternative über sich sagt: Ankunft am Ziel, Versatz gegen den Plan, Detailzeile und eigene Zeit am Ausstieg.
+// Die Zwischenüberschrift über den Alternativen, die das Ticket nicht erlaubt, aus welchem Grund auch immer.
+export const GESPERRT_TITEL = 'Nur ohne Zugbindung';
+
+// Erlaubte in ihrer Ordnung, nicht erlaubte nach Ankunft.
+export const nachErlaubnis = (liste) => ({
+	erlaubt: liste.filter((o) => o.erlaubt),
+	gesperrt: liste.filter((o) => !o.erlaubt).sort((a, b) => ms(a.ankunft) - ms(b.ankunft)),
+});
+
+// Was eine Alternative über sich sagt: Plaketten, Grund, Ankunft am Ziel, Versatz gegen den Plan, Detailzeile,
+// eigene Zeit am Ausstieg und der Knopf. Nicht erlaubte nennen ihren Ausstieg selbst, sie stehen in keiner Gruppe.
 export function alternativeZeilen(o, lage) {
+	const stufe = stufeVon(o);
+	const stufenWort = STUFE_PILLE[stufe] ?? stufe;
 	const details = [
 		`${o.pufferMin} min Puffer`,
 		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
@@ -246,6 +258,11 @@ export function alternativeZeilen(o, lage) {
 		o.stand && minuten(lage.zeit, o.stand) >= ALT_GEFUNDEN_MIN && `gefunden um ${uhr(o.stand)}`,
 	].filter(Boolean).join(' · ');
 	return {
+		pillen: o.erlaubt ? [{text: stufenWort, farbe: o.ampel}]
+			: [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: stufenWort, farbe: 'unbekannt'}],
+		grund: o.erlaubt ? o.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${o.vermerk}`,
+		knopf: o.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
+		ausstieg: o.erlaubt ? null : `Aussteigen in ${o.ausstieg.name}`,
 		an: `an ${lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
 		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
 		details,

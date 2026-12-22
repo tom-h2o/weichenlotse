@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -678,4 +678,47 @@ test('antwortZeile: bei zwei Antworten zählt die spätere Abfahrt', () => {
 	for (const antworten of [{spaet: 'nein', frueh: 'ja'}, {frueh: 'ja', spaet: 'nein'}]) {
 		assert.equal(antwortZeile({fragen, antworten}, lageAntwort()).schluessel, 'spaet');
 	}
+});
+
+const zuege = (liste) => liste.map((o) => o.abschnitte[0].zug);
+
+test('nachErlaubnis: sichere Reise', () => {
+	const {erlaubt, gesperrt} = nachErlaubnis(lageMit(reise(), laeufe(0)).alternativen);
+	assert.deepEqual(erlaubt, []);
+	assert.deepEqual(zuege(gesperrt), ['ICE 9']);
+	assert.equal(GESPERRT_TITEL, 'Nur ohne Zugbindung');
+});
+
+test('nachErlaubnis: erlaubte behalten die Ordnung, nicht erlaubte nach Ankunft', () => {
+	const o = (id, erlaubt, min) => ({id, erlaubt, ankunft: z(min)});
+	const {erlaubt, gesperrt} = nachErlaubnis([o(1, true, 300), o(2, false, 250), o(3, true, 200), o(4, false, 220)]);
+	assert.deepEqual(erlaubt.map((x) => x.id), [1, 3]);
+	assert.deepEqual(gesperrt.map((x) => x.id), [4, 2]);
+});
+
+test('alternativeZeilen: nicht erlaubt', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const x = alternativeZeilen(nachErlaubnis(l.alternativen).gesperrt[0], l);
+	assert.deepEqual(x.pillen, [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: 'sicher', farbe: 'unbekannt'}]);
+	assert.equal(x.grund, 'Mit diesem Ticket nicht erlaubt: Zugbindung gilt');
+	assert.deepEqual(x.knopf, {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true});
+	assert.equal(x.ausstieg, 'Aussteigen in Bahnhof B');
+});
+
+test('alternativeZeilen: erlaubt', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const o = l.weitere.find((x) => x.abschnitte[0].zug === 'RE 4');
+	const x = alternativeZeilen(o, l);
+	assert.deepEqual(x.pillen, [{text: STUFE_PILLE[stufeVon(o)], farbe: o.ampel}]);
+	assert.equal(x.grund, null);
+	assert.deepEqual(x.knopf, {text: 'Die nehme ich', zweit: false});
+	assert.equal(x.ausstieg, null);
+	assert.equal(alternativeZeilen({...o, vermerk: 'x', erlaubt: true}, l).grund, 'x');
+});
+
+test('nachErlaubnis: erst nach verpasstem Anschluss frei', () => {
+	const l = lageMit(reise(false), laeufe(16), sucheQ22());
+	const ic = nachErlaubnis(l.alternativen).gesperrt.find((o) => o.abschnitte[0].zug === 'IC 7');
+	assert.ok(ic);
+	assert.match(alternativeZeilen(ic, l).grund, /frei, sobald der Anschluss verpasst ist$/);
 });
