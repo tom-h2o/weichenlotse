@@ -163,6 +163,10 @@ export function standZeile(zeit, jetzt, fehler) {
 	};
 }
 
+// Im Blatt, wenn es den Halt nach einer Neuberechnung nicht mehr gibt. Die volle Seite leitet stattdessen um.
+export const HALT_FEHLT_TITEL = 'Halt';
+export const HALT_FEHLT_TEXT = 'Diesen Halt gibt es im aktuellen Plan nicht mehr.';
+
 // Die Ankunftskarte: geplant, Abstand, und was rechts steht, ohne etwas als gewählt auszugeben, was es nicht ist.
 export function ankunftsKarte(lage) {
 	const a = lage.ankunft;
@@ -192,6 +196,10 @@ export function ankunftsKarte(lage) {
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
+		// „geplant“ nur, wenn die große Zeit in der angezeigten Uhrzeit abweicht oder offen ist; „pünktlich“ nur bei bekanntem
+		// Versatz 0 und nie neben „frühestens“.
+		geplantZeigen: a.plan != null && (rechts.art === 'offen' || rechts.zeit == null || uhr(rechts.zeit) !== uhr(a.plan)),
+		puenktlich: a.abweichungMin === 0 && rechts.art !== 'offen' && rechts.art !== 'fruehestens' && rechts.zeit != null,
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
@@ -430,11 +438,11 @@ export function suchpauseText(lage) {
 }
 
 // Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
-export const QUELLEN = {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
-export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
+export const QUELLEN = {db: 'Bahn', transitous: 'Transitous', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Transitous“ ist Echtzeit von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
 
-// Bei den Zwischenhalten steht das Zeichen nur, wenn es von dem des Zugs abweicht.
-export const quelleAmHalt = (halt, zug) => halt.quelle !== zug.quelle ? halt.quelle ?? null : null;
+// Jeder Zwischenhalt trägt sein eigenes Zeichen, auch wenn es mit dem des Zugs übereinstimmt. Alte Halte ohne Quelle: null.
+export const quelleAmHalt = (halt) => halt.quelle ?? null;
 
 export const zwischenhalteText = (anzahl, richtung) =>
 	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;

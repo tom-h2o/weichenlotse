@@ -12,6 +12,7 @@ import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js'
 import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
+import Aufklapper from '../../aufklapper.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion} from '../../aktionen.js';
@@ -25,9 +26,11 @@ export const maxDuration = 60;
 // Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
 const FRISCH_MS = 60_000;
 
-// „ab …“ oder „an …“ eines Zugs: im aktuellen Plan führt die ganze Zeile zur Seite des Halts.
+// „ab …“ oder „an …“ eines Zugs: im aktuellen Plan öffnet die ganze Zeile den Halt als Blatt.
+// scroll={false} an allen Halt-Links: Die Reise bleibt stehen. Sonst bliebe Next mit dem Scrollen auf den Inhalt
+// des Blatts hängen (beim Öffnen ist das <dialog> noch zu) und holte es beim nächsten Auffrischen nach.
 const HaltZeile = ({href, children}) => href
-	? <Link className="halt haltzeile" href={href}><span>{children}</span><WeiterSymbol /></Link>
+	? <Link className="halt haltzeile" href={href} scroll={false}><span>{children}</span><WeiterSymbol /></Link>
 	: <span className="halt">{children}</span>;
 const PFEIL = {steigt: ['↑', 'Prognose steigt'], sinkt: ['↓', 'Prognose sinkt']};
 const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}>{PFEIL[r][0]}</span> : null;
@@ -64,8 +67,7 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
 			{p.halte?.length > 2 && (
-				<details className="halt strecke">
-					<summary>{zwischenhalteText(p.halte.length - 2, p.richtung)}</summary>
+				<Aufklapper className="halt strecke" titel={zwischenhalteText(p.halte.length - 2, p.richtung)}>
 					<ol>
 						{p.halte.map((h, i) => {
 							const href = haltLink(i);
@@ -77,12 +79,12 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 							);
 							return (
 								<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-									{href ? <Link className="haltzeile" href={href}>{zeile}<WeiterSymbol /></Link> : zeile}
+									{href ? <Link className="haltzeile" href={href} scroll={false}>{zeile}<WeiterSymbol /></Link> : zeile}
 								</li>
 							);
 						})}
 					</ol>
-				</details>
+				</Aufklapper>
 			)}
 		</div>
 	);
@@ -275,6 +277,7 @@ export default async function Reise({params}) {
 
 	const stand = standZeile(lage.zeit, jetzt, fehler);
 	const karte = ankunftsKarte(lage);
+	const offen = karte.rechts.art === 'offen' || !karte.rechts.zeit;
 	// Voll steht die Ticketkarte über dem Plan, sonst darunter.
 	const ansicht = ticketAnsicht(lage);
 	const ticket = <Ticket id={id} t={lage.ticket} ansicht={ansicht} bindung={zugbindungZeilen(lage)} />;
@@ -323,18 +326,21 @@ export default async function Reise({params}) {
 			<section aria-label="Ankunft">
 				<div className={`karte ankunft ${karte.kopf.farbe}`}>
 					<div className="zeile kopfzeile">
-						<small>Ankunft {reise.ziel} · <span className={stand.alt ? 'spaet' : ''}>{stand.text}</span></small>
-						{karte.pille.wort && (
-							<div className="kopf-wort">
-								<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>
-								{karte.pille.zusatz && <div className="leise">{karte.pille.zusatz}</div>}
-							</div>
-						)}
+						<small>Ankunft {reise.ziel}</small>
+						<small className={stand.alt ? 'spaet' : ''}>{stand.text}</small>
 					</div>
-					<div className="leise geplant">geplant {uhr(karte.geplant)} {karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}</div>
 					<div className="zeit">
-						{karte.rechts.art === 'offen' || !karte.rechts.zeit ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
+						{offen ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
+						{!offen && karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}
+						{karte.puenktlich && <span className="leise">pünktlich</span>}
 					</div>
+					{karte.geplantZeigen && <div className="leise geplant">geplant {uhr(karte.geplant)}</div>}
+					{karte.pille.wort && (
+						<div className="stufe">
+							<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>
+							{karte.pille.zusatz && <span className="leise">{karte.pille.zusatz}</span>}
+						</div>
+					)}
 					{karte.unter && <div className="leise">{karte.unter}</div>}
 					{karte.planB && <div className="falls">{karte.planB}</div>}
 					{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}
