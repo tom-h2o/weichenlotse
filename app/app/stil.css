@@ -181,7 +181,7 @@ button.schalter-zeile:active { transform: none; }
 .versatz.spaet { background: var(--unw-grund); color: var(--unw); }
 .versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
 .ankunft .zeit .offen { color: var(--unw); }
-.ankunft .geplant { margin: -.1rem 0 .5rem; font-variant-numeric: tabular-nums; }
+.ankunft .rechnung { display: inline-block; min-width: 9rem; margin: .2rem 0 .45rem; padding-bottom: .35rem; border-bottom: 1px solid var(--linie); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .ankunft .stufe { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; margin: .35rem 0; }
 .ankunft .stufe .ampel { white-space: normal; text-wrap: balance; }
 .ankunft .falls { margin: .35rem 0; }

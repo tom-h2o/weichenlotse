@@ -137,12 +137,12 @@ test('ankunftsKarte: ohne bekannte Abweichung nie pünktlich', () => {
 	}
 });
 
-test('ankunftsKarte: Zeile unter der Zeit hängt die Abweichung an den Plan', () => {
+test('ankunftsKarte: Rechnung über der Zeit, geplant plus Abweichung', () => {
 	const spaet = ankunftsKarte(lageMit(reise(), laeufe(16)));
-	assert.deepEqual(spaet.planZeile, {geplant: `geplant ${uhr(spaet.geplant)}`, abweichung: {text: `${spaet.versatzMin} min später`, art: 'spaet'}});
+	assert.deepEqual(spaet.planZeile, {geplant: `geplant ${uhr(spaet.geplant)}`, abweichung: {text: `+${spaet.versatzMin} min`, art: 'spaet'}});
 	const l = lageMit(reise(), laeufe(0));
 	const frueh = ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet: new Date(new Date(l.ankunft.plan).getTime() - 3 * 60000).toISOString(), abweichungMin: -3}});
-	assert.deepEqual(frueh.planZeile.abweichung, {text: '3 min früher', art: 'frueh'});
+	assert.deepEqual(frueh.planZeile.abweichung, {text: '−3 min', art: 'frueh'});
 	assert.deepEqual(ankunftsKarte(l).planZeile, {geplant: null, abweichung: {text: 'pünktlich', art: 'puenktlich'}});
 });
 

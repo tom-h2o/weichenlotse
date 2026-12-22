@@ -198,11 +198,11 @@ export function ankunftsKarte(lage) {
 	const offen = rechts.art === 'offen' || rechts.zeit == null;
 	const geplantZeigen = a.plan != null && (offen || uhr(rechts.zeit) !== uhr(a.plan));
 	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens';
-	// Die Zeile unter der großen Zeit: Die Abweichung hängt am Plan, nicht an der großen Zeit,
-	// damit niemand sie auf die große Zeit draufrechnet.
+	// Über der großen Zeit steht die Rechnung: geplant, darunter die Abweichung, darunter groß das Ergebnis.
+	// So liest niemand die Abweichung als Zuschlag auf die große Zeit.
 	const min = a.abweichungMin;
 	const abweichung = puenktlich ? {text: 'pünktlich', art: 'puenktlich'}
-		: geplantZeigen && !offen && min ? {text: `${Math.abs(min)} min ${min > 0 ? 'später' : 'früher'}`, art: min > 0 ? 'spaet' : 'frueh'}
+		: geplantZeigen && !offen && min ? {text: `${min > 0 ? '+' : '−'}${Math.abs(min)} min`, art: min > 0 ? 'spaet' : 'frueh'}
 			: null;
 	const planZeile = puenktlich ? {geplant: null, abweichung}
 		: geplantZeigen ? {geplant: `geplant ${uhr(a.plan)}`, abweichung}
