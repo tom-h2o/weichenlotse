@@ -331,10 +331,14 @@ export default async function Reise({params}) {
 					</div>
 					<div className="zeit">
 						{offen ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
-						{!offen && karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}
-						{karte.puenktlich && <span className="leise">pünktlich</span>}
 					</div>
-					{karte.geplantZeigen && <div className="leise geplant">geplant {uhr(karte.geplant)}</div>}
+					{karte.planZeile && (
+						<div className="geplant">
+							{karte.planZeile.geplant && <span className="leise">{karte.planZeile.geplant}</span>}
+							{karte.planZeile.geplant && karte.planZeile.abweichung && <span className="leise"> · </span>}
+							{karte.planZeile.abweichung && <span className={karte.planZeile.abweichung.art === 'spaet' ? 'spaet' : 'frueh'}>{karte.planZeile.abweichung.text}</span>}
+						</div>
+					)}
 					{karte.pille.wort && (
 						<div className="stufe">
 							<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>

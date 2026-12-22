@@ -178,11 +178,10 @@ button.schalter-zeile:active { transform: none; }
 .ankunft .kopfzeile small.spaet { color: var(--unw); }
 .ankunft .zeit { font-size: 3.6rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: .45rem; }
 .ankunft .zeit small { display: block; font-size: .85rem; font-weight: 600; letter-spacing: 0; color: var(--leise); margin-bottom: .3rem; }
-.ankunft .zeit .versatz { display: inline-block; vertical-align: .55em; margin-left: .35rem; padding: .1rem .55rem; border-radius: 999px; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
 .versatz.spaet { background: var(--unw-grund); color: var(--unw); }
 .versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
 .ankunft .zeit .offen { color: var(--unw); }
-.ankunft .zeit .leise { display: inline-block; vertical-align: .55em; margin-left: .35rem; font-weight: 600; letter-spacing: 0; }
+.ankunft .geplant { margin: -.1rem 0 .5rem; font-variant-numeric: tabular-nums; }
 .ankunft .stufe { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; margin: .35rem 0; }
 .ankunft .stufe .ampel { white-space: normal; text-wrap: balance; }
 .ankunft .falls { margin: .35rem 0; }
