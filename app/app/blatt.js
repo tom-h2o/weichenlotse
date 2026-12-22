@@ -31,8 +31,11 @@ export default function Blatt({titelId, children}) {
 
 	useEffect(() => {
 		const d = dialog.current;
+		zu.current = false;
 		if (!d.open) d.showModal();
-		return () => { clearTimeout(weg.current); d.close(); };
+		// Erst als geschlossen merken, dann schließen: Das close-Ereignis beim Aushängen (etwa nach Zurück im Browser)
+		// darf nicht noch einmal zurück gehen.
+		return () => { zu.current = true; clearTimeout(weg.current); d.close(); };
 	}, []);
 
 	// Wischen. Touch-Ereignisse statt Pointer-Ereignissen: Bei einem Touch-Zug übernimmt der Browser sonst das
@@ -111,6 +114,10 @@ export default function Blatt({titelId, children}) {
 	return (
 		<dialog ref={dialog} className="blatt" aria-labelledby={titelId}
 			onCancel={(e) => { e.preventDefault(); schliessen(); }}
+			// Der Browser kann das <dialog> auch ohne cancel schließen (Zurück-Geste unter Android ohne vorherigen Tipp).
+			// Dann ebenfalls zurück, sonst bliebe die Adresse beim Halt und das Blatt unsichtbar eingehängt.
+			// Steht es schon wieder offen (Effekt doppelt im Strict Mode), gilt das verspätete close nicht.
+			onClose={(e) => { if (!zu.current && !e.currentTarget.open) schliessen(); }}
 			// Ein Tipp auf den dunklen Rand trifft das <dialog> selbst. Nach einem Zug am Blatt zählt er nicht.
 			onClick={(e) => { if (e.target === e.currentTarget && !gezogen.current) schliessen(); gezogen.current = false; }}>
 			<div className="blatt-leiste">
