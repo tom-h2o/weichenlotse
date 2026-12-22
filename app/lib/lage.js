@@ -69,7 +69,8 @@ function abschnittLage(a, lauf, jetzt, drin = false) {
 	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
 		const letzter = i === alle.length - 1;
 		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
-		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
+		const zeit = (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit;
+		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit, an: h.an ?? h.planAn ?? zeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
 	}) : [];
 	return {
 		halte: strecke,
@@ -133,6 +134,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,
 		ausstieg: {id: sucheHalt.id, name: sucheHalt.name},
 		eigenAn,
+		seit,
 		abschnitte: v.abschnitte.map((a) => ({
 			zug: a.zug, fern: a.fern, tripId: a.tripId,
 			von: {id: a.vonId, name: namen(a.vonId, a.von)}, nach: {id: a.nachId, name: namen(a.nachId, a.nach)},
@@ -592,7 +594,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		const umstiegePlan = plan.length - 1 - o.ab.iBasis;
 		const kostet = o.spaeter ? minuten(o.spaeter, o.ankunft) : null;
 		return {
-			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, abschnitte: o.abschnitte,
+			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, seit: o.seit, abschnitte: o.abschnitte,
 			ankunft: o.ankunft, gewinnMin: erwartet ? minuten(erwartet, o.ankunft) : null,
 			pufferMin: o.pufferMin, ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
 			zusatzUmstiege: Math.max(0, umstiegeOption - umstiegePlan),

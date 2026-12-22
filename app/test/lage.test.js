@@ -1037,3 +1037,20 @@ test('Ticketziel erreicht: ein Anschluss danach verpasst ändert daran nichts', 
 	assert.ok(l.verpasst);
 	assert.equal(l.ticket.zielErreicht, true);
 });
+
+test('Option am Bahnhof, an dem man steht, trägt seit', () => {
+	const s = [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}];
+	const l = berechne({reise: reise(), laeufe: laeufe(25), suchen: s, bahn: {}, verlauf: [], jetzt: Date.parse(z(150))});
+	const re4 = [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'RE 4');
+	assert.equal(re4.seit, z(145));
+	const frueh = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const alle = [...frueh.alternativen, ...frueh.weitere];
+	assert.ok(alle.length);
+	for (const o of alle) assert.equal(o.seit, null);
+});
+
+test('Halte tragen ihre Ankunft', () => {
+	const l = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[0].halte[1].an, z(60));
+	assert.equal(l.plan[0].halte[1].zeit, z(62));
+});

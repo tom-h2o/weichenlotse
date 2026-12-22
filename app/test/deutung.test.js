@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -569,4 +569,56 @@ test('planAnzeige: Plan hält', () => {
 	const l = lageMit(reise(), laeufe(0));
 	assert.deepEqual(planAnzeige(l).abschnitte.map((x) => x.fahrt), l.plan.map((p) => p.status === 'läuft' && !p.ausfall));
 	assert.deepEqual(planAnzeige(l).abschnitte.map((x) => x.fahrt), [true, false]);
+});
+
+const ice9 = (l) => [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'ICE 9');
+
+test('alternativenLeer', () => {
+	const l = lageMit(reise(), laeufe(0));
+	assert.deepEqual(l.alternativen.map((o) => o.erlaubt), [false], 'nur der gesperrte ICE 9');
+	assert.equal(alternativenLeer(l), 'Keine schnellere Verbindung. Du bist richtig unterwegs.');
+	assert.equal(alternativenLeer(lageMit(reise(true, 'flexpreis'), laeufe(0))), null);
+	assert.equal(alternativenLeer(lageMit(reise(), laeufe(16), [])), 'Keine Weiterfahrt gefunden.');
+	assert.equal(alternativenLeer({...l, inGefahr: true}), 'Keine erlaubte Weiterfahrt gefunden.');
+	assert.equal(alternativenLeer({...l, frage: {art: 'umstieg', zug: 'RE 2', text: 'Sitzt du im RE 2?'}}), 'Erst die Frage oben beantworten, dann rechnet die App weiter.');
+});
+
+test('ankunftsKarte: Vorbehalt während der Rückfrage', () => {
+	const l = lageMit(reise(), laeufe(12));
+	const mit = (art) => ankunftsKarte({...l, frage: {art, zug: 'RE 2', text: 'Sitzt du im RE 2?'}});
+	assert.equal(mit('umstieg').unter, 'falls du im RE 2 sitzt');
+	assert.equal(mit('weiter').unter, ankunftsKarte(l).unter);
+	const gerissen = lageMit(reise(), laeufe(16));
+	assert.equal(ankunftsKarte({...gerissen, frage: {art: 'umstieg', zug: 'RE 2'}}).unter, ankunftsKarte(gerissen).unter);
+});
+
+test('alternativeZeilen: Ziel, Versatz, Puffer und eigene Ankunft', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const x = alternativeZeilen(ice9(l), l);
+	assert.equal(x.an, `an Bahnhof E ${uhr(z(150))}`);
+	assert.equal(x.versatzMin, -30);
+	assert.equal(x.details, '15 min Puffer');
+	assert.equal(x.eigen, `Eigene Ankunft in Bahnhof B: ${uhr(z(60))}`);
+	// Alte Optionen ohne versatzMin: gegen die Plan-Ankunft gerechnet.
+	const {versatzMin, ...ohne} = ice9(l);
+	assert.equal(alternativeZeilen(ohne, l).versatzMin, -30);
+});
+
+test('alternativeZeilen: Zusätze in der Detailzeile', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const o = ice9(l);
+	const details = (mehr, lage = l) => alternativeZeilen({...o, ...mehr}, lage).details;
+	assert.equal(details({stufe: 'knapp', letzte: true}), '15 min Puffer · letzte gefundene Verbindung heute');
+	assert.equal(details({stufe: 'sicher', letzte: true}), '15 min Puffer');
+	assert.equal(details({zusatzUmstiege: 1}), '15 min Puffer · 1 zusätzlicher Umstieg');
+	assert.equal(details({stufe: 'knapp', letzte: true, zusatzUmstiege: 2, folge: {spaeterMin: 40}}, {...l, zeit: z(45)}),
+		`15 min Puffer · 2 zusätzliche Umstiege · bei verpasstem Anschluss 40 min später · letzte gefundene Verbindung heute · gefunden um ${uhr(z(30))}`);
+	assert.equal(details({}, {...l, zeit: z(40)}), `15 min Puffer · gefunden um ${uhr(z(30))}`);
+	assert.equal(details({}, {...l, zeit: z(39)}), '15 min Puffer');
+});
+
+test('alternativeZeilen: am Bahnhof, an dem man steht', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const x = alternativeZeilen({...ice9(l), seit: z(145), ausstieg: H('C')}, l);
+	assert.equal(x.eigen, `In Bahnhof C seit ${uhr(z(145))}`);
 });

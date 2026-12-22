@@ -7,9 +7,9 @@ import {haltTendenzen, fortschritt} from '../../../lib/halt.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
-import {uhr, tag, minuten} from '../../../lib/zeit.js';
+import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -42,7 +42,7 @@ function Fahrt({f}) {
 				{f.striche.map((s, k) => <span key={k} className={`fahrt-strich${s.vorbei ? ' vorbei' : ''}${k === 0 || k === f.striche.length - 1 ? ' ende' : ''}`} style={{left: prozent(s.anteil)}} />)}
 				<span className="fahrt-punkt" style={{left: prozent(f.anteil)}} />
 			</div>
-			{f.naechster && <div className="fahrt-text">nächster Halt <strong>{f.naechster.name}</strong> {uhr(f.naechster.zeit)}</div>}
+			{f.naechster && <div className="fahrt-text">nächster Halt <strong>{f.naechster.name}</strong>, an {uhr(f.naechster.zeit)}</div>}
 		</div>
 	);
 }
@@ -80,14 +80,14 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 	);
 }
 
-function Alternative({o, reiseId, plan}) {
+function Alternative({o, reiseId, lage}) {
 	const stufe = stufeVon(o);
-	const abstand = o.versatzMin ?? minuten(o.ankunft, plan);
+	const {an, versatzMin, details, eigen} = alternativeZeilen(o, lage);
 	return (
 		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
 			<summary>
 				<div className="zeile">
-					<span><span className="leise">an</span> <span className="gross">{uhr(o.ankunft)}</span> <span className="leise">{abstand == null ? '' : versatz(abstand)}</span></span>
+					<span><strong>{an}</strong> <Versatz min={versatzMin} /></span>
 					<span className="rechts"><span className={`ampel ${o.ampel}`}>{STUFE_KURZ[stufe] ?? stufe}</span><span className="klappe-zeichen" aria-hidden="true"><WeiterSymbol /></span></span>
 				</div>
 				{/* Der Ausstieg steht schon in der Überschrift der Gruppe. */}
@@ -95,12 +95,7 @@ function Alternative({o, reiseId, plan}) {
 					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} />{i === 0 && a.quelleAb === 'bahn' && <Quelle q="db" />} <strong>{a.zug}</strong></span>)}
 				</div>
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
-				<div className="leise">
-					{o.pufferMin} min Puffer
-					{o.zusatzUmstiege > 0 && ` · ${o.zusatzUmstiege} zusätzlicher Umstieg`}
-					{o.folge && ` · bei verpasstem Anschluss ${o.folge.spaeterMin} min später`}
-					{o.letzte && ' · danach keine Verbindung mehr gefunden'}
-				</div>
+				<div className="leise">{details}</div>
 				{!o.erlaubt && <div className="leise">Mit diesem Ticket nicht erlaubt: {o.vermerk}</div>}
 				{o.erlaubt && o.vermerk && <div className="leise">{o.vermerk}</div>}
 			</summary>
@@ -112,7 +107,7 @@ function Alternative({o, reiseId, plan}) {
 					<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /> {a.nach.name}</span>
 				</div>
 			))}
-			<p className="leise">Eigene Ankunft in {o.ausstieg.name}: {uhr(o.eigenAn)}</p>
+			<p className="leise">{eigen}</p>
 			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button className="breit">Die nehme ich</button></form>
 		</details>
 	);
@@ -254,6 +249,7 @@ export default async function Reise({params}) {
 	const rat = empfehlung(lage);
 	const anzeige = planAnzeige(lage);
 	const tun = handlung(lage);
+	const leer = alternativenLeer(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
 	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
@@ -321,11 +317,11 @@ export default async function Reise({params}) {
 
 			<h2 id="alternativen">Alternativen</h2>
 			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
-			{!lage.alternativen.length && <p className="karte leise">{(lage.inGefahr ?? lage.ankunft.geplatzt) ? 'Keine Weiterfahrt gefunden.' : 'Keine schnellere Verbindung. Du bist richtig unterwegs.'}</p>}
+			{leer && <p className="karte leise">{leer}</p>}
 			{nachAusstieg(lage.alternativen).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>
 					<h3>Aussteigen in {g.ausstieg.name}</h3>
-					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} plan={lage.ankunft.plan} />)}
+					{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} lage={lage} />)}
 				</section>
 			))}
 			{(lage.weitere ?? []).length > 0 && (
@@ -334,7 +330,7 @@ export default async function Reise({params}) {
 					{nachAusstieg(lage.weitere).map((g) => (
 						<section key={g.ausstieg.id ?? g.ausstieg.name}>
 							<h3>Aussteigen in {g.ausstieg.name}</h3>
-							{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} plan={lage.ankunft.plan} />)}
+							{g.optionen.map((o) => <Alternative key={o.id} o={o} reiseId={id} lage={lage} />)}
 						</section>
 					))}
 				</details>

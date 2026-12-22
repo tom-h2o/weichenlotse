@@ -81,3 +81,17 @@ test('Fortschritt: Punkt zwischen den Halten nach erwarteten Zeiten, nächster H
 	assert.equal(fortschritt(halte, Date.parse(z(99))).anteil, 1);
 	assert.equal(fortschritt(halte.slice(0, 1), Date.parse(z(5))), null);
 });
+
+test('Fortschritt: nächster Halt nennt die Ankunft', () => {
+	const halte = [
+		{name: 'Köln', zeit: z(0), an: z(0)},
+		{name: 'Wuppertal', zeit: z(33), an: z(30)},
+		{name: 'Dortmund', zeit: z(70), an: z(70)},
+	];
+	assert.deepEqual(fortschritt(halte, Date.parse(z(10))).naechster, {name: 'Wuppertal', zeit: z(30)});
+	// Angekommen, noch nicht abgefahren: der nächste Halt ist der danach.
+	assert.deepEqual(fortschritt(halte, Date.parse(z(31))).naechster, {name: 'Dortmund', zeit: z(70)});
+	// Alte Lage ohne Ankunft: wie bisher die Zeit am Halt.
+	const alt = halte.map(({an, ...h}) => h);
+	assert.deepEqual(fortschritt(alt, Date.parse(z(31))).naechster, {name: 'Wuppertal', zeit: z(33)});
+});

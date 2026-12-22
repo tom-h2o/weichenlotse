@@ -1,7 +1,7 @@
 // Deutung: aus der berechneten Lage entstehen die Wörter und Zahlen, die Seite und Push zeigen.
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
-import {uhr} from './zeit.js';
+import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN} from './lage.js';
@@ -101,6 +101,8 @@ export function ankunftsKarte(lage) {
 	if (!geplatzt) {
 		rechts = {art: gewaehlt ? 'gewaehlt' : 'erwartet', zeit: a.erwartet ?? null};
 		if (gewaehlt) unter = 'mit gewählter Verbindung';
+		// Die Ankunft des Plans gilt nur, wenn man im gefragten Zug sitzt.
+		if (lage.frage?.art === 'umstieg') unter = `falls du im ${lage.frage.zug} sitzt`;
 	} else if (a.weiter || a.erwartet) {
 		rechts = {art: 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
 		if (a.weiter) {
@@ -184,6 +186,36 @@ export function handlung(lage) {
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
 	return {optionId: option.id, zug, text: `${zug} nehmen`};
+}
+
+// Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.
+export function alternativenLeer(lage) {
+	if (lage.frage) return 'Erst die Frage oben beantworten, dann rechnet die App weiter.';
+	const alternativen = lage.alternativen ?? [];
+	if (alternativen.some((o) => o.erlaubt)) return null;
+	if (!(lage.inGefahr ?? lage.ankunft.geplatzt)) return 'Keine schnellere Verbindung. Du bist richtig unterwegs.';
+	return alternativen.length ? 'Keine erlaubte Weiterfahrt gefunden.' : 'Keine Weiterfahrt gefunden.';
+}
+
+// Ab diesem Alter der Suche, gemessen an der Runde, steht dabei, wann eine Alternative gefunden wurde.
+export const ALT_GEFUNDEN_MIN = 10;
+
+// Was eine Alternative über sich sagt: Ankunft am Ziel, Versatz gegen den Plan, Detailzeile und eigene Zeit am Ausstieg.
+export function alternativeZeilen(o, lage) {
+	const details = [
+		`${o.pufferMin} min Puffer`,
+		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
+		o.folge && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
+		o.letzte && stufeVon(o) !== 'sicher' && 'letzte gefundene Verbindung heute',
+		o.stand && minuten(lage.zeit, o.stand) >= ALT_GEFUNDEN_MIN && `gefunden um ${uhr(o.stand)}`,
+	].filter(Boolean).join(' · ');
+	return {
+		an: `an ${lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
+		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
+		details,
+		// seit: Man steht schon an diesem Bahnhof.
+		eigen: o.seit ? `In ${o.ausstieg.name} seit ${uhr(o.seit)}` : `Eigene Ankunft in ${o.ausstieg.name}: ${uhr(o.eigenAn)}`,
+	};
 }
 
 const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
