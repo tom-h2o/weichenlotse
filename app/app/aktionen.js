@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -106,6 +106,7 @@ export async function nehmenAktion(id, optionId) {
 // Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
 export async function antwortAktion(id, schluessel, formular) {
 	// Eine Seite von vor dem Deploy sendet die Antwort noch als Text. Geprüft wird beides in antwortFolge.
+	// Der Text bleibt auch so: zugEintippenAktion ruft diese Aktion mit 'ja' auf, wenn der gefragte Zug eingetippt wurde.
 	const antwort = typeof formular === 'string' ? formular : formular?.get('antwort');
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
@@ -145,13 +146,15 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 
 	await antwortSetzen(id, schluessel, folge.speichern);
 	await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, anders: true});
-	await neuRechnen(id);
-	if (!eingabe) redirect(`/reise/${id}#alternativen`);
+	// Abgeglichen wird nur auf der Lage dieser Runde. Ohne sie (Fehler, verworfen) wäre die gespeicherte eine von
+	// vor dem „Nein“: Dann geht es zu den Alternativen, ohne zu behaupten, der Zug fahre nicht.
+	const lage = lageNachRunde(await neuRechnen(id));
+	if (!eingabe || !lage) redirect(`/reise/${id}#alternativen`);
 
 	reise = await reiseLaden(id, person);
-	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	if (!reise) redirect(`/reise/${id}`);
 	const bahnhof = folge.frage.bahnhof?.name ?? folge.frage.bahnhof;
-	const option = lage ? zugFinden(lage, eingabe, Date.now(), {suchen: reise.zustand?.suchen, suchenVorher, bahnhof, schluessel}) : null;
+	const option = zugFinden(lage, eingabe, Date.now(), {suchen: reise.zustand?.suchen, suchenVorher, bahnhof, schluessel});
 	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
 	await option_uebernehmen(id, reise, lage, option);
 	redirect(`/reise/${id}`);

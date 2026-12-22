@@ -158,14 +158,16 @@ export function eingabeIstGefragterZug(frage, eingabe) {
 // ihr. Deshalb zählen auch die gespeicherten Verbindungen der Suche ab diesem Bahnhof (suchen, bahnhof), sofern
 // ihr erster Zug nach der eigenen Ankunft dort fuhr. suchenVorher: die Suchen von vor dem Neurechnen. Die Runde
 // sucht danach ab „jetzt“ neu oder lässt den Bahnhof fallen; ein Zug, der vor längerem fuhr, steht nur noch dort.
-// Kennen beide eine Verbindung, gilt die neuere. Der gefragte Zug selbst (schluessel) trifft nie.
+// Kennen beide eine Verbindung, gilt die neuere. Der gefragte Zug selbst (schluessel) trifft nie. Mit Bahnhof zählen
+// nur Optionen, die dort abfahren.
 export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = null, bahnhof = null, schluessel = null} = {}) {
 	const gesucht = glatt(eingabe);
 	if (!gesucht || !lage) return null;
 	const gefragt = schluessel ? (lage.plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === schluessel)?.tripId : null;
 	const istGefragt = (a) => Boolean(schluessel) && (frageSchluessel(a.zug, a.planAb) === schluessel || (gefragt && a.tripId === gefragt));
 	const folge = (o) => o.abschnitte.map((a) => a.tripId).join('+');
-	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])];
+	const ort = bahnhof ? {name: bahnhof?.name ?? bahnhof} : null;
+	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].filter((o) => !ort || gleicherHalt(o.ausstieg, ort));
 	const bekannt = new Set(optionen.map(folge));
 	// Erst zusammenführen, dann aussortieren: Sagt die neuere Suche „fällt aus“, zählt die ältere nicht.
 	const roh = [...ausSuche(lage, suchen, bahnhof), ...ausSuche(lage, suchenVorher, bahnhof)]
@@ -203,4 +205,12 @@ function ausSuche(lage, suchen, bahnhof) {
 			ampel: null,
 			erlaubt: null,
 		}));
+}
+
+// Die Lage, auf der ein eingetippter Zug übernommen werden darf: nur die einer Runde, die nach dem Speichern der
+// Antwort gerechnet und gespeichert hat. Schlug sie fehl oder wurde sie verworfen (die Reise änderte sich
+// währenddessen), ist die letzte gespeicherte Lage eine von davor: null. Ebenso, wenn die Reise damit endet.
+export function lageNachRunde(ergebnis) {
+	if (!ergebnis || ergebnis.verworfen || ergebnis.beendet || !ergebnis.lage) return null;
+	return ergebnis.lage;
 }

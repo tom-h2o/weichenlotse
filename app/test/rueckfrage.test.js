@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster, zugSchluessel, zugFinden, eingabeIstGefragterZug, zugEingabe} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster, zugSchluessel, zugFinden, eingabeIstGefragterZug, zugEingabe, lageNachRunde} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, H, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -447,4 +447,23 @@ test('zugFinden: fällt ein Zug laut neuerer Suche aus, zählt die ältere nicht
 	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: ausfall}), null);
 	// Ein Zug, den nur die ältere Suche kennt, trifft weiter.
 	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: {c: {...sucheC, verbindungen: []}}}).abschnitte[0].zug, 'RE 3');
+});
+
+test('zugFinden: nur Optionen ab dem Bahnhof der Frage, wenn er bekannt ist', () => {
+	const lage = {alternativen: [{...opt('RE 5', 150, 'b5'), id: 'b5@Bahnhof B', ausstieg: H('B')}], weitere: [opt('RE 4', 170, 'c4')]};
+	assert.equal(zugFinden(lage, 'RE 5', um(150), {bahnhof: 'Bahnhof C'}), null);
+	assert.equal(zugFinden(lage, 'RE 4', um(150), {bahnhof: 'Bahnhof C'}).id, 'c4@Bahnhof C');
+	assert.equal(zugFinden(lage, 'RE 4', um(150), {bahnhof: {name: 'Bahnhof C'}}).id, 'c4@Bahnhof C');
+	// Ohne Bahnhof zählen alle.
+	assert.equal(zugFinden(lage, 'RE 5', um(150)).id, 'b5@Bahnhof B');
+});
+
+test('lageNachRunde: nur die Lage einer Runde, die gespeichert hat', () => {
+	const lage = {zeit: z(160)};
+	assert.equal(lageNachRunde({lage, beendet: false}), lage);
+	assert.equal(lageNachRunde({lage, beendet: false, verworfen: true}), null);
+	assert.equal(lageNachRunde({lage, beendet: true}), null);
+	assert.equal(lageNachRunde({beendet: false}), null);
+	assert.equal(lageNachRunde(null), null);
+	assert.equal(lageNachRunde(undefined), null);
 });
