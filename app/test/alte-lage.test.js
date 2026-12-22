@@ -28,6 +28,8 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const kurz = kopfKurz(l);
 		const plan = planAnzeige(l), um = umstiegZeile(l, 0);
 		assert.equal(ansicht.zielErreicht, false, name);
+		assert.equal(typeof karte.geplantZeigen, 'boolean', name);
+		assert.equal(typeof karte.puenktlich, 'boolean', name);
 		const letzter = l.plan.at(-1);
 		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
 		const texte = [k.text, kurz.wort, kurz.zusatz, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');

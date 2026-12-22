@@ -275,6 +275,7 @@ export default async function Reise({params}) {
 
 	const stand = standZeile(lage.zeit, jetzt, fehler);
 	const karte = ankunftsKarte(lage);
+	const offen = karte.rechts.art === 'offen' || !karte.rechts.zeit;
 	// Voll steht die Ticketkarte über dem Plan, sonst darunter.
 	const ansicht = ticketAnsicht(lage);
 	const ticket = <Ticket id={id} t={lage.ticket} ansicht={ansicht} bindung={zugbindungZeilen(lage)} />;
@@ -323,18 +324,21 @@ export default async function Reise({params}) {
 			<section aria-label="Ankunft">
 				<div className={`karte ankunft ${karte.kopf.farbe}`}>
 					<div className="zeile kopfzeile">
-						<small>Ankunft {reise.ziel} · <span className={stand.alt ? 'spaet' : ''}>{stand.text}</span></small>
-						{karte.pille.wort && (
-							<div className="kopf-wort">
-								<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>
-								{karte.pille.zusatz && <div className="leise">{karte.pille.zusatz}</div>}
-							</div>
-						)}
+						<small>Ankunft {reise.ziel}</small>
+						<small className={stand.alt ? 'spaet' : ''}>{stand.text}</small>
 					</div>
-					<div className="leise geplant">geplant {uhr(karte.geplant)} {karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}</div>
 					<div className="zeit">
-						{karte.rechts.art === 'offen' || !karte.rechts.zeit ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
+						{offen ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
+						{!offen && karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}
+						{karte.puenktlich && <span className="leise">pünktlich</span>}
 					</div>
+					{karte.geplantZeigen && <div className="leise geplant">geplant {uhr(karte.geplant)}</div>}
+					{karte.pille.wort && (
+						<div className="stufe">
+							<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>
+							{karte.pille.zusatz && <span className="leise">{karte.pille.zusatz}</span>}
+						</div>
+					)}
 					{karte.unter && <div className="leise">{karte.unter}</div>}
 					{karte.planB && <div className="falls">{karte.planB}</div>}
 					{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}

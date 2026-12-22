@@ -90,6 +90,27 @@ test('ankunftsKarte: Plan hält', () => {
 	assert.equal(k.tendenz, null);
 });
 
+test('ankunftsKarte: pünktlich ohne „geplant“', () => {
+	const k = ankunftsKarte(lageMit(reise(), laeufe(0)));
+	assert.equal(k.puenktlich, true);
+	assert.equal(k.geplantZeigen, false);
+});
+
+test('ankunftsKarte: verspätet zeigt „geplant“', () => {
+	const k = ankunftsKarte(lageMit(reise(), laeufe(16)));
+	assert.notEqual(k.rechts.zeit, k.geplant);
+	assert.equal(k.puenktlich, false);
+	assert.equal(k.geplantZeigen, true);
+});
+
+test('ankunftsKarte: offen zeigt „geplant“, nie pünktlich', () => {
+	const l = lageMit(reise(), laeufe(16), []);
+	const k = ankunftsKarte({...l, ankunft: {...l.ankunft, abweichungMin: 0}});
+	assert.equal(k.rechts.art, 'offen');
+	assert.equal(k.geplantZeigen, true);
+	assert.equal(k.puenktlich, false);
+});
+
 test('ankunftsKarte: gefährdet', () => {
 	const l = lageMit(reise(), laeufe(14));
 	const k = ankunftsKarte(l);

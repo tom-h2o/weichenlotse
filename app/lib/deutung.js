@@ -192,6 +192,9 @@ export function ankunftsKarte(lage) {
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
+		// „geplant“ nur, wenn die große Zeit davon abweicht oder offen ist; „pünktlich“ nur bei bekanntem Versatz 0.
+		geplantZeigen: a.plan != null && (rechts.art === 'offen' || rechts.zeit == null || new Date(rechts.zeit).getTime() !== new Date(a.plan).getTime()),
+		puenktlich: a.abweichungMin === 0 && rechts.art !== 'offen' && rechts.zeit != null,
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
