@@ -5,6 +5,7 @@ import {verlangt} from '../../../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, haltRunden} from '../../../../../../lib/speicher.js';
 import {haltVerlauf} from '../../../../../../lib/halt.js';
 import {uhr, minuten} from '../../../../../../lib/zeit.js';
+import {HALT_FEHLT_TITEL, HALT_FEHLT_TEXT} from '../../../../../../lib/deutung.js';
 import {Quelle, Versatz} from '../../../../../teile.js';
 import HaltKurve from '../../../../../haltkurve.js';
 import {ZurueckSymbol, WeiterSymbol} from '../../../../../rahmen.js';
@@ -43,7 +44,13 @@ const Wechsel = ({imBlatt, scroll, ...props}) => imBlatt ? <Link replace scroll=
 // Alles zwischen Kopf und Leiste der Halt-Seite. imBlatt: Der Haltname steht als eigene Überschrift darüber.
 export default async function HaltInhalt({id, i: iText, j: jText, alle, imBlatt = false}) {
 	const {lage, i, j, p, h} = await haltDaten(id, iText, jText);
-	if (!h) return null;
+	// Die volle Seite hat vorher schon umgeleitet. Im Blatt braucht das <dialog> trotzdem seine Überschrift.
+	if (!h) return imBlatt ? (
+		<>
+			<h1 id={BLATT_TITEL}>{HALT_FEHLT_TITEL}</h1>
+			<p className="leise einzug">{HALT_FEHLT_TEXT}</p>
+		</>
+	) : null;
 
 	const jetzt = Date.now();
 	const v = haltVerlauf(p.tripId ? await haltRunden(id, p.tripId, h.name, h.plan) : [], jetzt);

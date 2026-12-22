@@ -9,6 +9,8 @@ import {SchliessenSymbol} from './rahmen.js';
 const ANTEIL = 0.25;
 const SCHNELL = 0.5;
 const SCHNELL_MIN_PX = 24;
+// Erst ab so viel Weg steht fest, wohin der Finger will. Vorher bleibt die Geste beim Browser.
+const ENTSCHEIDEN_PX = 8;
 
 export default function Blatt({titelId, children}) {
 	const router = useRouter();
@@ -44,19 +46,21 @@ export default function Blatt({titelId, children}) {
 		const d = dialog.current, box = inhalt.current;
 		let zug = null;
 		const setzen = (dy) => { d.style.transform = dy > 0 ? `translateY(${dy}px)` : ''; };
-		const beginn = (y, ziel) => {
+		const beginn = (x, y, ziel) => {
 			if (zu.current) return;
 			// Steht der Inhalt nicht ganz oben, scrollt dieser Zug nur und schließt nie.
 			if (box.contains(ziel) && box.scrollTop > 0) { zug = null; return; }
-			zug = {y0: y, dy: 0, aktiv: false, spur: [[y, performance.now()]]};
+			zug = {x0: x, y0: y, dy: 0, aktiv: false, spur: [[y, performance.now()]]};
 			gezogen.current = false;
 		};
 		// true: Der Zug bewegt das Blatt, der Browser soll nicht scrollen.
-		const bewegen = (y) => {
+		const bewegen = (x, y) => {
 			if (!zug) return false;
 			if (!zug.aktiv) {
-				if (y < zug.y0) { zug = null; return false; }
-				if (y === zug.y0) return false;
+				const quer = Math.abs(x - zug.x0), runter = y - zug.y0;
+				// Nach oben oder zur Seite: Diese Geste gehört bis zum Loslassen nicht dem Blatt.
+				if (runter < 0 || (quer >= ENTSCHEIDEN_PX && quer >= runter)) { zug = null; return false; }
+				if (runter < ENTSCHEIDEN_PX || runter <= quer) return false;
 				zug.aktiv = true;
 				d.classList.add('zieht');
 			}
@@ -79,16 +83,16 @@ export default function Blatt({titelId, children}) {
 			else setzen(0);
 		};
 
-		const tStart = (e) => { if (e.touches.length === 1) beginn(e.touches[0].clientY, e.target); else zug = null; };
-		const tZug = (e) => { if (zug && bewegen(e.touches[0].clientY) && e.cancelable) e.preventDefault(); };
+		const tStart = (e) => { if (e.touches.length === 1) beginn(e.touches[0].clientX, e.touches[0].clientY, e.target); else zug = null; };
+		const tZug = (e) => { if (zug && bewegen(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); };
 		const pStart = (e) => {
 			if (e.pointerType === 'touch' || e.button !== 0 || !e.target.closest('.blatt-leiste') || e.target.closest('button')) return;
-			beginn(e.clientY, e.target);
+			beginn(e.clientX, e.clientY, e.target);
 			window.addEventListener('pointermove', pZug);
 			window.addEventListener('pointerup', pEnde);
 			window.addEventListener('pointercancel', pEnde);
 		};
-		const pZug = (e) => { if (bewegen(e.clientY)) e.preventDefault(); };
+		const pZug = (e) => { if (bewegen(e.clientX, e.clientY)) e.preventDefault(); };
 		const pEnde = () => {
 			window.removeEventListener('pointermove', pZug);
 			window.removeEventListener('pointerup', pEnde);

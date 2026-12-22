@@ -396,7 +396,7 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 .ergebnis { display: grid; gap: .3rem; }
 .ergebnis .zeile { align-items: center; }
 
-/* Herkunft einer Zeit: Bahn, Echtzeit, geschätzt, Fahrplan. */
+/* Herkunft einer Zeit: Bahn, Transitous, geschätzt, Fahrplan. */
 .quelle { font-size: .7rem; font-weight: 600; letter-spacing: .02em; margin-left: .4rem; padding: .05rem .35rem; border-radius: 6px; background: color-mix(in srgb, var(--leise) 14%, transparent); color: var(--leise); white-space: nowrap; vertical-align: .08em; }
 .quelle.db { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); }
 .quelle.geschaetzt { font-style: italic; }

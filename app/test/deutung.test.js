@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -109,6 +109,33 @@ test('ankunftsKarte: offen zeigt „geplant“, nie pünktlich', () => {
 	assert.equal(k.rechts.art, 'offen');
 	assert.equal(k.geplantZeigen, true);
 	assert.equal(k.puenktlich, false);
+});
+
+test('ankunftsKarte: Sekunden in derselben Minute sind keine Abweichung', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const erwartet = new Date(new Date(l.ankunft.plan).getTime() + 20000).toISOString();
+	const k = ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet, abweichungMin: 0}});
+	assert.equal(k.geplantZeigen, false);
+	assert.equal(k.puenktlich, true);
+});
+
+test('ankunftsKarte: „frühestens“ ist nie pünktlich', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const k = ankunftsKarte({...l, ankunft: {...l.ankunft, geplatzt: true, erwartet: l.ankunft.plan, abweichungMin: 0}});
+	assert.equal(k.rechts.art, 'fruehestens');
+	assert.equal(k.puenktlich, false);
+});
+
+test('ankunftsKarte: ohne bekannte Abweichung nie pünktlich', () => {
+	const l = lageMit(reise(), laeufe(0));
+	for (const abweichungMin of [null, undefined]) {
+		assert.equal(ankunftsKarte({...l, ankunft: {...l.ankunft, abweichungMin}}).puenktlich, false);
+	}
+});
+
+test('Halt fehlt: Titel und Zeile fürs Blatt', () => {
+	assert.equal(HALT_FEHLT_TITEL, 'Halt');
+	assert.equal(HALT_FEHLT_TEXT, 'Diesen Halt gibt es im aktuellen Plan nicht mehr.');
 });
 
 test('ankunftsKarte: gefährdet', () => {

@@ -1,5 +1,5 @@
 'use client';
-// Aufklappbare Zeile. Ein echter Knopf statt <details>: In Safari griff der Tipp darauf nicht immer.
+// Aufklappbare Zeile. Ein echter Knopf statt <details>: Gemeldet: Der Tipp griff nicht immer (Ursache nicht nachgestellt).
 // Der Zustand lebt hier und bleibt so auch beim minütlichen Auffrischen erhalten.
 import {useId, useState} from 'react';
 import {WeiterSymbol} from './rahmen.js';

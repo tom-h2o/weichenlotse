@@ -163,6 +163,10 @@ export function standZeile(zeit, jetzt, fehler) {
 	};
 }
 
+// Im Blatt, wenn es den Halt nach einer Neuberechnung nicht mehr gibt. Die volle Seite leitet stattdessen um.
+export const HALT_FEHLT_TITEL = 'Halt';
+export const HALT_FEHLT_TEXT = 'Diesen Halt gibt es im aktuellen Plan nicht mehr.';
+
 // Die Ankunftskarte: geplant, Abstand, und was rechts steht, ohne etwas als gewählt auszugeben, was es nicht ist.
 export function ankunftsKarte(lage) {
 	const a = lage.ankunft;
@@ -192,9 +196,10 @@ export function ankunftsKarte(lage) {
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
-		// „geplant“ nur, wenn die große Zeit davon abweicht oder offen ist; „pünktlich“ nur bei bekanntem Versatz 0.
-		geplantZeigen: a.plan != null && (rechts.art === 'offen' || rechts.zeit == null || new Date(rechts.zeit).getTime() !== new Date(a.plan).getTime()),
-		puenktlich: a.abweichungMin === 0 && rechts.art !== 'offen' && rechts.zeit != null,
+		// „geplant“ nur, wenn die große Zeit davon (in ganzen Minuten) abweicht oder offen ist; „pünktlich“ nur bei bekanntem
+		// Versatz 0 und nie neben „frühestens“.
+		geplantZeigen: a.plan != null && (rechts.art === 'offen' || rechts.zeit == null || minuten(rechts.zeit, a.plan) !== 0),
+		puenktlich: a.abweichungMin === 0 && rechts.art !== 'offen' && rechts.art !== 'fruehestens' && rechts.zeit != null,
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
