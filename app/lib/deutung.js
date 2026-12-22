@@ -430,11 +430,11 @@ export function suchpauseText(lage) {
 }
 
 // Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
-export const QUELLEN = {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
-export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
+export const QUELLEN = {db: 'Bahn', transitous: 'Transitous', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Transitous“ ist Echtzeit von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
 
-// Bei den Zwischenhalten steht das Zeichen nur, wenn es von dem des Zugs abweicht.
-export const quelleAmHalt = (halt, zug) => halt.quelle !== zug.quelle ? halt.quelle ?? null : null;
+// Jeder Zwischenhalt trägt sein eigenes Zeichen, auch wenn es mit dem des Zugs übereinstimmt. Alte Halte ohne Quelle: null.
+export const quelleAmHalt = (halt) => halt.quelle ?? null;
 
 export const zwischenhalteText = (anzahl, richtung) =>
 	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;

@@ -35,7 +35,7 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
 		for (const p of l.plan) {
 			const halte = p.halte ?? [];
-			for (const x of halte) assert.notEqual(quelleAmHalt(x, p), undefined, name);
+			for (const x of halte) assert.ok(quelleAmHalt(x, p) === null || typeof quelleAmHalt(x, p) === 'string', name);
 			if (halte.length > 2) assert.doesNotMatch(zwischenhalteText(halte.length - 2, p.richtung), /undefined|NaN|geplatzt/, name);
 		}
 		// Die Liste: auch ohne weitere und mit Optionen, die nur eine Ampel haben.

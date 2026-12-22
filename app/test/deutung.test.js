@@ -816,16 +816,16 @@ test('nachErlaubnis: erst nach verpasstem Anschluss frei', () => {
 });
 
 test('QUELLEN: die Zeichen in Worten', () => {
-	assert.deepEqual(QUELLEN, {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'});
+	assert.deepEqual(QUELLEN, {db: 'Bahn', transitous: 'Transitous', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'});
 });
 
 test('QUELLEN_LEGENDE: die Erklärung der Fußzeile', () => {
-	assert.equal(QUELLEN_LEGENDE, 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.');
+	assert.equal(QUELLEN_LEGENDE, 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Transitous“ ist Echtzeit von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.');
 });
 
-test('quelleAmHalt: nur, wenn sie von der des Zugs abweicht', () => {
+test('quelleAmHalt: an jedem Halt', () => {
+	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'db'}), 'db');
 	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'transitous'}), 'db');
-	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'db'}), null);
 	// Alte Lagen ohne Quelle am Halt: kein Zeichen.
 	assert.equal(quelleAmHalt({}, {quelle: 'db'}), null);
 });

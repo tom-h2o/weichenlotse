@@ -101,7 +101,7 @@ export default async function Halt({params, searchParams}) {
 								? <Link href={`/reise/${id}/halt/${i}/${j}`} replace scroll={false}>nur Änderungen</Link>
 								: <Link href={`/reise/${id}/halt/${i}/${j}?alle=1`} replace scroll={false}>alle zeigen</Link>}</>}
 						</p>
-						<p className="leise">Je Runde steht nur die beste Angabe: Bahn vor Echtzeit vor geschätzt vor Fahrplan.</p>
+						<p className="leise">Je Runde steht nur die beste Angabe: Bahn vor Transitous vor geschätzt vor Fahrplan.</p>
 					</>
 				)}
 			</div>
