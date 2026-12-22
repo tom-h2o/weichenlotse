@@ -146,6 +146,7 @@ button.schalter-zeile:active { transform: none; }
 /* Empfehlung: die eine Zeile, die sagt, was jetzt zu tun ist */
 .empfehlung { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
 .empfehlung p { margin: 0; }
+.empfehlung form { margin-top: .75rem; }
 .empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
 .empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
 

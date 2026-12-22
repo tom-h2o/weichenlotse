@@ -3,6 +3,7 @@
 // lassen sich ebenso deuten.
 import {uhr} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
+import {optionInLage} from './rueckfrage.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -109,6 +110,20 @@ export const SCHNELLER_EMPFEHLEN_MIN = 15;
 export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
 	.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
 	.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+
+// Die Anlässe der Empfehlung, die einen Zug zum Nehmen nennen.
+const MIT_HANDLUNG = ['verpasst', 'ausfall', 'nicht_erreichbar', 'schneller'];
+
+// Die Handlung zum Satz der Empfehlung, als Knopf darunter: nur für eine Option der Lage, die das Ticket erlaubt.
+// null: kein Knopf. Der Text nennt den ersten Zug, in den man einsteigt.
+export function handlung(lage) {
+	const {anlass} = empfehlung(lage);
+	if (!MIT_HANDLUNG.includes(anlass)) return null;
+	const option = anlass === 'schneller' ? schnellsteAlternative(lage) : optionInLage(lage, lage.ankunft.weiter?.optionId);
+	if (!option?.erlaubt) return null;
+	const {zug} = option.abschnitte[0];
+	return {optionId: option.id, zug, text: `${zug} nehmen`};
+}
 
 const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
 const gleisText = (p) => p?.gleisAb ? `, Gleis ${p.gleisAb}` : '';

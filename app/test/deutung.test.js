@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -440,4 +440,35 @@ test('suchpauseText: von wann die Alternativen sind und ab wann wieder gesucht w
 	assert.match(t, /Ab 0 Uhr wird wieder gesucht/);
 	assert.ok(suchpauseText({suchpause: true, alternativen: [o(10)]}).includes(`von ${uhr(z(10))} Uhr`));
 	assert.match(suchpauseText({suchpause: true, alternativen: [], weitere: []}), /Ab 0 Uhr/);
+});
+
+// Verpasst in C: nur noch der RE 4 fährt weiter.
+const verpasst = () => lageMit(reise(), laeufe(25), [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}], weg(140));
+
+test('handlung: verpasst', () => {
+	const l = verpasst();
+	assert.deepEqual(handlung(l), {optionId: l.ankunft.weiter.optionId, zug: 'RE 4', text: 'RE 4 nehmen'});
+});
+
+test('handlung: nicht erreichbar und Ausfall', () => {
+	assert.equal(handlung(lageMit(reise(), laeufe(16))).text, 'RE 4 nehmen');
+	const fall = laeufe(0);
+	fall[0] = {...fall[0], ausfall: true};
+	assert.equal(handlung(lageMit({...reise(), zustand: {unterwegs: ['t1']}}, fall)).text, 'RE 4 nehmen');
+});
+
+test('handlung: schneller', () => {
+	const l = lageMit(reise(true, 'flexpreis'), laeufe(0));
+	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9');
+	const h = handlung(l);
+	assert.equal(h.zug, 'ICE 9');
+	assert.equal(h.optionId, ice.id);
+});
+
+test('handlung: keine', () => {
+	assert.equal(handlung(lageMit(reise(), laeufe(0))), null, 'sicher');
+	assert.equal(handlung(lageMit(reise(), laeufe(12))), null, 'gefährdet');
+	assert.equal(handlung({...verpasst(), frage: {text: 'Sitzt du im RE 4?'}}), null, 'Rückfrage offen');
+	assert.equal(handlung(lageMit(reise(false), laeufe(16), sucheQ22())), null, 'erst nach verpasstem Anschluss frei');
+	assert.equal(handlung({...verpasst(), alternativen: [], weitere: []}), null, 'Option nicht in der Lage');
 });

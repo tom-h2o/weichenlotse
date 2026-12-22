@@ -24,7 +24,8 @@ export function Kopf({titel, zurueck, gross = false, children}) {
 }
 
 // Schwebt unten: Reisen und Einstellungen links, die wichtigste Aktion rechts.
-export function Leiste({aktiv}) {
+// leise: Auf der Reiseseite steht die wichtigste Aktion oben, „Neue Reise“ ist dann nur ein rundes „+“.
+export function Leiste({aktiv, leise = false}) {
 	const tab = (name, href, Bild, text) => (
 		<Link href={href} className="tab" aria-current={aktiv === name ? 'page' : undefined}><Bild /><span>{text}</span><Wartet /></Link>
 	);
@@ -34,7 +35,9 @@ export function Leiste({aktiv}) {
 				{tab('reisen', '/', ZugSymbol, 'Reisen')}
 				{tab('einstellungen', '/zugang', ReglerSymbol, 'Einstellungen')}
 			</div>
-			<Link href="/neu" className="plus" aria-current={aktiv === 'neu' ? 'page' : undefined}><PlusSymbol /><span>Neue Reise</span><Wartet /></Link>
+			{leise
+				? <Link href="/neu" className="rund glas" aria-label="Neue Reise"><PlusSymbol /><Wartet /></Link>
+				: <Link href="/neu" className="plus" aria-current={aktiv === 'neu' ? 'page' : undefined}><PlusSymbol /><span>Neue Reise</span><Wartet /></Link>}
 		</nav>
 	);
 }

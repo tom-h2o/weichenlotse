@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage, suchpauseText} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage, suchpauseText, handlung} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -17,6 +17,7 @@ import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, zurueckAktion, antwortAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
+import {Knopf} from '../../knopf.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -204,7 +205,7 @@ export default async function Reise({params}) {
 					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
 				</nav>
 				<ReiseLoeschen id={id} />
-				<Leiste aktiv="reisen" />
+				<Leiste aktiv="reisen" leise />
 			</>
 		);
 	}
@@ -215,6 +216,7 @@ export default async function Reise({params}) {
 	const karte = ankunftsKarte(lage);
 	const bindung = zugbindungZeilen(lage);
 	const rat = empfehlung(lage);
+	const tun = handlung(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
 	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
@@ -235,6 +237,7 @@ export default async function Reise({params}) {
 				<div className="empfehlung">
 					<p className="empfehlung-text">{rat.text}</p>
 					{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
+					{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className="breit">{tun.text}</Knopf></form>}
 				</div>
 			)}
 			<div className={`karte ankunft ${karte.kopf.farbe}`}>
@@ -250,11 +253,9 @@ export default async function Reise({params}) {
 				{karte.planB && <div className="falls">{karte.planB}</div>}
 				{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}
 				{karte.tendenz && <div className="leise">{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</div>}
-				{lage.ankunft.hinweis && <div>{lage.ankunft.hinweis}</div>}
 				{(alter > ALT_MS || fehler) && <div className="spaet">Stand {uhr(lage.zeit)}{fehler ? ', neuere Daten ließen sich nicht laden' : ''}</div>}
 			</div>
 
-			{lage.verpasst && <p className="karte fehler"><strong>Anschluss verpasst in {lage.verpasst.bahnhof}.</strong> Unten stehen die Verbindungen ab diesem Bahnhof.</p>}
 			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
 
 			<h2>Ticket</h2>
@@ -317,7 +318,7 @@ export default async function Reise({params}) {
 				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
 			</nav>
-			<Leiste aktiv="reisen" />
+			<Leiste aktiv="reisen" leise />
 		</>
 	);
 }
