@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ohneBeantworteteFrage, suchpauseText, handlung} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -26,15 +26,6 @@ export const maxDuration = 60;
 const FRISCH_MS = 60_000;
 // Ab diesem Alter steht die Uhrzeit der Daten dabei.
 const ALT_MS = 7 * 60_000;
-
-const TICKET = {
-	gilt: 'Zugbindung gilt',
-	pruefen: 'Zugbindung womöglich aufgehoben',
-	eigene: 'Zugbindung womöglich aufgehoben',
-	aufgehoben: 'Zugbindung aufgehoben',
-	flex: 'Flexpreis: keine Zugbindung',
-};
-const TICKET_FARBE = {gilt: 'unbekannt', pruefen: 'knapp', eigene: 'knapp', aufgehoben: 'sicher', flex: 'sicher'};
 
 // Der Name eines Halts, im aktuellen Plan als Link auf seine Seite.
 const HaltName = ({name, href}) => href ? <Link className="haltlink" href={href}>{name}</Link> : name;
@@ -149,6 +140,50 @@ function Gebucht({g, id, jetzt, dticket}) {
 	);
 }
 
+// Was zur Zugbindung zu sagen ist: Grund, die beiden Werte, Erklärung und Handschalter.
+function TicketInhalt({id, t, zustand, bindung}) {
+	return (
+		<>
+			{t.grund && <div className="leise">{t.grund}</div>}
+			{zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
+			{bindung && (
+				<>
+					<dl className="werte">
+						{[bindung.deine, ...(bindung.bahnFehlt ? [] : [bindung.bahn])].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.wert}</dd></div>)}
+					</dl>
+					{bindung.bahnFehlt && <div className="leise">{bindung.bahnFehlt}</div>}
+					<div className="leise">{bindung.erklaerung}</div>
+				</>
+			)}
+			{t.art !== 'flexpreis' && zustand !== 'pruefen' && <Handschalter id={id} an={!!t.handschalter} />}
+		</>
+	);
+}
+
+// Die Ticketkarte: voll, nur wenn es zählt; sonst eine Zeile, zum Aufklappen, wenn es darunter etwas zu sehen gibt.
+function Ticket({id, t, ansicht, bindung}) {
+	const zustand = ticketZustand(t);
+	const inhalt = <TicketInhalt id={id} t={t} zustand={zustand} bindung={bindung} />;
+	return (
+		<>
+			<h2>Ticket</h2>
+			{ansicht.voll ? (
+				<div className={`karte ticket ${zustand === 'pruefen' ? 'pruefen' : ''}`}>
+					<div className="zeile"><strong>{ansicht.zeile}</strong>{zustand === 'aufgehoben' && <span className="ampel sicher">Fernzüge frei</span>}</div>
+					{inhalt}
+				</div>
+			) : ansicht.zielErreicht || zustand === 'flex' ? (
+				<div className="karte">{ansicht.zeile}</div>
+			) : (
+				<details className="karte ticket">
+					<summary>{ansicht.zeile}</summary>
+					{inhalt}
+				</details>
+			)}
+		</>
+	);
+}
+
 export default async function Reise({params}) {
 	const person = await verlangt();
 	const {id} = await params;
@@ -211,10 +246,10 @@ export default async function Reise({params}) {
 	}
 
 	const alter = jetzt - new Date(lage.zeit).getTime();
-	const t = lage.ticket;
-	const zustand = ticketZustand(t);
 	const karte = ankunftsKarte(lage);
-	const bindung = zugbindungZeilen(lage);
+	// Voll steht die Ticketkarte über dem Plan, sonst darunter.
+	const ansicht = ticketAnsicht(lage);
+	const ticket = <Ticket id={id} t={lage.ticket} ansicht={ansicht} bindung={zugbindungZeilen(lage)} />;
 	const rat = empfehlung(lage);
 	const tun = handlung(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
@@ -258,23 +293,7 @@ export default async function Reise({params}) {
 
 			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
 
-			<h2>Ticket</h2>
-			<div className={`karte ticket ${zustand === 'pruefen' ? 'pruefen' : ''}`}>
-				<div className="zeile"><strong>{TICKET[zustand] ?? zustand}</strong>{!['gilt', 'flex', 'pruefen'].includes(zustand) && <span className={`ampel ${TICKET_FARBE[zustand]}`}>Fernzüge frei</span>}</div>
-				{t.grund && <div className="leise">{t.grund}</div>}
-				{zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
-				{bindung && (
-					<>
-						<dl className="werte">
-							{[bindung.deine, bindung.bahn].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.min == null ? 'liegt nicht vor' : `${versatz(w.min)} min`}</dd></div>)}
-						</dl>
-						<div className="leise">{bindung.erklaerung}</div>
-					</>
-				)}
-				{t.art !== 'flexpreis' && zustand !== 'pruefen' && (
-					<Handschalter id={id} an={!!t.handschalter} />
-				)}
-			</div>
+			{ansicht.voll && ticket}
 
 			<h2>Aktueller Plan</h2>
 			<div className="karte">
@@ -288,6 +307,8 @@ export default async function Reise({params}) {
 			</div>
 
 			{lage.gebucht && <Gebucht g={lage.gebucht} id={id} jetzt={new Date(lage.zeit)} dticket={dticket} />}
+
+			{!ansicht.voll && ticket}
 
 			<Einstiege reise={reise} />
 

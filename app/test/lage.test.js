@@ -970,3 +970,21 @@ test('gerade angekommen: ein Zug, der zwei Minuten nach der eigenen Ankunft fäh
 	const re3 = [...l.alternativen, ...l.weitere].find((x) => x.abschnitte[0].zug === 'RE 3');
 	assert.equal(re3.stufe, 'gefaehrdet');
 });
+
+test('Ticketziel erreicht', () => {
+	const erreicht = (r, j) => berechne({reise: r, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt: j}).ticket.zielErreicht;
+	const nach = Date.parse(z(125));
+	assert.equal(erreicht(reise(), nach), true);
+	assert.equal(erreicht(reise(), jetzt), false);
+	assert.equal(erreicht(reise(false), nach), false);
+});
+
+test('Ticketziel erreicht: liegt es nicht im Plan, zählt, ob man dahinter ist', () => {
+	const r = reise();
+	r.ticket.ziel = H('X');
+	const erreicht = (x) => berechne({reise: x, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt}).ticket.zielErreicht;
+	// ICE 1 ist noch auf dem Ticket: nicht dahinter.
+	assert.equal(erreicht(r), false);
+	r.abschnitte[0].aufTicket = false;
+	assert.equal(erreicht(r), true);
+});

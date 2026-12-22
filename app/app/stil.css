@@ -168,6 +168,12 @@ button.schalter-zeile:active { transform: none; }
 .ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .karte.ticket.pruefen { background: var(--knapp-grund); }
 .karte.ticket.pruefen > .leise { color: var(--knapp); }
+/* Eingeklappt: die Zeile ist der Schalter. */
+details.karte.ticket { padding-top: .35rem; padding-bottom: .35rem; }
+details.karte.ticket[open] { padding-bottom: 1rem; }
+details.ticket > summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+details.ticket > summary::before { content: '▸'; }
+details.ticket[open] > summary::before { content: '▾'; }
 
 .ampel { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
 .ampel.sicher { background: var(--sicher-grund); color: var(--sicher); }

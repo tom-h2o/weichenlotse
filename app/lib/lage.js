@@ -646,6 +646,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticket: {
 			zustand: ticketstand, grund: ticketGrund, handschalter: Boolean(reise.zustand?.handschalter), bahnhof: bahnhof?.name ?? null,
 			ziel: ticket.ziel?.name ?? zielHalt.name, eigeneVersp, bahnVersp, art: ticket.art,
+			// Das Ticket endet vor dem Reiseziel und sein Zug ist am Ticketziel angekommen (liegt es nicht im Plan: man ist dahinter).
+			zielErreicht: !ticketBisZiel && (iTicketEnde >= 0 ? plan[iTicketEnde].status === 'fertig' : hinterTicketziel),
 			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
 			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},

@@ -4,6 +4,7 @@
 import {uhr} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage} from './rueckfrage.js';
+import {ZUGBINDUNG_AB_MIN} from './lage.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -89,13 +90,37 @@ export function ankunftsKarte(lage) {
 
 const ERKLAERUNG = 'Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt (ab +20 am Ticketziel oder bei verpasstem Anschluss). Deine Ankunft enthält Umwege, die Zahl der Bahn nur diesen Zug.';
 
+const TICKET_TEXT = {
+	gilt: 'Zugbindung gilt',
+	pruefen: 'Zugbindung womöglich aufgehoben',
+	aufgehoben: 'Zugbindung aufgehoben',
+	flex: 'Flexpreis: keine Zugbindung',
+};
+// Ab so vielen Minuten Verspätung am Ticketziel steht die Ticketkarte voll da, 5 unter der Schwelle der Zugbindung.
+export const ZUGBINDUNG_NAH_MIN = 15;
+const vonSchwelle = (min) => min > 0 ? `${versatz(min)} von ${ZUGBINDUNG_AB_MIN} min` : `${versatz(min)} min`;
+
+// Wie die Ticketkarte dasteht: die eine Zeile, und ob sie voll gezeigt wird. Es zählt der größere der beiden Werte.
+export function ticketAnsicht(lage) {
+	const t = lage.ticket;
+	if (t.zielErreicht) return {voll: false, zielErreicht: true, zeile: `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`};
+	const zustand = ticketZustand(t);
+	const groesste = Math.max(t.eigeneVersp ?? -Infinity, t.bahnVersp ?? -Infinity);
+	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= ZUGBINDUNG_NAH_MIN);
+	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste)}` : '';
+	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
+}
+
 // Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Flexpreis: nichts.
 export function zugbindungZeilen(lage) {
 	const t = lage.ticket;
 	if (!t || t.zustand === 'flex') return null;
+	const feld = (label, min) => ({label, min, wert: min == null ? 'liegt nicht vor' : vonSchwelle(min)});
 	return {
-		deine: {label: `Deine Ankunft in ${t.ziel}`, min: t.eigeneVersp ?? null},
-		bahn: {label: `${t.zug ?? 'Zug'} laut Bahn`, min: t.bahnVersp ?? null},
+		deine: feld(`Am Ticketziel ${t.ziel}`, t.eigeneVersp ?? null),
+		bahn: feld(`${t.zug ?? 'Zug'} laut Bahn`, t.bahnVersp ?? null),
+		// Fehlt der Wert der Bahn, zeigt die Seite statt seines Felds diese Zeile.
+		bahnFehlt: t.bahnVersp == null ? 'Bahn-Prognose fehlt' : null,
 		erklaerung: t.ungeschuetzt
 			? `Der Anschluss an ${t.anschlussZug} ist nicht durch dein Ticket geschützt: Er hebt die Zugbindung nicht auf.`
 			: ERKLAERUNG,

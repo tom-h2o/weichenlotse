@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -152,17 +152,44 @@ test('ankunftsKarte: Tendenz', () => {
 test('zugbindungZeilen', () => {
 	const l = lageMit(reise(false), laeufe(0));
 	const zz = zugbindungZeilen(l);
-	assert.equal(zz.deine.label, 'Deine Ankunft in Bahnhof E');
+	assert.equal(zz.deine.label, 'Am Ticketziel Bahnhof E');
 	assert.equal(zz.deine.min, l.ticket.eigeneVersp);
+	const deine = (eigeneVersp) => zugbindungZeilen({...l, ticket: {...l.ticket, eigeneVersp}}).deine.wert;
+	assert.deepEqual([12, 0, -2, null].map(deine), ['+12 von 20 min', '±0 min', '−2 min', 'liegt nicht vor']);
+	assert.equal(zz.bahn.wert, 'liegt nicht vor');
+	assert.equal(zz.bahnFehlt, 'Bahn-Prognose fehlt');
 	assert.equal(zz.bahn.label, 'RE 2 laut Bahn');
 	assert.equal(zz.bahn.min, null);
 	assert.ok(zz.erklaerung.startsWith('Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt'));
 
 	const mitBahn = berechne({reise: reise(false), laeufe: laeufe(0), suchen: suchen(), bahn: {'RE 2': {plan: z(180), zeit: z(183)}}, verlauf: [], jetzt});
 	assert.equal(zugbindungZeilen(mitBahn).bahn.min, 3);
+	assert.equal(zugbindungZeilen(mitBahn).bahn.wert, '+3 von 20 min');
+	assert.equal(zugbindungZeilen(mitBahn).bahnFehlt, null);
 
 	const flex = lageMit(reise(true, 'flexpreis'), laeufe(0));
 	assert.equal(zugbindungZeilen(flex), null);
+});
+
+test('ticketAnsicht', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const t = (x) => ticketAnsicht({...l, ticket: {...l.ticket, ...x}});
+	assert.equal(ZUGBINDUNG_NAH_MIN, 15);
+	assert.deepEqual(ticketAnsicht(l), {voll: false, zeile: 'Zugbindung gilt', zielErreicht: false});
+	for (const eigeneVersp of [-3, null]) assert.equal(t({eigeneVersp}).zeile, 'Zugbindung gilt');
+	assert.deepEqual(t({eigeneVersp: 12}), {voll: false, zeile: 'Zugbindung gilt · am Ticketziel +12 von 20 min', zielErreicht: false});
+	// Es zählt der größere Wert, auch in der eingeklappten Zeile.
+	assert.equal(t({eigeneVersp: 3, bahnVersp: 12}).zeile, 'Zugbindung gilt · am Ticketziel +12 von 20 min');
+	assert.equal(t({eigeneVersp: 14}).voll, false);
+	assert.deepEqual(t({eigeneVersp: 15}), {voll: true, zeile: 'Zugbindung gilt', zielErreicht: false});
+	assert.equal(t({eigeneVersp: 3, bahnVersp: 16}).voll, true);
+	for (const zustand of ['pruefen', 'eigene']) assert.deepEqual(t({zustand}), {voll: true, zeile: 'Zugbindung womöglich aufgehoben', zielErreicht: false});
+	assert.deepEqual(t({zustand: 'aufgehoben'}), {voll: true, zeile: 'Zugbindung aufgehoben', zielErreicht: false});
+	assert.deepEqual(t({zustand: 'flex'}), {voll: false, zeile: 'Flexpreis: keine Zugbindung', zielErreicht: false});
+	for (const zustand of ['gilt', 'pruefen', 'aufgehoben', 'flex']) {
+		assert.deepEqual(t({zustand, eigeneVersp: 25, zielErreicht: true, ziel: 'Bahnhof C'}),
+			{voll: false, zielErreicht: true, zeile: 'Ticketziel Bahnhof C erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.'});
+	}
 });
 
 test('zugbindungZeilen: getrennte Fahrscheine', () => {
