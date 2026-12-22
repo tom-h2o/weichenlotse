@@ -111,12 +111,16 @@ test('ankunftsKarte: offen zeigt „geplant“, nie pünktlich', () => {
 	assert.equal(k.puenktlich, false);
 });
 
-test('ankunftsKarte: Sekunden in derselben Minute sind keine Abweichung', () => {
+test('ankunftsKarte: „geplant“ erst, wenn die angezeigte Uhrzeit abweicht', () => {
 	const l = lageMit(reise(), laeufe(0));
-	const erwartet = new Date(new Date(l.ankunft.plan).getTime() + 20000).toISOString();
-	const k = ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet, abweichungMin: 0}});
-	assert.equal(k.geplantZeigen, false);
-	assert.equal(k.puenktlich, true);
+	assert.equal(new Date(l.ankunft.plan).getUTCSeconds(), 0);
+	const karte = (sekunden) => {
+		const erwartet = new Date(new Date(l.ankunft.plan).getTime() + sekunden * 1000).toISOString();
+		return ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet, abweichungMin: 0}});
+	};
+	assert.equal(karte(20).geplantZeigen, false);
+	assert.equal(karte(45).geplantZeigen, false);
+	assert.equal(karte(60).geplantZeigen, true);
 });
 
 test('ankunftsKarte: „frühestens“ ist nie pünktlich', () => {
