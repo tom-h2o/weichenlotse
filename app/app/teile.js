@@ -1,6 +1,6 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
-import {stufeVon, STUFE_PILLE} from '../lib/deutung.js';
+import {stufeVon, STUFE_PILLE, QUELLEN} from '../lib/deutung.js';
 
 const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
 export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
@@ -53,13 +53,6 @@ export const spaeterText = (min) => min === 0 ? 'wie geplant'
 	: min > 0 ? `${min} Minuten später als geplant` : `${-min} Minuten früher als geplant`;
 
 // Woher eine Zeit stammt, klein hinter der Zeit.
-export const QUELLEN = {
-	db: ['DB', 'Prognose der Deutschen Bahn'],
-	transitous: ['Transitous', 'Echtzeit von Transitous'],
-	geschaetzt: ['geschätzt', 'aus der Verspätung der Halte davor und danach geschätzt'],
-	fahrplan: ['Fahrplan', 'keine Echtzeit, nur der Fahrplan'],
-};
 export function Quelle({q}) {
-	const [kurz, lang] = QUELLEN[q] ?? [];
-	return kurz ? <span className={`quelle ${q}`} title={lang}>{kurz}</span> : null;
+	return QUELLEN[q] ? <span className={`quelle ${q}`}>{QUELLEN[q]}</span> : null;
 }

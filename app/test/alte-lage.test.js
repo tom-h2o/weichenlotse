@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz} from '../lib/deutung.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -32,6 +32,12 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
 		const texte = [k.text, kurz.wort, kurz.zusatz, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
 		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
+		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
+		for (const p of l.plan) {
+			const halte = p.halte ?? [];
+			for (const x of halte) assert.notEqual(quelleAmHalt(x, p), undefined, name);
+			if (halte.length > 2) assert.doesNotMatch(zwischenhalteText(halte.length - 2, p.richtung), /undefined|NaN|geplatzt/, name);
+		}
 		// Die Liste: auch ohne weitere und mit Optionen, die nur eine Ampel haben.
 		for (const g of [...nachAusstieg(l.alternativen), ...nachAusstieg(l.weitere ?? [])]) {
 			for (const o of g.optionen) {

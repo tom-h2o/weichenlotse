@@ -2,6 +2,7 @@ import {Suspense} from 'react';
 import './stil.css';
 import {Laden} from './laden.js';
 import Rollen from './rollen.js';
+import {QUELLEN_LEGENDE} from '../lib/deutung.js';
 
 export const metadata = {
 	title: 'Weichenlotse',
@@ -24,7 +25,7 @@ export default function Layout({children}) {
 						<main>{children}</main>
 						<footer>
 							Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
-							Alle Angaben ohne Gewähr.
+							{' '}{QUELLEN_LEGENDE} Alle Angaben ohne Gewähr.
 						</footer>
 					</Suspense>
 				</div>

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -772,4 +772,24 @@ test('nachErlaubnis: erst nach verpasstem Anschluss frei', () => {
 	const ic = nachErlaubnis(l.alternativen).gesperrt.find((o) => o.abschnitte[0].zug === 'IC 7');
 	assert.ok(ic);
 	assert.match(alternativeZeilen(ic, l).grund, /frei, sobald der Anschluss verpasst ist$/);
+});
+
+test('QUELLEN: die Zeichen in Worten', () => {
+	assert.deepEqual(QUELLEN, {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'});
+});
+
+test('QUELLEN_LEGENDE: die Erklärung der Fußzeile', () => {
+	assert.equal(QUELLEN_LEGENDE, 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.');
+});
+
+test('quelleAmHalt: nur, wenn sie von der des Zugs abweicht', () => {
+	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'transitous'}), 'db');
+	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'db'}), null);
+	// Alte Lagen ohne Quelle am Halt: kein Zeichen.
+	assert.equal(quelleAmHalt({}, {quelle: 'db'}), null);
+});
+
+test('zwischenhalteText: Einzahl und Mehrzahl, mit und ohne Richtung', () => {
+	assert.equal(zwischenhalteText(1, null), '1 Zwischenhalt');
+	assert.equal(zwischenhalteText(3, 'Köln'), '3 Zwischenhalte, Richtung Köln');
 });

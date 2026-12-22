@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -25,8 +25,10 @@ export const maxDuration = 60;
 // Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
 const FRISCH_MS = 60_000;
 
-// Der Name eines Halts, im aktuellen Plan als Link auf seine Seite.
-const HaltName = ({name, href}) => href ? <Link className="haltlink" href={href}>{name}</Link> : name;
+// „ab …“ oder „an …“ eines Zugs: im aktuellen Plan führt die ganze Zeile zur Seite des Halts.
+const HaltZeile = ({href, children}) => href
+	? <Link className="halt haltzeile" href={href}><span>{children}</span><WeiterSymbol /></Link>
+	: <span className="halt">{children}</span>;
 const PFEIL = {steigt: ['↑', 'Prognose steigt'], sinkt: ['↓', 'Prognose sinkt']};
 const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}>{PFEIL[r][0]}</span> : null;
 
@@ -57,20 +59,28 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 				? <><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</>
 				: <span className="leise">ohne Echtzeit</span>}</span>
 			{fahrt && <Fahrt f={fahrt} />}
-			<span className="halt">ab <Zeit plan={p.planAb} ist={p.ab} /> <HaltName name={p.von.name} href={haltLink(0)} />{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</span>
-			<span className="halt">an <Zeit plan={p.planAn} ist={p.an} /> <HaltName name={p.nach.name} href={haltLink((p.halte?.length ?? 1) - 1)} />{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</span>
+			<HaltZeile href={haltLink(0)}>ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</HaltZeile>
+			<HaltZeile href={haltLink((p.halte?.length ?? 1) - 1)}>an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</HaltZeile>
 			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
 			{p.halte?.length > 2 && (
 				<details className="halt strecke">
-					<summary>{p.halte.length - 2} Zwischenhalte{p.richtung ? `, Richtung ${p.richtung}` : ''}</summary>
+					<summary>{zwischenhalteText(p.halte.length - 2, p.richtung)}</summary>
 					<ol>
-						{p.halte.map((h, i) => (
-							<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={h.quelle} /></span>
-								<span><HaltName name={h.name} href={haltLink(i)} />{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
-							</li>
-						))}
+						{p.halte.map((h, i) => {
+							const href = haltLink(i);
+							const zeile = (
+								<>
+									<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={quelleAmHalt(h, p)} /></span>
+									<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
+								</>
+							);
+							return (
+								<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
+									{href ? <Link className="haltzeile" href={href}>{zeile}<WeiterSymbol /></Link> : zeile}
+								</li>
+							);
+						})}
 					</ol>
 				</details>
 			)}

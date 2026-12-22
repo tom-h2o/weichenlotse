@@ -427,3 +427,13 @@ export function suchpauseText(lage) {
 		: `Die Alternativen unten ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
 	return `Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht. ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
 }
+
+// Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
+export const QUELLEN = {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
+
+// Bei den Zwischenhalten steht das Zeichen nur, wenn es von dem des Zugs abweicht.
+export const quelleAmHalt = (halt, zug) => halt.quelle !== zug.quelle ? halt.quelle ?? null : null;
+
+export const zwischenhalteText = (anzahl, richtung) =>
+	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;
