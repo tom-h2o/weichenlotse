@@ -48,12 +48,13 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 }
 
 // Die älteste Frage ohne Antwort, deren Abfahrt erreicht ist und deren Zug noch nicht angekommen ist.
+// ab: beim Umstieg die Abfahrt des Anschlusses laut Plan dieser Runde, sonst die gemerkte.
 // Nach einer Weiterfahrt fragt nur die angenommene: Ist sie angekommen, folgt keine Frage nach einer späteren mehr,
 // die Reise endet mit ihrer Ankunft.
 export function offeneFrage({fragen, antworten, plan}, jetzt) {
 	const imPlan = (f) => (plan ?? []).find((p) => p.zug === f.zug);
-	// Beim Umstieg zählt die Abfahrt des Anschlusses laut Plan dieser Runde, nicht die gemerkte.
-	const ab = (f) => ms(f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab);
+	const abfahrt = (f) => f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab;
+	const ab = (f) => ms(abfahrt(f));
 	const angenommen = angenommeneWeiterfahrt({fragen, antworten}, jetzt);
 	const offen = Object.entries(fragen ?? {})
 		.filter(([k, f]) => !antworten?.[k] && ab(f) <= jetzt)
@@ -66,7 +67,7 @@ export function offeneFrage({fragen, antworten, plan}, jetzt) {
 		.sort((a, b) => ab(a[1]) - ab(b[1]));
 	if (!offen.length) return null;
 	const [schluessel, f] = offen[0];
-	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, text: `Sitzt du im ${f.zug}?`};
+	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(f), text: `Sitzt du im ${f.zug}?`};
 }
 
 // Die Weiterfahrt, in der die App einen ohne Antwort annimmt. Es zählt die gemerkte Frage, nicht die Weiterfahrt

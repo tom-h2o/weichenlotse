@@ -64,6 +64,21 @@ export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zus
 export const ohneBeantworteteFrage = (lage, antworten) =>
 	lage?.frage && antworten?.[lage.frage.schluessel] ? {...lage, frage: null} : lage;
 
+// Die offene Rückfrage auf der Seite: die Frage, warum die App fragt, und die drei Antworten.
+export function frageAnsicht(frage) {
+	const um = frage.ab ? ` um ${uhr(frage.ab)}` : '';
+	const grund = frage.art === 'weiter' ? `Nach dem verpassten Anschluss war ${frage.zug}${um} die Weiterfahrt.`
+		: frage.art === 'umstieg' ? `${frage.zug} ist${um} abgefahren, der Umstieg war unsicher.` : null;
+	const bahnhof = frage.bahnhof?.name ?? frage.bahnhof;
+	return {
+		text: frage.text,
+		kontext: grund && `${grund} Mit deiner Antwort rechnet die App weiter.`,
+		ja: 'Ja, drin',
+		nein: bahnhof ? `Nein, noch in ${bahnhof}` : 'Nein',
+		anders: 'Anderer Zug …',
+	};
+}
+
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
 // Das Wort über der Ankunft: der Grund, wenn der Plan nicht an einem Umstieg bricht,

@@ -150,6 +150,13 @@ button.schalter-zeile:active { transform: none; }
 .empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
 .empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
 
+/* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
+.frage p { margin: 0; }
+.frage p.leise { margin-top: .3rem; }
+.frage form { margin-top: .75rem; }
+.antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
+
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
 .ankunft.sicher { --ton: var(--sicher-grund); }
@@ -223,6 +230,7 @@ button:active, .knopf:active { transform: scale(.97); }
 .gefahr { background: var(--unw-grund); color: var(--unw); border-color: transparent; box-shadow: none; }
 .klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
 .breit { width: 100%; }
+.textknopf { display: flex; width: 100%; background: none; border: 0; box-shadow: none; color: var(--akzent); min-height: 44px; margin-top: 12px; }
 .klebt { position: sticky; z-index: 20; bottom: max(.9rem, env(safe-area-inset-bottom)); }
 button:disabled { opacity: .6; cursor: default; }
 .knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }

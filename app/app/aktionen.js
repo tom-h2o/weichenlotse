@@ -103,8 +103,9 @@ export async function nehmenAktion(id, optionId) {
 
 // Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
 // Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
-// Was die Antwort bewirkt, entscheidet antwortFolge.
-export async function antwortAktion(id, schluessel, antwort) {
+// Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
+export async function antwortAktion(id, schluessel, formular) {
+	const antwort = formular.get('antwort');
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;

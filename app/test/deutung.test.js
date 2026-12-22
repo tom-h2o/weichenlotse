@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -621,4 +621,29 @@ test('alternativeZeilen: am Bahnhof, an dem man steht', () => {
 	const l = lageMit(reise(), laeufe(0));
 	const x = alternativeZeilen({...ice9(l), seit: z(145), ausstieg: H('C')}, l);
 	assert.equal(x.eigen, `In Bahnhof C seit ${uhr(z(145))}`);
+});
+
+test('frageAnsicht: nach einem Umstieg mit Grund und zwei Antworten', () => {
+	const frage = {art: 'umstieg', zug: 'RE 2', bahnhof: 'Bahnhof C', ab: z(135), text: 'Sitzt du im RE 2?'};
+	assert.deepEqual(frageAnsicht(frage), {
+		text: 'Sitzt du im RE 2?',
+		kontext: `RE 2 ist um ${uhr(z(135))} abgefahren, der Umstieg war unsicher. Mit deiner Antwort rechnet die App weiter.`,
+		ja: 'Ja, drin', nein: 'Nein, noch in Bahnhof C', anders: 'Anderer Zug …',
+	});
+});
+
+test('frageAnsicht: nach der Weiterfahrt', () => {
+	assert.equal(frageAnsicht({art: 'weiter', zug: 'RE 4', ab: z(165)}).kontext,
+		`Nach dem verpassten Anschluss war RE 4 um ${uhr(z(165))} die Weiterfahrt. Mit deiner Antwort rechnet die App weiter.`);
+});
+
+test('frageAnsicht: ohne bekannte Abfahrt ohne Uhrzeit', () => {
+	assert.equal(frageAnsicht({art: 'umstieg', zug: 'RE 2'}).kontext, 'RE 2 ist abgefahren, der Umstieg war unsicher. Mit deiner Antwort rechnet die App weiter.');
+	assert.equal(frageAnsicht({art: 'weiter', zug: 'RE 4'}).kontext, 'Nach dem verpassten Anschluss war RE 4 die Weiterfahrt. Mit deiner Antwort rechnet die App weiter.');
+});
+
+test('frageAnsicht: Bahnhof als Name oder Objekt, ohne Bahnhof nur „Nein“', () => {
+	const mitBahnhof = (bahnhof) => frageAnsicht({art: 'umstieg', zug: 'RE 2', bahnhof}).nein;
+	assert.equal(mitBahnhof({name: 'Bahnhof C'}), 'Nein, noch in Bahnhof C');
+	assert.equal(mitBahnhof(null), 'Nein');
 });

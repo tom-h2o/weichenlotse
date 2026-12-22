@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -108,7 +108,7 @@ function Alternative({o, reiseId, lage}) {
 				</div>
 			))}
 			<p className="leise">{eigen}</p>
-			<form action={nehmenAktion.bind(null, reiseId, o.id)}><button className="breit">Die nehme ich</button></form>
+			<form action={nehmenAktion.bind(null, reiseId, o.id)}><Knopf className="breit">Die nehme ich</Knopf></form>
 		</details>
 	);
 }
@@ -130,7 +130,7 @@ function Gebucht({g, id, jetzt, dticket}) {
 				</div>
 			))}
 			{g.zurueck
-				? <form action={zurueckAktion.bind(null, id)}><button className="zweit">Zurück zur gebuchten Verbindung</button></form>
+				? <form action={zurueckAktion.bind(null, id)}><Knopf className="zweit">Zurück zur gebuchten Verbindung</Knopf></form>
 				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>}
 		</details>
 	);
@@ -249,6 +249,7 @@ export default async function Reise({params}) {
 	const rat = empfehlung(lage);
 	const anzeige = planAnzeige(lage);
 	const tun = handlung(lage);
+	const frage = lage.frage && frageAnsicht(lage.frage);
 	const leer = alternativenLeer(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
@@ -259,12 +260,17 @@ export default async function Reise({params}) {
 			<Auffrischen />
 			<Ziehen id={id} />
 			{kopf}
-			{lage.frage ? (
-				<div className="empfehlung frage">
-					<p className="empfehlung-text">{lage.frage.text}</p>
-					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'ja')}><button className="breit">Ja</button></form>
-					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'nein')}><button className="breit">{(lage.frage.bahnhof?.name ?? lage.frage.bahnhof) ? `Nein, noch in ${lage.frage.bahnhof?.name ?? lage.frage.bahnhof}` : 'Nein'}</button></form>
-					<form action={antwortAktion.bind(null, id, lage.frage.schluessel, 'anders')}><button className="breit zweit">Anderer Zug …</button></form>
+			{frage ? (
+				<div className="karte frage">
+					<p className="empfehlung-text">{frage.text}</p>
+					{frage.kontext && <p className="leise">{frage.kontext}</p>}
+					<form action={antwortAktion.bind(null, id, lage.frage.schluessel)}>
+						<div className="antworten">
+							<Knopf name="antwort" value="ja">{frage.ja}</Knopf>
+							<Knopf className="zweit" name="antwort" value="nein">{frage.nein}</Knopf>
+						</div>
+						<Knopf className="textknopf" name="antwort" value="anders">{frage.anders}</Knopf>
+					</form>
 				</div>
 			) : rat.text && (
 				<div className="empfehlung">

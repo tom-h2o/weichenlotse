@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen} from '../lib/deutung.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -63,4 +63,9 @@ test('alte Lagen: Rückblick-Tabelle', () => {
 	const zeilen = anzeigeWechsel(runden);
 	assert.equal(zeilen.length, runden.length);
 	for (const x of zeilen) assert.ok(x.ticket === null || ['gilt', 'pruefen', 'aufgehoben', 'flex'].includes(x.ticket));
+});
+
+test('alte Lagen: Rückfrage ohne Abfahrt', () => {
+	const f = frageAnsicht({art: 'umstieg', zug: 'RE 2', text: 'Sitzt du im RE 2?'});
+	assert.doesNotMatch(Object.values(f).join(' '), /undefined|NaN|geplatzt/);
 });

@@ -30,6 +30,20 @@ test('offeneFrage erst nach der Abfahrt, nicht beantwortet, nicht nach der Ankun
 	assert.equal(o(new Date(z(200)).getTime(), {}, 0), null);
 });
 
+test('offeneFrage nennt die Abfahrt', () => {
+	const fragen = fragenMerken({}, lageZu(12), jetzt);
+	const k = frageSchluessel('RE 2', z(135));
+	const plan = lageZu(12, nach).plan;
+	assert.equal(offeneFrage({fragen, antworten: {}, plan}, nach).ab, plan.find((p) => p.zug === 'RE 2').ab);
+	// Beim Umstieg zählt die Abfahrt laut Plan dieser Runde, nicht die gemerkte.
+	const alt = {[k]: {...fragen[k], ab: z(100)}};
+	assert.equal(offeneFrage({fragen: alt, antworten: {}, plan}, nach).ab, plan.find((p) => p.zug === 'RE 2').ab);
+	const l = nein();
+	const weiter = fragenMerken({}, l, nach);
+	const ab = l.ankunft.weiter.erster.ab;
+	assert.equal(offeneFrage({fragen: weiter, antworten: {}, plan: l.plan}, new Date(ab).getTime()).ab, ab);
+});
+
 test('angenommeneAnkunft erst fünf Minuten nach der Ankunft der Weiterfahrt', () => {
 	const l = lageZu(12, nach, {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}});
 	assert.ok(l.verpasst && l.ankunft.weiter);
