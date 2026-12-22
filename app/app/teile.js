@@ -1,6 +1,6 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
-import {stufeVon} from '../lib/deutung.js';
+import {stufeVon, STUFE_PILLE, QUELLEN} from '../lib/deutung.js';
 
 const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
 export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
@@ -28,17 +28,23 @@ export function Zeit({plan, ist}) {
 	);
 }
 
-export const STUFE_KURZ = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+export const STUFE_KURZ = STUFE_PILLE;
 
 // Umstieg zwischen zwei Zügen: Puffer und Stufe in einer Zeile, der Bahnhof darunter.
-export function Umstieg({u}) {
+// zeile: im aktuellen Plan die Deutung aus umstiegZeile; ohne sie (gebuchte Verbindung) die Vorhersage.
+export function Umstieg({u, zeile = null}) {
 	const stufe = stufeVon(u);
-	const text = u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`;
+	const {text, wort, farbe, notiz} = zeile ?? {
+		text: u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`,
+		wort: STUFE_KURZ[stufe] ?? stufe,
+		farbe: u.ampel,
+		notiz: [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · '),
+	};
 	return (
 		<div className="umstieg">
 			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span>
-				{(u.lautBahn === false || u.trend) && <span className="leise">{[u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ')}</span>}</span>
-			<span className={`ampel ${u.ampel}`}>{STUFE_KURZ[stufe] ?? stufe}</span>
+				{notiz && <span className="leise">{notiz}</span>}</span>
+			<span className={`ampel ${farbe}`}>{wort}</span>
 		</div>
 	);
 }
@@ -47,13 +53,6 @@ export const spaeterText = (min) => min === 0 ? 'wie geplant'
 	: min > 0 ? `${min} Minuten später als geplant` : `${-min} Minuten früher als geplant`;
 
 // Woher eine Zeit stammt, klein hinter der Zeit.
-export const QUELLEN = {
-	db: ['DB', 'Prognose der Deutschen Bahn'],
-	transitous: ['Transitous', 'Echtzeit von Transitous'],
-	geschaetzt: ['geschätzt', 'aus der Verspätung der Halte davor und danach geschätzt'],
-	fahrplan: ['Fahrplan', 'keine Echtzeit, nur der Fahrplan'],
-};
 export function Quelle({q}) {
-	const [kurz, lang] = QUELLEN[q] ?? [];
-	return kurz ? <span className={`quelle ${q}`} title={lang}>{kurz}</span> : null;
+	return QUELLEN[q] ? <span className={`quelle ${q}`}>{QUELLEN[q]}</span> : null;
 }

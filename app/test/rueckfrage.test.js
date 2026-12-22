@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -28,6 +28,20 @@ test('offeneFrage erst nach der Abfahrt, nicht beantwortet, nicht nach der Ankun
 	assert.deepEqual([o(nach).text, o(nach).art, o(nach).schluessel], ['Sitzt du im RE 2?', 'umstieg', k]);
 	assert.equal(o(nach, {[k]: 'ja'}), null);
 	assert.equal(o(new Date(z(200)).getTime(), {}, 0), null);
+});
+
+test('offeneFrage nennt die Abfahrt', () => {
+	const fragen = fragenMerken({}, lageZu(12), jetzt);
+	const k = frageSchluessel('RE 2', z(135));
+	const plan = lageZu(12, nach).plan;
+	assert.equal(offeneFrage({fragen, antworten: {}, plan}, nach).ab, plan.find((p) => p.zug === 'RE 2').ab);
+	// Beim Umstieg zählt die Abfahrt laut Plan dieser Runde, nicht die gemerkte.
+	const alt = {[k]: {...fragen[k], ab: z(100)}};
+	assert.equal(offeneFrage({fragen: alt, antworten: {}, plan}, nach).ab, plan.find((p) => p.zug === 'RE 2').ab);
+	const l = nein();
+	const weiter = fragenMerken({}, l, nach);
+	const ab = l.ankunft.weiter.erster.ab;
+	assert.equal(offeneFrage({fragen: weiter, antworten: {}, plan: l.plan}, new Date(ab).getTime()).ab, ab);
 });
 
 test('angenommeneAnkunft erst fünf Minuten nach der Ankunft der Weiterfahrt', () => {
@@ -276,4 +290,37 @@ test('Runde für Runde: nach der Ankunft der unbeantworteten Weiterfahrt keine n
 	assert.equal(ersteMinute(log, 'Sitzt du im RE 6?'), null);
 	assert.deepEqual(nachMinute(log, 165).flatMap((x) => x.push), []);
 	assert.equal(log.at(-1).annahme?.ankunft, z(210));
+});
+
+test('aenderbar: nur eine Antwort, die keinen Plan übernommen hat', () => {
+	const fragen = {a: {art: 'umstieg'}, w: {art: 'weiter'}};
+	assert.equal(aenderbar(fragen, {a: 'ja', w: 'ja'}, 'a'), true);
+	assert.equal(aenderbar(fragen, {a: 'ja', w: 'ja'}, 'w'), false);
+	assert.equal(aenderbar(fragen, {w: 'nein'}, 'w'), true);
+	assert.equal(aenderbar(fragen, {x: 'ja'}, 'x'), false);
+	assert.equal(aenderbar(fragen, {}, 'a'), false);
+	assert.equal(aenderbar(undefined, undefined, 'a'), false);
+});
+
+test('festgehalten bleibt die Frage nach der Weiterfahrt, auch lange nach der Abfahrt', () => {
+	const frage = {art: 'weiter', zug: 'RE 9', ab: z(140), ankunft: z(260)};
+	const lage = lageZu(12, nach, {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}});
+	const spaet = new Date(z(200)).getTime();
+	assert.equal(fragenMerken({w: frage}, lage, spaet).w, undefined);
+	assert.deepEqual(fragenMerken({w: {...frage, fest: true}}, lage, spaet).w, {...frage, fest: true});
+});
+
+test('antwortFenster: solange der Zug im Plan nicht angekommen ist, sonst bis zur Ankunft der Weiterfahrt', () => {
+	const umstieg = {art: 'umstieg', zug: 'RE 2'};
+	const weiter = {art: 'weiter', zug: 'RE 4', ankunft: z(210)};
+	const lage = (status) => ({plan: [{zug: 'RE 2', status}]});
+	const um = (min) => new Date(z(min)).getTime();
+	assert.equal(antwortFenster(umstieg, lage('läuft'), um(150)), true);
+	assert.equal(antwortFenster(umstieg, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster(umstieg, {plan: []}, um(150)), false);
+	assert.equal(antwortFenster(weiter, lage('läuft'), um(209)), true);
+	assert.equal(antwortFenster(weiter, lage('läuft'), um(210)), false);
+	assert.equal(antwortFenster({...weiter, zug: 'RE 2'}, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster(umstieg, null, um(150)), false);
+	assert.equal(antwortFenster(undefined, lage('läuft'), um(150)), false);
 });

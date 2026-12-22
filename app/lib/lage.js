@@ -69,7 +69,8 @@ function abschnittLage(a, lauf, jetzt, drin = false) {
 	const strecke = iAb >= 0 && iAn >= 0 ? halte.slice(iAb, iAn + 1).map((h, i, alle) => {
 		const letzter = i === alle.length - 1;
 		const planZeit = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
-		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
+		const zeit = (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? planZeit;
+		return {id: h.id ?? null, name: h.name, plan: planZeit, zeit, an: h.an ?? h.planAn ?? zeit, gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), geschaetzt: Boolean(h.geschaetzt), quelle: quelleVon(h)};
 	}) : [];
 	return {
 		halte: strecke,
@@ -133,6 +134,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,
 		ausstieg: {id: sucheHalt.id, name: sucheHalt.name},
 		eigenAn,
+		seit,
 		abschnitte: v.abschnitte.map((a) => ({
 			zug: a.zug, fern: a.fern, tripId: a.tripId,
 			von: {id: a.vonId, name: namen(a.vonId, a.von)}, nach: {id: a.nachId, name: namen(a.nachId, a.nach)},
@@ -479,7 +481,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
 		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));
 	// Den Zug zum Ticketziel erreicht man nach dem Bruch nicht mehr: Seine Prognose sagt dann nichts über die eigene Ankunft.
-	const ticketZugWeg = !ungeschuetzt && ((iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell));
+	const ticketZugVerloren = (iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell);
+	// Bei getrennten Fahrscheinen bleibt die Zugbindung bestehen: Dort zählt die Prognose des Ticketzugs weiter.
+	const ticketZugWeg = !ungeschuetzt && ticketZugVerloren;
 	const bahnEintrag = ticketZug ? bahn?.[ticketZug.zug] : null;
 	const bahnVersp = bahnEintrag && !ticketZugWeg ? minuten(bahnEintrag.zeit, bahnEintrag.plan) : null;
 	const ticketAusfall = plan.find((p) => p.aufTicket && p.ausfall && !p.haltFehlt) ?? (bahnEintrag?.ausfall ? ticketZug : null);
@@ -590,7 +594,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		const umstiegePlan = plan.length - 1 - o.ab.iBasis;
 		const kostet = o.spaeter ? minuten(o.spaeter, o.ankunft) : null;
 		return {
-			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, abschnitte: o.abschnitte,
+			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, seit: o.seit, abschnitte: o.abschnitte,
 			ankunft: o.ankunft, gewinnMin: erwartet ? minuten(erwartet, o.ankunft) : null,
 			pufferMin: o.pufferMin, ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
 			zusatzUmstiege: Math.max(0, umstiegeOption - umstiegePlan),
@@ -646,6 +650,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticket: {
 			zustand: ticketstand, grund: ticketGrund, handschalter: Boolean(reise.zustand?.handschalter), bahnhof: bahnhof?.name ?? null,
 			ziel: ticket.ziel?.name ?? zielHalt.name, eigeneVersp, bahnVersp, art: ticket.art,
+			// Das Ticket endet vor dem Reiseziel und sein Zug ist am Ticketziel angekommen (liegt es nicht im Plan: man ist dahinter).
+			// Ein angekommener Zug, den man verpasst hat oder nach einem Ausfall nicht erreicht, zählt nicht.
+			zielErreicht: !ticketBisZiel && (iTicketEnde >= 0 ? !ticketZugVerloren && plan[iTicketEnde].status === 'fertig' : hinterTicketziel),
 			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
 			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},

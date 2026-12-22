@@ -60,10 +60,12 @@ export function fortschritt(halte, jetzt) {
 	const von = ms(da[0].zeit), bis = ms(da.at(-1).zeit);
 	if (!(bis > von)) return null;
 	const anteil = (t) => Math.min(1, Math.max(0, (t - von) / (bis - von)));
-	const naechster = da.find((h) => ms(h.zeit) > jetzt) ?? null;
+	// Der nächste Halt ist der erste, dessen Ankunft noch kommt. Alte Lagen haben nur die Zeit am Halt.
+	const ankunft = (h) => h.an ?? h.zeit;
+	const naechster = da.find((h) => ms(ankunft(h)) > jetzt) ?? null;
 	return {
 		anteil: anteil(jetzt),
 		striche: da.map((h) => ({name: h.name, anteil: anteil(ms(h.zeit)), vorbei: ms(h.zeit) <= jetzt})),
-		naechster: naechster && {name: naechster.name, zeit: naechster.zeit},
+		naechster: naechster && {name: naechster.name, zeit: ankunft(naechster)},
 	};
 }

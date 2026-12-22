@@ -48,12 +48,13 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 }
 
 // Die älteste Frage ohne Antwort, deren Abfahrt erreicht ist und deren Zug noch nicht angekommen ist.
+// ab: beim Umstieg die Abfahrt des Anschlusses laut Plan dieser Runde, sonst die gemerkte.
 // Nach einer Weiterfahrt fragt nur die angenommene: Ist sie angekommen, folgt keine Frage nach einer späteren mehr,
 // die Reise endet mit ihrer Ankunft.
 export function offeneFrage({fragen, antworten, plan}, jetzt) {
 	const imPlan = (f) => (plan ?? []).find((p) => p.zug === f.zug);
-	// Beim Umstieg zählt die Abfahrt des Anschlusses laut Plan dieser Runde, nicht die gemerkte.
-	const ab = (f) => ms(f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab);
+	const abfahrt = (f) => f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab;
+	const ab = (f) => ms(abfahrt(f));
 	const angenommen = angenommeneWeiterfahrt({fragen, antworten}, jetzt);
 	const offen = Object.entries(fragen ?? {})
 		.filter(([k, f]) => !antworten?.[k] && ab(f) <= jetzt)
@@ -66,7 +67,7 @@ export function offeneFrage({fragen, antworten, plan}, jetzt) {
 		.sort((a, b) => ab(a[1]) - ab(b[1]));
 	if (!offen.length) return null;
 	const [schluessel, f] = offen[0];
-	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, text: `Sitzt du im ${f.zug}?`};
+	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(f), text: `Sitzt du im ${f.zug}?`};
 }
 
 // Die Weiterfahrt, in der die App einen ohne Antwort annimmt. Es zählt die gemerkte Frage, nicht die Weiterfahrt
@@ -97,6 +98,21 @@ export function annahme(zustand, lage, planAnkunft, jetzt) {
 
 // Eine Option der Lage nach ihrer Kennung: aus der Liste oder aus „Alle Verbindungen anzeigen“.
 export const optionInLage = (lage, id) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].find((o) => o.id === id) ?? null;
+
+// Lässt sich die Antwort zurücknehmen? Nicht, wenn sie einen Plan übernommen hat („Ja“ auf die Weiterfahrt).
+export function aenderbar(fragen, antworten, schluessel) {
+	if (!Object.hasOwn(fragen ?? {}, schluessel) || !Object.hasOwn(antworten ?? {}, schluessel)) return false;
+	return fragen[schluessel].art === 'umstieg' || antworten[schluessel] === 'nein';
+}
+
+// Gilt die Antwort auf diese Frage noch, sodass die Seite sie zeigt und „Ändern“ sie löschen darf? Bis der Zug laut
+// Plan angekommen ist. Die Weiterfahrt liegt meist nicht im Plan: Dann bis zu ihrer gemerkten Ankunft.
+export function antwortFenster(frage, lage, jetzt) {
+	if (!frage || !lage) return false;
+	const im = (lage.plan ?? []).find((p) => p.zug === frage.zug);
+	if (im) return im.status !== 'fertig';
+	return frage.art === 'weiter' && jetzt < ms(frage.ankunft);
+}
 
 // Was eine Antwort auf die Rückfrage bewirkt. Null: Die Antwort gilt nicht (unbekannte Frage oder Antwort).
 // antwort: 'ja', 'nein' oder 'anders' („Anderer Zug …“).

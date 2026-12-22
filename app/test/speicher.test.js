@@ -110,3 +110,39 @@ test('Reise löschen: die eigene geht mit Verlauf und Protokoll', async () => {
 	assert.equal((await s.letzteLagen(id, 5)).length, 0);
 	assert.equal((await s.protokollVon(id)).length, 0);
 });
+
+test('Antwort zurücknehmen lässt die anderen stehen', async () => {
+	const id = await reise('thomas');
+	await s.antwortSetzen(id, 'RE 2@x', 'ja');
+	await s.antwortSetzen(id, 'RE 4@y', 'nein');
+	const alteKopie = (await s.reiseLaden(id)).zustand;
+	const fassung = await s.fassungVon(id);
+	await s.antwortLoeschen(id, 'RE 2@x');
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {'RE 4@y': 'nein'});
+	assert.equal(await s.fassungVon(id), fassung + 1);
+	// Eine Runde, die mit der Kopie von vorher schreibt, holt die gelöschte Antwort nicht zurück.
+	await s.reiseAendern(id, {zustand: alteKopie});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {'RE 4@y': 'nein'});
+	// Auch nach der letzten Antwort nicht.
+	await s.antwortLoeschen(id, 'RE 4@y');
+	await s.reiseAendern(id, {zustand: alteKopie});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {});
+});
+
+test('Antwort zurücknehmen mit fest: in einem Schritt, nur an dieser Frage, der übrige Zustand bleibt', async () => {
+	const id = await reise('thomas');
+	const fragen = {'RE 4@y': {art: 'weiter', zug: 'RE 4'}, 'RE 2@x': {art: 'umstieg', zug: 'RE 2'}};
+	await s.reiseAendern(id, {zustand: {fragen, suchen: {a: 1}}});
+	await s.antwortSetzen(id, 'RE 4@y', 'nein');
+	await s.antwortSetzen(id, 'RE 2@x', 'ja');
+	const fassung = await s.fassungVon(id);
+	await s.antwortLoeschen(id, 'RE 4@y', {fest: true});
+	const z = (await s.reiseLaden(id)).zustand;
+	assert.deepEqual(z.antworten, {'RE 2@x': 'ja'});
+	assert.deepEqual(z.fragen, {...fragen, 'RE 4@y': {art: 'weiter', zug: 'RE 4', fest: true}});
+	assert.deepEqual(z.suchen, {a: 1});
+	assert.equal(await s.fassungVon(id), fassung + 1);
+	// Eine Frage, die es nicht gibt, wird nicht angelegt.
+	await s.antwortLoeschen(id, 'RE 9@z', {fest: true});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.fragen, z.fragen);
+});

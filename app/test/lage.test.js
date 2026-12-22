@@ -970,3 +970,87 @@ test('gerade angekommen: ein Zug, der zwei Minuten nach der eigenen Ankunft fäh
 	const re3 = [...l.alternativen, ...l.weitere].find((x) => x.abschnitte[0].zug === 'RE 3');
 	assert.equal(re3.stufe, 'gefaehrdet');
 });
+
+test('Ticketziel erreicht', () => {
+	const erreicht = (r, j) => berechne({reise: r, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt: j}).ticket.zielErreicht;
+	const nach = Date.parse(z(125));
+	assert.equal(erreicht(reise(), nach), true);
+	assert.equal(erreicht(reise(), jetzt), false);
+	assert.equal(erreicht(reise(false), nach), false);
+});
+
+test('Ticketziel erreicht: liegt es nicht im Plan, zählt, ob man dahinter ist', () => {
+	const r = reise();
+	r.ticket.ziel = H('X');
+	const erreicht = (x) => berechne({reise: x, laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt}).ticket.zielErreicht;
+	// ICE 1 ist noch auf dem Ticket: nicht dahinter.
+	assert.equal(erreicht(r), false);
+	r.abschnitte[0].aufTicket = false;
+	assert.equal(erreicht(r), true);
+});
+
+// A → B → C (Ticketziel) → E. halt() setzt die Abfahrt 2 Minuten nach die Ankunft.
+const reiseVorTicketziel = () => ({
+	abschnitte: [
+		{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(2), planAn: z(60)},
+		{zug: 'ICE 1', fern: true, aufTicket: true, tripId: 't1', von: H('B'), nach: H('C'), planAb: z(70), planAn: z(120)},
+		{zug: 'RE 2', fern: false, aufTicket: false, tripId: 't2', von: H('C'), nach: H('E'), planAb: z(135), planAn: z(180)},
+	],
+	startHalt: H('A'), zielHalt: H('E'), ankunft: z(180),
+	ticket: {art: 'sparpreis', ziel: H('C'), planAn: z(120)}, zustand: {},
+});
+const laeufeVorTicketziel = (versp, ausfall = false) => [
+	{halte: [halt('A', 0), halt('B', 60, versp)], ausfall, echtzeit: true},
+	{halte: [halt('B', 68), halt('C', 120)], ausfall: false, echtzeit: true},
+	{halte: [halt('C', 133), halt('E', 180)], ausfall: false, echtzeit: true},
+];
+const lageBei = (r, l, min) => berechne({reise: r, laeufe: l, suchen: [], bahn: {}, verlauf: [], jetzt: Date.parse(z(min))});
+
+test('Ticketziel nicht erreicht: Anschluss davor verpasst, auch wenn der verpasste Zug dort angekommen ist', () => {
+	for (const min of [100, 125, 150, 200]) {
+		const l = lageBei(reiseVorTicketziel(), laeufeVorTicketziel(30), min);
+		assert.ok(l.verpasst, `${min}`);
+		assert.equal(l.ticket.zustand, 'aufgehoben', `${min}`);
+		assert.equal(l.ticket.zielErreicht, false, `${min}`);
+	}
+});
+
+test('Ticketziel nicht erreicht: ein früherer Zug fällt aus', () => {
+	for (const min of [30, 125, 200]) assert.equal(lageBei(reiseVorTicketziel(), laeufeVorTicketziel(0, true), min).ticket.zielErreicht, false, `${min}`);
+});
+
+test('Ticketziel nicht erreicht: bei getrennten Fahrscheinen den ersten Ticketzug verpasst', () => {
+	const r = reiseVorTicketziel();
+	r.abschnitte[0] = {...r.abschnitte[0], aufTicket: false, angehaengt: true};
+	r.ticket.start = H('B');
+	for (const min of [125, 200]) {
+		const l = lageBei(r, laeufeVorTicketziel(30), min);
+		assert.equal(l.ticket.ungeschuetzt, true, `${min}`);
+		assert.equal(l.ticket.zielErreicht, false, `${min}`);
+	}
+});
+
+test('Ticketziel erreicht: ein Anschluss danach verpasst ändert daran nichts', () => {
+	const laeufeSpaet = laeufeVorTicketziel(0);
+	laeufeSpaet[1] = {halte: [halt('B', 68), halt('C', 120, 30)], ausfall: false, echtzeit: true};
+	const l = lageBei(reiseVorTicketziel(), laeufeSpaet, 160);
+	assert.ok(l.verpasst);
+	assert.equal(l.ticket.zielErreicht, true);
+});
+
+test('Option am Bahnhof, an dem man steht, trägt seit', () => {
+	const s = [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}];
+	const l = berechne({reise: reise(), laeufe: laeufe(25), suchen: s, bahn: {}, verlauf: [], jetzt: Date.parse(z(150))});
+	const re4 = [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'RE 4');
+	assert.equal(re4.seit, z(145));
+	const frueh = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	const alle = [...frueh.alternativen, ...frueh.weitere];
+	assert.ok(alle.length);
+	for (const o of alle) assert.equal(o.seit, null);
+});
+
+test('Halte tragen ihre Ankunft', () => {
+	const l = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(l.plan[0].halte[1].an, z(60));
+	assert.equal(l.plan[0].halte[1].zeit, z(62));
+});

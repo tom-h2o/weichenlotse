@@ -4,7 +4,7 @@ import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
-	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
+	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -103,8 +103,10 @@ export async function nehmenAktion(id, optionId) {
 
 // Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
 // Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
-// Was die Antwort bewirkt, entscheidet antwortFolge.
-export async function antwortAktion(id, schluessel, antwort) {
+// Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
+export async function antwortAktion(id, schluessel, formular) {
+	// Eine Seite von vor dem Deploy sendet die Antwort noch als Text. Geprüft wird beides in antwortFolge.
+	const antwort = typeof formular === 'string' ? formular : formular?.get('antwort');
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
@@ -122,6 +124,21 @@ export async function antwortAktion(id, schluessel, antwort) {
 	}
 	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
+}
+
+// „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.
+export async function antwortAendernAktion(id, schluessel) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	const {fragen, antworten} = reise?.zustand ?? {};
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	// Eine Seite, die lange offen stand, zeigt „Ändern“ noch, wenn der Zug längst angekommen ist.
+	if (!aenderbar(fragen, antworten, schluessel) || !antwortFenster(fragen[schluessel], lage, Date.now())) redirect(`/reise/${id}`);
+
+	await antwortLoeschen(id, schluessel, {fest: fragen[schluessel].art === 'weiter'});
+	await vermerken(id, 'antwort-zurueck', {schluessel, zug: fragen[schluessel].zug});
+	await neuRechnen(id);
+	redirect(`/reise/${id}`);
 }
 
 export async function loeschenAktion(id) {

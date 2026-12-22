@@ -1,8 +1,10 @@
 // Deutung: aus der berechneten Lage entstehen die Wörter und Zahlen, die Seite und Push zeigen.
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
-import {uhr} from './zeit.js';
+import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
+import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
+import {ZUGBINDUNG_AB_MIN} from './lage.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -18,6 +20,45 @@ const FARBE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'unwahrscheinlich',
 // außer der Anschluss ist verpasst oder fällt aus.
 export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel);
 
+// Das Stufenwort in der Plakette eines Umstiegs oder einer Alternative.
+export const STUFE_PILLE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+
+// Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
+// Die erste zutreffende Zeile gilt.
+export function umstiegZeile(lage, i) {
+	const u = lage.plan[i].umstieg;
+	const naechster = lage.plan[i + 1];
+	const puffer = `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min`;
+	const ausgang = (wort, notiz = null) => ({text: puffer, wort, farbe: 'unbekannt', notiz});
+	if (u.verpasst) return ausgang('verpasst');
+	if (u.bestaetigt) return ausgang('geschafft', 'laut deiner Antwort');
+	if (lage.frage?.art === 'umstieg' && lage.frage.zug === naechster.zug) return ausgang('offen', 'Rückfrage oben');
+	// Fällt der Anschluss aus, ist er nicht „vorbei“: Er kann erst am Ausstieg ausfallen und schon abgefahren sein.
+	if (naechster.status !== 'kommt' && !u.ausfall) return ausgang('vorbei');
+	// Am Bruch durch den ausgefallenen eigenen Zug gibt es keinen Umstieg mehr vorherzusagen.
+	if (lage.plan[i].ausfall && !lage.plan[i].haltFehlt && planAnzeige(lage).bruch === i) return ausgang('unklar');
+	const stufe = stufeVon(u);
+	const notiz = [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ');
+	return {text: u.ausfall ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: notiz || null};
+}
+
+// Was vom aktuellen Plan noch gilt. Nach einem sicheren Riss (bruch: Index des Abschnitts) sind die Züge danach
+// nicht mehr im Plan; ein nur errechnetes „nicht erreichbar“ reißt nicht. vorschlag: die Weiterfahrt an dieser Stelle.
+export function planAnzeige(lage) {
+	const plan = lage.plan ?? [];
+	const aktuell = lage.aktuell ?? 0;
+	const k = lage.beendet ? -1 : plan.findIndex((p, i) => i >= aktuell
+		&& (p.umstieg?.verpasst || p.umstieg?.ausfall || p.haltFehlt || (i === aktuell && p.ausfall)));
+	const bruch = k < 0 ? null : k;
+	const abschnitte = plan.map((p, i) => {
+		const imPlan = bruch == null || i <= bruch;
+		return {imPlan, vermerk: imPlan ? null : 'nicht mehr im Plan', fahrt: imPlan && p.status === 'läuft' && !p.ausfall};
+	});
+	const w = bruch == null ? null : lage.ankunft?.weiter;
+	const vorschlag = w ? `Vorgeschlagen: ${w.zuege.join(', ')} ab ${w.bahnhof.name} ${uhr(w.erster.ab)}, an ${uhr(w.ankunft)} · noch nicht gewählt` : null;
+	return {bruch, abschnitte, vorschlag};
+}
+
 // Gespeicherte Lagen von vor dem Umbau kennen noch den Ticketzustand eigene: er gilt wie pruefen.
 export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zustand;
 
@@ -26,32 +67,100 @@ export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zus
 export const ohneBeantworteteFrage = (lage, antworten) =>
 	lage?.frage && antworten?.[lage.frage.schluessel] ? {...lage, frage: null} : lage;
 
+// Die leise Zeile zur letzten Antwort auf eine Rückfrage, solange deren Zug noch nicht angekommen ist: was die App
+// sich gemerkt hat, und ob sich das ändern lässt. „Du sitzt im …“ nach der Weiterfahrt nur, solange ihr Zug im Plan
+// steht: Nach „Zurück zur gebuchten Verbindung“ stimmt es nicht mehr. Bei mehreren die mit der spätesten Abfahrt. null: keine Zeile.
+export function antwortZeile(zustand, lage) {
+	if (lage.frage) return null;
+	const {fragen, antworten} = zustand ?? {};
+	const imPlan = (f) => lage.plan.find((p) => p.zug === f.zug);
+	const ab = (f) => new Date(imPlan(f)?.ab ?? f.ab).getTime();
+	const [schluessel, f] = Object.entries(fragen ?? {})
+		.filter(([k, f]) => antworten?.[k] && antwortFenster(f, lage, ms(lage.zeit))
+			&& !(f.art === 'weiter' && antworten[k] === 'ja' && !imPlan(f)))
+		.sort((a, b) => ab(b[1]) - ab(a[1]))[0] ?? [];
+	if (!f) return null;
+	const text = antworten[schluessel] === 'ja' ? `Du sitzt im ${f.zug}.` : `Du bist nicht im ${f.zug}.`;
+	return {schluessel, text, aendern: aenderbar(fragen, antworten, schluessel)};
+}
+
+// Die offene Rückfrage auf der Seite: die Frage, warum die App fragt, und die drei Antworten.
+export function frageAnsicht(frage) {
+	const um = frage.ab ? ` um ${uhr(frage.ab)}` : '';
+	const grund = frage.art === 'weiter' ? `Nach dem verpassten Anschluss war ${frage.zug}${um} die Weiterfahrt.`
+		: frage.art === 'umstieg' ? `${frage.zug} ist${um} abgefahren, der Umstieg war unsicher.` : null;
+	const bahnhof = frage.bahnhof?.name ?? frage.bahnhof;
+	return {
+		text: frage.text,
+		kontext: grund && `${grund} Mit deiner Antwort rechnet die App weiter.`,
+		ja: 'Ja, drin',
+		nein: bahnhof ? `Nein, noch in ${bahnhof}` : 'Nein',
+		anders: 'Anderer Zug …',
+	};
+}
+
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
-// Das Wort über der Ankunft: der Grund, wenn der Plan nicht an einem Umstieg bricht,
-// sonst die Stufe des schlechtesten kommenden Umstiegs. Kein kommender Umstieg: kein Wort.
-export function kopf(lage) {
+// Was über der Ankunft zu sagen ist: der Grund, wenn der Plan nicht an einem Umstieg bricht,
+// sonst die Stufe des schlechtesten kommenden Umstiegs. Kein kommender Umstieg: null.
+function anlassDerAnkunft(lage) {
 	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
-	const rot = (text) => ({text, farbe: 'unwahrscheinlich'});
 	if (!lage.beendet) {
 		const hier = plan[aktuell];
-		if (hier?.ausfall && !hier.haltFehlt) return rot(`${hier.zug} fällt aus`);
-		if (lage.verpasst) return rot(`Anschluss in ${lage.verpasst.bahnhof} verpasst`);
+		if (hier?.ausfall && !hier.haltFehlt) return {art: 'ausfall', zug: hier.zug};
+		if (lage.verpasst) return {art: 'verpasst', bahnhof: lage.verpasst.bahnhof};
 		const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
-		if (fehlt) return rot(`${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}`);
+		if (fehlt) return {art: 'halt_fehlt', zug: fehlt.zug, bahnhof: fehlt.nach.name};
 		// Fällt ein kommender Anschlusszug aus, ist das der Grund, nicht die Stufe des Umstiegs.
 		const k = plan.findIndex((p, i) => i >= aktuell && i < plan.length - 1 && p.umstieg?.ausfall);
-		if (k >= 0) return rot(`${plan[k + 1].zug} fällt aus`);
+		if (k >= 0) return {art: 'ausfall', zug: plan[k + 1].zug};
 	}
 	const kommende = lage.beendet ? [] : plan.slice(aktuell, -1).map((p) => p.umstieg).filter(Boolean);
 	// Ein Umstieg ohne bekannten Puffer sagt nichts und zählt nicht mit.
 	const bekannte = kommende.map((u) => ({u, stufe: stufeVon(u)})).filter((x) => x.stufe in STUFEN_RANG);
-	if (!bekannte.length) return {text: null, farbe: 'sicher'};
+	if (!bekannte.length) return null;
 	const schlechtester = bekannte.reduce((a, b) => STUFEN_RANG[b.stufe] > STUFEN_RANG[a.stufe] ? b : a);
-	if (schlechtester.stufe === 'sicher') return {text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher', farbe: 'sicher'};
-	const eigene = schlechtester.u.lautBahn === false ? ' (eigene Rechnung)' : '';
-	return {text: `Anschluss in ${schlechtester.u.bahnhof.name} ${STUFE_KURZ[schlechtester.stufe]}${eigene}`, farbe: FARBE[schlechtester.stufe]};
+	if (schlechtester.stufe === 'sicher') return {art: 'sicher', text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher'};
+	return {art: 'stufe', stufe: schlechtester.stufe, bahnhof: schlechtester.u.bahnhof.name, eigene: schlechtester.u.lautBahn === false};
+}
+
+const farbeDesAnlasses = (x) => !x || x.art === 'sicher' ? 'sicher' : x.art === 'stufe' ? FARBE[x.stufe] : 'unwahrscheinlich';
+
+// Das Kopfwort in einem Satz, für Push und Rückblick.
+export function kopf(lage) {
+	const x = anlassDerAnkunft(lage);
+	const text = !x ? null
+		: x.art === 'sicher' ? x.text
+		: x.art === 'ausfall' ? `${x.zug} fällt aus`
+		: x.art === 'verpasst' ? `Anschluss in ${x.bahnhof} verpasst`
+		: x.art === 'halt_fehlt' ? `${x.zug} hält laut Bahn nicht in ${x.bahnhof}`
+		: `Anschluss in ${x.bahnhof} ${STUFE_KURZ[x.stufe]}${x.eigene ? ' (eigene Rechnung)' : ''}`;
+	return {text, farbe: farbeDesAnlasses(x)};
+}
+
+// Dasselbe für die Ankunftskarte: in der Plakette nur das Wort, Ort und Herkunft in der Zeile darunter (zusatz).
+export function kopfKurz(lage) {
+	const x = anlassDerAnkunft(lage);
+	const [wort, zusatz = null] = !x ? [null]
+		: x.art === 'sicher' ? [x.text]
+		: x.art === 'ausfall' ? [`${x.zug} fällt aus`]
+		: x.art === 'verpasst' ? ['Anschluss verpasst', `in ${x.bahnhof}`]
+		: x.art === 'halt_fehlt' ? [`${x.zug} hält nicht`, `in ${x.bahnhof} · laut Bahn`]
+		: [STUFE_TEXT[x.stufe], `in ${x.bahnhof}${x.eigene ? ' · eigene Rechnung' : ''}`];
+	return {wort, zusatz, farbe: farbeDesAnlasses(x)};
+}
+
+// Ab diesem Alter der Lage ist ihr Stand hervorgehoben.
+export const STAND_ALT_MIN = 7;
+
+// Von wann die Daten sind, ob sie alt sind, und der ruhige Satz, wenn das Laden scheiterte.
+export function standZeile(zeit, jetzt, fehler) {
+	return {
+		text: `Stand ${uhr(zeit)}`,
+		alt: jetzt - ms(zeit) > STAND_ALT_MIN * 60000,
+		fehler: fehler ? 'Neuere Daten ließen sich gerade nicht laden.' : null,
+	};
 }
 
 // Die Ankunftskarte: geplant, Abstand, und was rechts steht, ohne etwas als gewählt auszugeben, was es nicht ist.
@@ -63,6 +172,8 @@ export function ankunftsKarte(lage) {
 	if (!geplatzt) {
 		rechts = {art: gewaehlt ? 'gewaehlt' : 'erwartet', zeit: a.erwartet ?? null};
 		if (gewaehlt) unter = 'mit gewählter Verbindung';
+		// Die Ankunft des Plans gilt nur, wenn man im gefragten Zug sitzt.
+		if (lage.frage?.art === 'umstieg') unter = `falls du im ${lage.frage.zug} sitzt`;
 	} else if (a.weiter || a.erwartet) {
 		rechts = {art: 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
 		if (a.weiter) {
@@ -74,13 +185,18 @@ export function ankunftsKarte(lage) {
 		unter = 'noch keine Weiterfahrt gefunden';
 	}
 	const mit = (min) => min == null ? '' : ` (${versatz(min)})`;
+	// Plan B nennt seinen ersten Zug; alte Lagen kennen nur die Ankunft.
+	const planB = (b) => `Falls es nicht klappt: ${b.erster
+		? `${b.erster.zug} um ${uhr(b.erster.ab)}, an ${uhr(b.ankunft)}`
+		: `frühestens ${uhr(b.ankunft)}`}${mit(b.abweichungMin)}`;
 	return {
 		kopf: kopf(lage),
+		pille: kopfKurz(lage),
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
 		unter,
-		planB: !geplatzt && a.planB ? `Falls es nicht klappt: frühestens ${uhr(a.planB.ankunft)}${mit(a.planB.abweichungMin)}` : null,
+		planB: !geplatzt && a.planB ? planB(a.planB) : null,
 		fallsFrei: a.fallsFrei ? `Falls die Zugbindung aufgehoben ist: ${a.fallsFrei.zuege}, an ${uhr(a.fallsFrei.ankunft)}${mit(a.fallsFrei.abweichungMin)}` : null,
 		tendenz: a.tendenz === 'wächst' || a.tendenz === 'schrumpft' ? a.tendenz : null,
 	};
@@ -88,13 +204,37 @@ export function ankunftsKarte(lage) {
 
 const ERKLAERUNG = 'Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt (ab +20 am Ticketziel oder bei verpasstem Anschluss). Deine Ankunft enthält Umwege, die Zahl der Bahn nur diesen Zug.';
 
+const TICKET_TEXT = {
+	gilt: 'Zugbindung gilt',
+	pruefen: 'Zugbindung womöglich aufgehoben',
+	aufgehoben: 'Zugbindung aufgehoben',
+	flex: 'Flexpreis: keine Zugbindung',
+};
+// Ab so vielen Minuten Verspätung am Ticketziel steht die Ticketkarte voll da, 5 unter der Schwelle der Zugbindung.
+export const ZUGBINDUNG_NAH_MIN = 15;
+const vonSchwelle = (min) => min > 0 ? `${versatz(min)} von ${ZUGBINDUNG_AB_MIN} min` : `${versatz(min)} min`;
+
+// Wie die Ticketkarte dasteht: die eine Zeile, und ob sie voll gezeigt wird. Es zählt der größere der beiden Werte.
+export function ticketAnsicht(lage) {
+	const t = lage.ticket;
+	if (t.zielErreicht) return {voll: false, zielErreicht: true, zeile: `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`};
+	const zustand = ticketZustand(t);
+	const groesste = Math.max(t.eigeneVersp ?? -Infinity, t.bahnVersp ?? -Infinity);
+	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= ZUGBINDUNG_NAH_MIN);
+	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste)}` : '';
+	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
+}
+
 // Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Flexpreis: nichts.
 export function zugbindungZeilen(lage) {
 	const t = lage.ticket;
 	if (!t || t.zustand === 'flex') return null;
+	const feld = (label, min) => ({label, min, wert: min == null ? 'liegt nicht vor' : vonSchwelle(min)});
 	return {
-		deine: {label: `Deine Ankunft in ${t.ziel}`, min: t.eigeneVersp ?? null},
-		bahn: {label: `${t.zug ?? 'Zug'} laut Bahn`, min: t.bahnVersp ?? null},
+		deine: feld(`Am Ticketziel ${t.ziel}`, t.eigeneVersp ?? null),
+		bahn: feld(`${t.zug ?? 'Zug'} laut Bahn`, t.bahnVersp ?? null),
+		// Fehlt der Wert der Bahn, zeigt die Seite statt seines Felds diese Zeile.
+		bahnFehlt: t.bahnVersp == null ? 'Bahn-Prognose fehlt' : null,
 		erklaerung: t.ungeschuetzt
 			? `Der Anschluss an ${t.anschlussZug} ist nicht durch dein Ticket geschützt: Er hebt die Zugbindung nicht auf.`
 			: ERKLAERUNG,
@@ -109,6 +249,69 @@ export const SCHNELLER_EMPFEHLEN_MIN = 15;
 export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
 	.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
 	.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
+
+// Die Anlässe der Empfehlung, die einen Zug zum Nehmen nennen.
+const MIT_HANDLUNG = ['verpasst', 'ausfall', 'halt_fehlt', 'nicht_erreichbar', 'schneller'];
+
+// Die Handlung zum Satz der Empfehlung, als Knopf darunter: nur für eine Option der Lage, die das Ticket erlaubt.
+// null: kein Knopf. Der Text nennt den ersten Zug, in den man einsteigt. zweit: Der Satz schickt zuerst noch zum
+// geplanten Anschluss, der Knopf ist nur der zweite Weg.
+export function handlung(lage) {
+	const {anlass} = empfehlung(lage);
+	if (!MIT_HANDLUNG.includes(anlass)) return null;
+	const option = anlass === 'schneller' ? schnellsteAlternative(lage) : optionInLage(lage, lage.ankunft.weiter?.optionId);
+	if (!option?.erlaubt) return null;
+	const {zug} = option.abschnitte[0];
+	const zweit = anlass === 'nicht_erreichbar';
+	return {optionId: option.id, zug, text: zweit ? `Ist er weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
+}
+
+// Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.
+export function alternativenLeer(lage) {
+	if (lage.frage) return 'Erst die Frage oben beantworten, dann rechnet die App weiter.';
+	const alternativen = lage.alternativen ?? [];
+	if (alternativen.some((o) => o.erlaubt)) return null;
+	if (!(lage.inGefahr ?? lage.ankunft.geplatzt)) return 'Keine schnellere Verbindung. Du bist richtig unterwegs.';
+	return alternativen.length ? 'Keine erlaubte Weiterfahrt gefunden.' : 'Keine Weiterfahrt gefunden.';
+}
+
+// Ab diesem Alter der Suche, gemessen an der Runde, steht dabei, wann eine Alternative gefunden wurde.
+export const ALT_GEFUNDEN_MIN = 10;
+
+// Die Zwischenüberschrift über den Alternativen, die das Ticket nicht erlaubt, aus welchem Grund auch immer.
+export const GESPERRT_TITEL = 'Nur ohne Zugbindung';
+
+// Erlaubte in ihrer Ordnung, nicht erlaubte nach Ankunft.
+export const nachErlaubnis = (liste) => ({
+	erlaubt: liste.filter((o) => o.erlaubt),
+	gesperrt: liste.filter((o) => !o.erlaubt).sort((a, b) => ms(a.ankunft) - ms(b.ankunft)),
+});
+
+// Was eine Alternative über sich sagt: Plaketten, Grund, Ankunft am Ziel, Versatz gegen den Plan, Detailzeile,
+// eigene Zeit am Ausstieg und der Knopf. Nicht erlaubte nennen ihren Ausstieg selbst, sie stehen in keiner Gruppe.
+export function alternativeZeilen(o, lage) {
+	const stufe = stufeVon(o);
+	const stufenWort = STUFE_PILLE[stufe] ?? stufe;
+	const details = [
+		`${o.pufferMin} min Puffer`,
+		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
+		o.folge && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
+		o.letzte && stufeVon(o) !== 'sicher' && 'letzte gefundene Verbindung heute',
+		o.stand && minuten(lage.zeit, o.stand) >= ALT_GEFUNDEN_MIN && `gefunden um ${uhr(o.stand)}`,
+	].filter(Boolean).join(' · ');
+	return {
+		pillen: o.erlaubt ? [{text: stufenWort, farbe: o.ampel}]
+			: [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: stufenWort, farbe: 'unbekannt'}],
+		grund: o.erlaubt ? o.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${o.vermerk}`,
+		knopf: o.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
+		ausstieg: o.erlaubt ? null : `Aussteigen in ${o.ausstieg.name}`,
+		an: `an ${lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
+		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
+		details,
+		// seit: Man steht schon an diesem Bahnhof.
+		eigen: o.seit ? `In ${o.ausstieg.name} seit ${uhr(o.seit)}` : `Eigene Ankunft in ${o.ausstieg.name}: ${uhr(o.eigenAn)}`,
+	};
+}
 
 const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
 const gleisText = (p) => p?.gleisAb ? `, Gleis ${p.gleisAb}` : '';
@@ -225,3 +428,13 @@ export function suchpauseText(lage) {
 		: `Die Alternativen unten ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
 	return `Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht. ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
 }
+
+// Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
+export const QUELLEN = {db: 'Bahn', transitous: 'Echtzeit', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Echtzeit“ kommt von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
+
+// Bei den Zwischenhalten steht das Zeichen nur, wenn es von dem des Zugs abweicht.
+export const quelleAmHalt = (halt, zug) => halt.quelle !== zug.quelle ? halt.quelle ?? null : null;
+
+export const zwischenhalteText = (anzahl, richtung) =>
+	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;

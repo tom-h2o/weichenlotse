@@ -27,6 +27,7 @@ const ART = {
 	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
 	'ohne-ankunft': () => 'Beobachtung beendet, ohne Ankunft laut Daten',
 	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? 'anderer Zug' : 'nicht erreicht'}`,
+	'antwort-zurueck': (d) => `Rückfrage: Antwort zu ${d.zug} zurückgenommen`,
 	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	gemeldet: () => 'Push-Meldung verschickt',
 };

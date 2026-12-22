@@ -170,6 +170,17 @@ export const antwortSetzen = (id, schluessel, antwort) => q(
 		|| jsonb_build_object($2::text, $3::text))
 	where id = $1`, [id, schluessel, antwort]);
 
+// Nimmt eine Antwort zurück. Eigene Funktion, weil reiseAendern die Antworten der Datenbank behält.
+// fest: die Frage festhalten, in derselben Anweisung. Eine Frage nach der Weiterfahrt ließe die nächste Runde ohne
+// Antwort sonst fallen, sobald ihr Zug eine Weile abgefahren ist.
+export const antwortLoeschen = (id, schluessel, {fest = false} = {}) => q(
+	`update reisen set fassung = fassung + 1,
+		zustand = (case when $3::boolean and zustand->'fragen'->$2::text is not null
+				then jsonb_set(zustand, array['fragen', $2::text, 'fest'], 'true'::jsonb)
+				else zustand end)
+			|| jsonb_build_object('antworten', coalesce(zustand->'antworten', '{}'::jsonb) - $2::text)
+	where id = $1`, [id, schluessel, fest]);
+
 // Der Handschalter der Zugbindung, ohne den übrigen Zustand anzufassen.
 export const handschalterSetzen = (id, an) => q(
 	`update reisen set fassung = fassung + 1, zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);

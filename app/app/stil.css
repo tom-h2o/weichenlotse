@@ -22,11 +22,18 @@
 	}
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* Dynamic Type: iOS und iPadOS liefern die Schriftgröße aus den Einstellungen, alle anderen bleiben bei 17px.
+   Die Abfrage schließt macOS-Safari aus, dort wäre -apple-system-body nur etwa 13px groß. */
+html { -webkit-text-size-adjust: 100%; font-size: 17px; }
+@supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 /* App-Schale: Das Dokument steht still, nur .schale scrollt. */
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-.schale { position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
-body { margin: 0; background: var(--grund); color: var(--text); font: 17px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
+/* scroll-padding: Ein per Tab oder VoiceOver angesteuertes Element bleibt unter Kopfleiste und Leiste sichtbar. */
+.schale {
+	position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+	scroll-padding-top: calc(env(safe-area-inset-top) + 4.5rem); scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+}
+body { margin: 0; background: var(--grund); color: var(--text); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; line-height: 1.45; -webkit-tap-highlight-color: transparent; }
 main { max-width: 36rem; margin: 0 auto; padding: 0 1rem 1rem; }
 /* Seiten ohne Kopfleiste (Anmelden, Einladung, Laden) halten selbst Abstand zur Statusleiste. */
 main:not(:has(> .kopf)) { padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
@@ -144,10 +151,21 @@ button.schalter-zeile:active { transform: none; }
 @media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
 
 /* Empfehlung: die eine Zeile, die sagt, was jetzt zu tun ist */
-.empfehlung { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
+.empfehlung:not(.frage) { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
 .empfehlung p { margin: 0; }
+.empfehlung form { margin-top: .75rem; }
 .empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
 .empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
+
+/* Die gemerkte Antwort auf die Rückfrage, darunter „Ändern“ als Text linksbündig */
+.empfehlung .antwort-zeile { margin-top: .5rem; }
+.empfehlung .antwort-zeile + form { margin-top: 0; }
+.antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; padding-inline: 0; }
+
+/* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
+.frage p.leise { margin-top: .3rem; }
+.antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.antworten button { min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
 
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
@@ -155,8 +173,11 @@ button.schalter-zeile:active { transform: none; }
 .ankunft.knapp { --ton: var(--knapp-grund); }
 .ankunft.unwahrscheinlich { --ton: var(--unw-grund); }
 .ankunft .zeile { align-items: flex-start; }
-.ankunft .kopfzeile { align-items: center; margin-bottom: .3rem; }
+.ankunft .kopfzeile { align-items: baseline; margin-bottom: .3rem; }
 .ankunft .kopfzeile small { font-size: .85rem; font-weight: 600; color: var(--leise); }
+.ankunft .kopfzeile small span { white-space: nowrap; }
+.ankunft .kopfzeile .ampel { white-space: normal; text-wrap: balance; }
+.kopf-wort { margin-left: auto; text-align: right; }
 .ankunft .zeit { font-size: 3.6rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: .45rem; }
 .ankunft .zeit small { display: block; font-size: .85rem; font-weight: 600; letter-spacing: 0; color: var(--leise); margin-bottom: .3rem; }
 .ankunft .zeit .versatz { display: inline-block; vertical-align: .55em; margin-left: .35rem; padding: .1rem .55rem; border-radius: 999px; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
@@ -164,9 +185,15 @@ button.schalter-zeile:active { transform: none; }
 .versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
 .ankunft .zeit .offen { color: var(--unw); }
 .ankunft .falls { margin: .35rem 0; }
-.ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.ankunft .geplant .versatz, .ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .karte.ticket.pruefen { background: var(--knapp-grund); }
 .karte.ticket.pruefen > .leise { color: var(--knapp); }
+/* Eingeklappt: die Zeile ist der Schalter. */
+details.karte.ticket { padding-top: .35rem; padding-bottom: .35rem; }
+details.karte.ticket[open] { padding-bottom: 1rem; }
+details.ticket > summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+details.ticket > summary::before { content: '▸'; }
+details.ticket[open] > summary::before { content: '▾'; }
 
 .ampel { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
 .ampel.sicher { background: var(--sicher-grund); color: var(--sicher); }
@@ -216,6 +243,7 @@ button:active, .knopf:active { transform: scale(.97); }
 .gefahr { background: var(--unw-grund); color: var(--unw); border-color: transparent; box-shadow: none; }
 .klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
 .breit { width: 100%; }
+.textknopf { display: flex; width: 100%; background: none; border: 0; box-shadow: none; color: var(--akzent); min-height: 44px; margin-top: 12px; }
 .klebt { position: sticky; z-index: 20; bottom: max(.9rem, env(safe-area-inset-bottom)); }
 button:disabled { opacity: .6; cursor: default; }
 .knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
@@ -337,13 +365,13 @@ a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px
 @media (prefers-reduced-motion: reduce) { .logo.bewegt *, .plakette.live::before { animation: none; } }
 
 /* Zwischenhalte eines Zugs, aufklappbar */
-.strecke summary { color: var(--akzent); padding: .35rem 0; min-height: 36px; display: flex; align-items: center; }
+.strecke summary { color: var(--akzent); padding: .35rem 0; min-height: 44px; display: flex; align-items: center; }
 .strecke summary::before { content: '▸'; margin-right: .4rem; }
 .strecke[open] summary::before { content: '▾'; }
 .strecke[open] summary { margin-bottom: .2rem; }
 .strecke ol { list-style: none; margin: 0; padding: 0 0 .3rem; border-left: 2px solid var(--linie); }
 .strecke li { display: grid; grid-template-columns: 9.5rem 1fr; gap: .5rem; padding: .22rem 0 .22rem .7rem; position: relative; color: var(--text); font-variant-numeric: tabular-nums; }
-.strecke li::before { content: ''; position: absolute; left: -5px; top: .75rem; width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); }
+.strecke li::before { content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); }
 .strecke li:first-child::before, .strecke li:last-child::before { width: 10px; height: 10px; left: -6px; }
 .strecke li.vorbei { color: var(--leise); }
 .strecke li.vorbei::before { background: var(--linie); }
@@ -364,7 +392,7 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 .ergebnis { display: grid; gap: .3rem; }
 .ergebnis .zeile { align-items: center; }
 
-/* Herkunft einer Zeit: DB, Transitous, geschätzt, Fahrplan. */
+/* Herkunft einer Zeit: Bahn, Echtzeit, geschätzt, Fahrplan. */
 .quelle { font-size: .7rem; font-weight: 600; letter-spacing: .02em; margin-left: .4rem; padding: .05rem .35rem; border-radius: 6px; background: color-mix(in srgb, var(--leise) 14%, transparent); color: var(--leise); white-space: nowrap; vertical-align: .08em; }
 .quelle.db { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); }
 .quelle.geschaetzt { font-style: italic; }
@@ -389,12 +417,13 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 @media (prefers-reduced-motion: reduce) { .ziehen.laedt svg, .ziehen-meldung { animation: none; } }
 
 /* Gebuchte Verbindung neben dem aktuellen Plan */
-details.gebucht > summary { cursor: pointer; padding: .2rem 0; min-height: 36px; display: flex; align-items: center; }
-details.gebucht > summary .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+details.gebucht > summary { cursor: pointer; padding: .2rem 0; min-height: 44px; display: flex; align-items: center; }
+details.gebucht > summary .versatz, .klappe summary .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 details.gebucht[open] > summary { margin-bottom: .5rem; }
-.gebucht .nicht-im-plan { opacity: .78; }
-.gebucht .vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
+.nicht-im-plan { opacity: .78; }
+.vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
+.vorschlag { margin: .6rem 0; padding: .55rem .75rem; border: 1.5px dashed var(--linie); border-radius: 12px; font-size: .9rem; }
 
 /* Verspätungskurve im Rückblick. Reihenfarben geprüft (Blau/Orange, CVD ΔE ≥ 26) auf heller und dunkler Fläche. */
 :root { --reihe-ziel: #257de0; --reihe-zug: #f47230; }
@@ -458,9 +487,10 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-zeichen-punkt.hohl { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 1.5; }
 .kurve-zeiger-linie { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
 
-/* Halte als Links, Pfeile für die Tendenz */
-.haltlink { color: inherit; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; }
-.haltlink:hover { text-decoration-color: currentColor; }
+/* Halte als ganze Zeilen zum Antippen, Pfeile für die Tendenz */
+a.haltzeile { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; color: inherit; text-decoration: none; }
+a.haltzeile svg { width: 16px; height: 16px; flex: none; color: var(--leise); }
+.strecke a.haltzeile { grid-column: 1 / -1; display: grid; grid-template-columns: 9.5rem 1fr auto; }
 .pfeil { font-weight: 700; margin-left: .3rem; }
 .pfeil.steigt { color: var(--unw); }
 .pfeil.sinkt { color: var(--sicher); }
@@ -485,12 +515,12 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .fahrt-strich { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--leise); opacity: .55; }
 .fahrt-strich.vorbei { background: var(--sicher); opacity: 1; }
 .fahrt-strich.ende { top: -4px; height: 12px; }
-.fahrt-punkt { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #4fe0a0;
-	box-shadow: 0 0 0 2px #1d3a5f, 0 0 0 6px rgb(79 224 160 / .28); }
+.fahrt-punkt { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--live);
+	box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 6px color-mix(in srgb, var(--live) 28%, transparent); }
 .fahrt-text { font-size: .85rem; color: var(--leise); }
 .fahrt-text strong { color: var(--text); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { .fahrt-punkt { animation: signal 2.4s ease-in-out infinite; } }
-@keyframes signal { 50% { box-shadow: 0 0 0 2px #1d3a5f, 0 0 0 9px rgb(79 224 160 / .06); } }
+@keyframes signal { 50% { box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 9px color-mix(in srgb, var(--live) 6%, transparent); } }
 
 /* Entschädigung im Rückblick */
 .entschaedigung > * + * { margin-top: .35rem; }
@@ -504,7 +534,10 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .klappe .rechts { display: inline-flex; align-items: center; gap: .35rem; }
 .klappe-zeichen { display: inline-grid; color: var(--leise); transition: transform .2s; }
 .klappe-zeichen svg { width: 16px; height: 16px; }
-.klappe[open] .klappe-zeichen { transform: rotate(90deg); }
+.klappe .klappe-zeichen { transform: rotate(90deg); }
+.klappe[open] .klappe-zeichen { transform: rotate(270deg); }
+.klappe .gross { font-size: inherit; }
+.gesperrt .gross { color: var(--leise); font-weight: 500; }
 .klappe .weg { margin: .15rem 0 .2rem; }
 .klappe form { margin-top: .9rem; }
 @media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }
