@@ -479,7 +479,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
 		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));
 	// Den Zug zum Ticketziel erreicht man nach dem Bruch nicht mehr: Seine Prognose sagt dann nichts über die eigene Ankunft.
-	const ticketZugWeg = !ungeschuetzt && ((iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell));
+	const ticketZugVerloren = (iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell);
+	// Bei getrennten Fahrscheinen bleibt die Zugbindung bestehen: Dort zählt die Prognose des Ticketzugs weiter.
+	const ticketZugWeg = !ungeschuetzt && ticketZugVerloren;
 	const bahnEintrag = ticketZug ? bahn?.[ticketZug.zug] : null;
 	const bahnVersp = bahnEintrag && !ticketZugWeg ? minuten(bahnEintrag.zeit, bahnEintrag.plan) : null;
 	const ticketAusfall = plan.find((p) => p.aufTicket && p.ausfall && !p.haltFehlt) ?? (bahnEintrag?.ausfall ? ticketZug : null);
@@ -647,7 +649,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			zustand: ticketstand, grund: ticketGrund, handschalter: Boolean(reise.zustand?.handschalter), bahnhof: bahnhof?.name ?? null,
 			ziel: ticket.ziel?.name ?? zielHalt.name, eigeneVersp, bahnVersp, art: ticket.art,
 			// Das Ticket endet vor dem Reiseziel und sein Zug ist am Ticketziel angekommen (liegt es nicht im Plan: man ist dahinter).
-			zielErreicht: !ticketBisZiel && (iTicketEnde >= 0 ? plan[iTicketEnde].status === 'fertig' : hinterTicketziel),
+			// Ein angekommener Zug, den man verpasst hat oder nach einem Ausfall nicht erreicht, zählt nicht.
+			zielErreicht: !ticketBisZiel && (iTicketEnde >= 0 ? !ticketZugVerloren && plan[iTicketEnde].status === 'fertig' : hinterTicketziel),
 			// Der Zug des Tickets am Ticketziel; bei getrennten Fahrscheinen der erste Ticketzug und ob sein Anschluss ungeschützt ist.
 			zug: ticketZug?.zug ?? null, ungeschuetzt, anschlussZug: iTicketStart > 0 ? plan[iTicketStart].zug : null,
 		},

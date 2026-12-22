@@ -988,3 +988,52 @@ test('Ticketziel erreicht: liegt es nicht im Plan, zählt, ob man dahinter ist',
 	r.abschnitte[0].aufTicket = false;
 	assert.equal(erreicht(r), true);
 });
+
+// A → B → C (Ticketziel) → E. halt() setzt die Abfahrt 2 Minuten nach die Ankunft.
+const reiseVorTicketziel = () => ({
+	abschnitte: [
+		{zug: 'R 0', fern: false, aufTicket: true, tripId: 'r0', von: H('A'), nach: H('B'), planAb: z(2), planAn: z(60)},
+		{zug: 'ICE 1', fern: true, aufTicket: true, tripId: 't1', von: H('B'), nach: H('C'), planAb: z(70), planAn: z(120)},
+		{zug: 'RE 2', fern: false, aufTicket: false, tripId: 't2', von: H('C'), nach: H('E'), planAb: z(135), planAn: z(180)},
+	],
+	startHalt: H('A'), zielHalt: H('E'), ankunft: z(180),
+	ticket: {art: 'sparpreis', ziel: H('C'), planAn: z(120)}, zustand: {},
+});
+const laeufeVorTicketziel = (versp, ausfall = false) => [
+	{halte: [halt('A', 0), halt('B', 60, versp)], ausfall, echtzeit: true},
+	{halte: [halt('B', 68), halt('C', 120)], ausfall: false, echtzeit: true},
+	{halte: [halt('C', 133), halt('E', 180)], ausfall: false, echtzeit: true},
+];
+const lageBei = (r, l, min) => berechne({reise: r, laeufe: l, suchen: [], bahn: {}, verlauf: [], jetzt: Date.parse(z(min))});
+
+test('Ticketziel nicht erreicht: Anschluss davor verpasst, auch wenn der verpasste Zug dort angekommen ist', () => {
+	for (const min of [100, 125, 150, 200]) {
+		const l = lageBei(reiseVorTicketziel(), laeufeVorTicketziel(30), min);
+		assert.ok(l.verpasst, `${min}`);
+		assert.equal(l.ticket.zustand, 'aufgehoben', `${min}`);
+		assert.equal(l.ticket.zielErreicht, false, `${min}`);
+	}
+});
+
+test('Ticketziel nicht erreicht: ein früherer Zug fällt aus', () => {
+	for (const min of [30, 125, 200]) assert.equal(lageBei(reiseVorTicketziel(), laeufeVorTicketziel(0, true), min).ticket.zielErreicht, false, `${min}`);
+});
+
+test('Ticketziel nicht erreicht: bei getrennten Fahrscheinen den ersten Ticketzug verpasst', () => {
+	const r = reiseVorTicketziel();
+	r.abschnitte[0] = {...r.abschnitte[0], aufTicket: false, angehaengt: true};
+	r.ticket.start = H('B');
+	for (const min of [125, 200]) {
+		const l = lageBei(r, laeufeVorTicketziel(30), min);
+		assert.equal(l.ticket.ungeschuetzt, true, `${min}`);
+		assert.equal(l.ticket.zielErreicht, false, `${min}`);
+	}
+});
+
+test('Ticketziel erreicht: ein Anschluss danach verpasst ändert daran nichts', () => {
+	const laeufeSpaet = laeufeVorTicketziel(0);
+	laeufeSpaet[1] = {halte: [halt('B', 68), halt('C', 120, 30)], ausfall: false, echtzeit: true};
+	const l = lageBei(reiseVorTicketziel(), laeufeSpaet, 160);
+	assert.ok(l.verpasst);
+	assert.equal(l.ticket.zielErreicht, true);
+});
