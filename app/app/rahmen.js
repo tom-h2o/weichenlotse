@@ -10,6 +10,7 @@ export const ReglerSymbol = () => <Symbol><path d="M4 7h10M18 7h2M4 17h4M12 17h8
 export const PlusSymbol = () => <Symbol dick={2.4}><path d="M12 5v14M5 12h14" /></Symbol>;
 export const ZurueckSymbol = () => <Symbol dick={2.2}><path d="M15 5l-7 7 7 7" /></Symbol>;
 export const WeiterSymbol = () => <Symbol dick={2}><path d="M9 5l7 7-7 7" /></Symbol>;
+export const SchliessenSymbol = () => <Symbol dick={2.2}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></Symbol>;
 export const SchluesselSymbol = () => <Symbol><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l2 2M14 9l2 2" /></Symbol>;
 
 // Bleibt beim Scrollen oben stehen; der Inhalt verschwimmt darunter, die Schrift der Leiste nicht.

@@ -43,8 +43,9 @@ export default function Ziehen({id = null}) {
 			laedtRef.current = false; setLaedt(false); setZug(0); zugRef.current = 0;
 			fertig(text);
 		};
+		// Züge in einem Blatt (<dialog>) gehören dem Blatt, nicht der Seite darunter.
 		const beginn = (e) => {
-			start.current = !laedtRef.current && oben() && e.touches.length === 1 ? e.touches[0].clientY : null;
+			start.current = !laedtRef.current && oben() && e.touches.length === 1 && !e.target.closest?.('dialog') ? e.touches[0].clientY : null;
 		};
 		const bewegen = (e) => {
 			if (start.current == null) return;

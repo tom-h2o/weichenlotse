@@ -26,9 +26,11 @@ export const maxDuration = 60;
 // Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
 const FRISCH_MS = 60_000;
 
-// „ab …“ oder „an …“ eines Zugs: im aktuellen Plan führt die ganze Zeile zur Seite des Halts.
+// „ab …“ oder „an …“ eines Zugs: im aktuellen Plan öffnet die ganze Zeile den Halt als Blatt.
+// scroll={false} an allen Halt-Links: Die Reise bleibt stehen. Sonst bliebe Next mit dem Scrollen auf den Inhalt
+// des Blatts hängen (beim Öffnen ist das <dialog> noch zu) und holte es beim nächsten Auffrischen nach.
 const HaltZeile = ({href, children}) => href
-	? <Link className="halt haltzeile" href={href}><span>{children}</span><WeiterSymbol /></Link>
+	? <Link className="halt haltzeile" href={href} scroll={false}><span>{children}</span><WeiterSymbol /></Link>
 	: <span className="halt">{children}</span>;
 const PFEIL = {steigt: ['↑', 'Prognose steigt'], sinkt: ['↓', 'Prognose sinkt']};
 const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}>{PFEIL[r][0]}</span> : null;
@@ -77,7 +79,7 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 							);
 							return (
 								<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-									{href ? <Link className="haltzeile" href={href}>{zeile}<WeiterSymbol /></Link> : zeile}
+									{href ? <Link className="haltzeile" href={href} scroll={false}>{zeile}<WeiterSymbol /></Link> : zeile}
 								</li>
 							);
 						})}
