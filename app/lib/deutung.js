@@ -3,7 +3,7 @@
 // lassen sich ebenso deuten.
 import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
-import {optionInLage, aenderbar} from './rueckfrage.js';
+import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN} from './lage.js';
 
 export const STUFE_TEXT = {
@@ -33,7 +33,10 @@ export function umstiegZeile(lage, i) {
 	if (u.verpasst) return ausgang('verpasst');
 	if (u.bestaetigt) return ausgang('geschafft', 'laut deiner Antwort');
 	if (lage.frage?.art === 'umstieg' && lage.frage.zug === naechster.zug) return ausgang('offen', 'Rückfrage oben');
-	if (naechster.status !== 'kommt') return ausgang('vorbei');
+	// Fällt der Anschluss aus, ist er nicht „vorbei“: Er kann erst am Ausstieg ausfallen und schon abgefahren sein.
+	if (naechster.status !== 'kommt' && !u.ausfall) return ausgang('vorbei');
+	// Am Bruch durch den ausgefallenen eigenen Zug gibt es keinen Umstieg mehr vorherzusagen.
+	if (lage.plan[i].ausfall && !lage.plan[i].haltFehlt && planAnzeige(lage).bruch === i) return ausgang('unklar');
 	const stufe = stufeVon(u);
 	const notiz = [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ');
 	return {text: u.ausfall ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: notiz || null};
@@ -65,20 +68,16 @@ export const ohneBeantworteteFrage = (lage, antworten) =>
 	lage?.frage && antworten?.[lage.frage.schluessel] ? {...lage, frage: null} : lage;
 
 // Die leise Zeile zur letzten Antwort auf eine Rückfrage, solange deren Zug noch nicht angekommen ist: was die App
-// sich gemerkt hat, und ob sich das ändern lässt. Bei mehreren die mit der spätesten Abfahrt. null: keine Zeile.
+// sich gemerkt hat, und ob sich das ändern lässt. „Du sitzt im …“ nach der Weiterfahrt nur, solange ihr Zug im Plan
+// steht: Nach „Zurück zur gebuchten Verbindung“ stimmt es nicht mehr. Bei mehreren die mit der spätesten Abfahrt. null: keine Zeile.
 export function antwortZeile(zustand, lage) {
 	if (lage.frage) return null;
 	const {fragen, antworten} = zustand ?? {};
 	const imPlan = (f) => lage.plan.find((p) => p.zug === f.zug);
 	const ab = (f) => new Date(imPlan(f)?.ab ?? f.ab).getTime();
 	const [schluessel, f] = Object.entries(fragen ?? {})
-		.filter(([k, f]) => {
-			if (!antworten?.[k]) return false;
-			const im = imPlan(f);
-			if (im) return im.status !== 'fertig';
-			// Die Weiterfahrt liegt meist nicht im Plan: Ihre Zeile endet mit ihrer Ankunft.
-			return f.art === 'weiter' && new Date(lage.zeit) < new Date(f.ankunft);
-		})
+		.filter(([k, f]) => antworten?.[k] && antwortFenster(f, lage, ms(lage.zeit))
+			&& !(f.art === 'weiter' && antworten[k] === 'ja' && !imPlan(f)))
 		.sort((a, b) => ab(b[1]) - ab(a[1]))[0] ?? [];
 	if (!f) return null;
 	const text = antworten[schluessel] === 'ja' ? `Du sitzt im ${f.zug}.` : `Du bist nicht im ${f.zug}.`;
@@ -252,17 +251,19 @@ export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
 	.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
 
 // Die Anlässe der Empfehlung, die einen Zug zum Nehmen nennen.
-const MIT_HANDLUNG = ['verpasst', 'ausfall', 'nicht_erreichbar', 'schneller'];
+const MIT_HANDLUNG = ['verpasst', 'ausfall', 'halt_fehlt', 'nicht_erreichbar', 'schneller'];
 
 // Die Handlung zum Satz der Empfehlung, als Knopf darunter: nur für eine Option der Lage, die das Ticket erlaubt.
-// null: kein Knopf. Der Text nennt den ersten Zug, in den man einsteigt.
+// null: kein Knopf. Der Text nennt den ersten Zug, in den man einsteigt. zweit: Der Satz schickt zuerst noch zum
+// geplanten Anschluss, der Knopf ist nur der zweite Weg.
 export function handlung(lage) {
 	const {anlass} = empfehlung(lage);
 	if (!MIT_HANDLUNG.includes(anlass)) return null;
 	const option = anlass === 'schneller' ? schnellsteAlternative(lage) : optionInLage(lage, lage.ankunft.weiter?.optionId);
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
-	return {optionId: option.id, zug, text: `${zug} nehmen`};
+	const zweit = anlass === 'nicht_erreichbar';
+	return {optionId: option.id, zug, text: zweit ? `Ist er weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
 }
 
 // Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.

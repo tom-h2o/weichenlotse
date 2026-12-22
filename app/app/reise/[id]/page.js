@@ -312,7 +312,7 @@ export default async function Reise({params}) {
 						) : (
 							<>
 								{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
-								{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className="breit">{tun.text}</Knopf></form>}
+								{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className={tun.zweit ? 'breit zweit' : 'breit'}>{tun.text}</Knopf></form>}
 								{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
 								{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
 							</>

@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage, aenderbar, wiederGestellt} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -105,7 +105,8 @@ export async function nehmenAktion(id, optionId) {
 // Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
 // Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
 export async function antwortAktion(id, schluessel, formular) {
-	const antwort = formular.get('antwort');
+	// Eine Seite von vor dem Deploy sendet die Antwort noch als Text. Geprüft wird beides in antwortFolge.
+	const antwort = typeof formular === 'string' ? formular : formular?.get('antwort');
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
@@ -130,11 +131,11 @@ export async function antwortAendernAktion(id, schluessel) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	const {fragen, antworten} = reise?.zustand ?? {};
-	if (!aenderbar(fragen, antworten, schluessel)) redirect(`/reise/${id}`);
+	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	// Eine Seite, die lange offen stand, zeigt „Ändern“ noch, wenn der Zug längst angekommen ist.
+	if (!aenderbar(fragen, antworten, schluessel) || !antwortFenster(fragen[schluessel], lage, Date.now())) redirect(`/reise/${id}`);
 
-	await antwortLoeschen(id, schluessel);
-	// Die gelöschte Antwort kommt mit diesem Zustand nicht zurück: reiseAendern behält die der Datenbank.
-	await reiseAendern(id, {zustand: {...reise.zustand, fragen: wiederGestellt(fragen, schluessel)}});
+	await antwortLoeschen(id, schluessel, {fest: fragen[schluessel].art === 'weiter'});
 	await vermerken(id, 'antwort-zurueck', {schluessel, zug: fragen[schluessel].zug});
 	await neuRechnen(id);
 	redirect(`/reise/${id}`);

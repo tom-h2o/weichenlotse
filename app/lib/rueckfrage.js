@@ -105,11 +105,13 @@ export function aenderbar(fragen, antworten, schluessel) {
 	return fragen[schluessel].art === 'umstieg' || antworten[schluessel] === 'nein';
 }
 
-// Die Fragen, nachdem eine Antwort zurückgenommen ist. Eine Frage nach der Weiterfahrt wird festgehalten: Ohne
-// Antwort ließe die nächste Runde sie sonst fallen, sobald ihr Zug eine Weile abgefahren ist.
-export function wiederGestellt(fragen, schluessel) {
-	const f = fragen[schluessel];
-	return f.art === 'weiter' ? {...fragen, [schluessel]: {...f, fest: true}} : fragen;
+// Gilt die Antwort auf diese Frage noch, sodass die Seite sie zeigt und „Ändern“ sie löschen darf? Bis der Zug laut
+// Plan angekommen ist. Die Weiterfahrt liegt meist nicht im Plan: Dann bis zu ihrer gemerkten Ankunft.
+export function antwortFenster(frage, lage, jetzt) {
+	if (!frage || !lage) return false;
+	const im = (lage.plan ?? []).find((p) => p.zug === frage.zug);
+	if (im) return im.status !== 'fertig';
+	return frage.art === 'weiter' && jetzt < ms(frage.ankunft);
 }
 
 // Was eine Antwort auf die Rückfrage bewirkt. Null: Die Antwort gilt nicht (unbekannte Frage oder Antwort).

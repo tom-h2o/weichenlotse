@@ -165,7 +165,7 @@ button.schalter-zeile:active { transform: none; }
 /* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
 .frage p.leise { margin-top: .3rem; }
 .antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
+.antworten button { min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
 
 /* Ankunft: Fläche in der Farbe der Ampel */
 .ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
@@ -537,7 +537,7 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .klappe .klappe-zeichen { transform: rotate(90deg); }
 .klappe[open] .klappe-zeichen { transform: rotate(270deg); }
 .klappe .gross { font-size: inherit; }
-.gesperrt .gross { color: var(--leise); font-weight: 600; }
+.gesperrt .gross { color: var(--leise); font-weight: 500; }
 .klappe .weg { margin: .15rem 0 .2rem; }
 .klappe form { margin-top: .9rem; }
 @media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }

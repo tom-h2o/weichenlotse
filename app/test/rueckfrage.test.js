@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, wiederGestellt} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -302,12 +302,25 @@ test('aenderbar: nur eine Antwort, die keinen Plan übernommen hat', () => {
 	assert.equal(aenderbar(undefined, undefined, 'a'), false);
 });
 
-test('wiederGestellt: die zurückgenommene Frage nach der Weiterfahrt bleibt, auch lange nach der Abfahrt', () => {
+test('festgehalten bleibt die Frage nach der Weiterfahrt, auch lange nach der Abfahrt', () => {
 	const frage = {art: 'weiter', zug: 'RE 9', ab: z(140), ankunft: z(260)};
 	const lage = lageZu(12, nach, {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}});
 	const spaet = new Date(z(200)).getTime();
 	assert.equal(fragenMerken({w: frage}, lage, spaet).w, undefined);
-	const fragen = wiederGestellt({w: frage, a: {art: 'umstieg'}}, 'w');
-	assert.deepEqual(fragenMerken(fragen, lage, spaet).w, {...frage, fest: true});
-	assert.deepEqual(wiederGestellt({a: {art: 'umstieg'}}, 'a'), {a: {art: 'umstieg'}});
+	assert.deepEqual(fragenMerken({w: {...frage, fest: true}}, lage, spaet).w, {...frage, fest: true});
+});
+
+test('antwortFenster: solange der Zug im Plan nicht angekommen ist, sonst bis zur Ankunft der Weiterfahrt', () => {
+	const umstieg = {art: 'umstieg', zug: 'RE 2'};
+	const weiter = {art: 'weiter', zug: 'RE 4', ankunft: z(210)};
+	const lage = (status) => ({plan: [{zug: 'RE 2', status}]});
+	const um = (min) => new Date(z(min)).getTime();
+	assert.equal(antwortFenster(umstieg, lage('läuft'), um(150)), true);
+	assert.equal(antwortFenster(umstieg, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster(umstieg, {plan: []}, um(150)), false);
+	assert.equal(antwortFenster(weiter, lage('läuft'), um(209)), true);
+	assert.equal(antwortFenster(weiter, lage('läuft'), um(210)), false);
+	assert.equal(antwortFenster({...weiter, zug: 'RE 2'}, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster(umstieg, null, um(150)), false);
+	assert.equal(antwortFenster(undefined, lage('läuft'), um(150)), false);
 });

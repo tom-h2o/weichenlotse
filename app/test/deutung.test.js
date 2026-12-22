@@ -525,14 +525,28 @@ const verpasst = () => lageMit(reise(), laeufe(25), [{halt: H('C'), zeit: z(139)
 
 test('handlung: verpasst', () => {
 	const l = verpasst();
-	assert.deepEqual(handlung(l), {optionId: l.ankunft.weiter.optionId, zug: 'RE 4', text: 'RE 4 nehmen'});
+	assert.deepEqual(handlung(l), {optionId: l.ankunft.weiter.optionId, zug: 'RE 4', text: 'RE 4 nehmen', zweit: false});
 });
 
 test('handlung: nicht erreichbar und Ausfall', () => {
-	assert.equal(handlung(lageMit(reise(), laeufe(16))).text, 'RE 4 nehmen');
+	// Der Satz schickt zuerst zum RE 2: Der Knopf ist der zweite Weg und sagt das.
+	const nicht = handlung(lageMit(reise(), laeufe(16)));
+	assert.equal(nicht.text, 'Ist er weg: RE 4 nehmen');
+	assert.equal(nicht.zweit, true);
 	const fall = laeufe(0);
 	fall[0] = {...fall[0], ausfall: true};
-	assert.equal(handlung(lageMit({...reise(), zustand: {unterwegs: ['t1']}}, fall)).text, 'RE 4 nehmen');
+	const aus = handlung(lageMit({...reise(), zustand: {unterwegs: ['t1']}}, fall));
+	assert.equal(aus.text, 'RE 4 nehmen');
+	assert.equal(aus.zweit, false);
+});
+
+test('handlung: Halt fehlt', () => {
+	const fehlt = laeufe(0);
+	fehlt[0].halte = [halt('A', 0), halt('B', 60), {...halt('C', 120), ausfall: true, fehlt: true}];
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [leg('RE 6', 't6', false, 'B', 80, 'E', 150)]}]}];
+	const l = lageMit(reise(), fehlt, s);
+	assert.equal(empfehlung(l).anlass, 'halt_fehlt');
+	assert.deepEqual(handlung(l), {optionId: l.ankunft.weiter.optionId, zug: 'RE 6', text: 'RE 6 nehmen', zweit: false});
 });
 
 test('handlung: schneller', () => {
@@ -578,6 +592,25 @@ test('umstiegZeile: Anschlusszug fällt aus', () => {
 	const fall = laeufe(0);
 	fall[1] = {...fall[1], ausfall: true};
 	assert.deepEqual(umstiegZeile(lageMit(reise(), fall), 0), {text: 'Anschluss fällt aus', wort: 'nicht erreichbar', farbe: 'unwahrscheinlich', notiz: '(eigene Rechnung)'});
+});
+
+test('umstiegZeile: Anschluss fällt erst am Ausstieg aus, nach seiner Abfahrt: nicht „vorbei“', () => {
+	const fall = laeufe(0);
+	fall[1] = {...fall[1], halte: [fall[1].halte[0], {...fall[1].halte[1], ausfall: true}]};
+	const l = lageMit(reise(), fall, suchen(), weg(140));
+	assert.equal(l.plan[1].status, 'läuft');
+	assert.equal(l.plan[0].umstieg.ausfall, true);
+	assert.deepEqual(umstiegZeile(l, 0), {text: 'Anschluss fällt aus', wort: 'nicht erreichbar', farbe: 'unwahrscheinlich', notiz: '(eigene Rechnung)'});
+});
+
+test('umstiegZeile: an der Bruchstelle eines ausgefallenen eigenen Zugs keine Vorhersage', () => {
+	const fall = laeufe(0);
+	fall[0] = {...fall[0], ausfall: true};
+	for (const zustand of [{}, {unterwegs: ['t1']}]) {
+		const l = lageMit({...reise(), zustand}, fall);
+		assert.equal(planAnzeige(l).bruch, 0);
+		assert.deepEqual(umstiegZeile(l, 0), {text: '15 min', wort: 'unklar', farbe: 'unbekannt', notiz: null});
+	}
 });
 
 test('planAnzeige: verpasst dämpft die Züge danach', () => {
@@ -722,6 +755,14 @@ test('antwortZeile: nach der Weiterfahrt', () => {
 	const nein = {fragen, antworten: {w: 'nein'}};
 	assert.deepEqual(antwortZeile(nein, lageAntwort()), {schluessel: 'w', text: 'Du bist nicht im RE 4.', aendern: true});
 	assert.equal(antwortZeile(nein, {...lageAntwort(), zeit: z(215)}), null);
+});
+
+test('antwortZeile: „Du sitzt im …“ nach der Weiterfahrt nur, solange der Zug im Plan steht', () => {
+	const fragen = {w: {art: 'weiter', zug: 'RE 4', ab: z(145), ankunft: z(210)}};
+	const ja = {fragen, antworten: {w: 'ja'}};
+	assert.equal(antwortZeile(ja, {zeit: z(150), plan: [{zug: 'RE 4', status: 'läuft'}]}).text, 'Du sitzt im RE 4.');
+	// Zurück zur gebuchten Verbindung: RE 4 steht nicht mehr im Plan.
+	assert.equal(antwortZeile(ja, lageAntwort()), null);
 });
 
 test('antwortZeile: bei zwei Antworten zählt die spätere Abfahrt', () => {
