@@ -12,6 +12,7 @@ import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js'
 import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
+import Aufklapper from '../../aufklapper.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion} from '../../aktionen.js';
@@ -64,8 +65,7 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
 			{p.halte?.length > 2 && (
-				<details className="halt strecke">
-					<summary>{zwischenhalteText(p.halte.length - 2, p.richtung)}</summary>
+				<Aufklapper className="halt strecke" titel={zwischenhalteText(p.halte.length - 2, p.richtung)}>
 					<ol>
 						{p.halte.map((h, i) => {
 							const href = haltLink(i);
@@ -82,7 +82,7 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 							);
 						})}
 					</ol>
-				</details>
+				</Aufklapper>
 			)}
 		</div>
 	);
