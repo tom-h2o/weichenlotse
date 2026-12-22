@@ -193,13 +193,26 @@ export function ankunftsKarte(lage) {
 	const planB = (b) => `Falls es nicht klappt: ${b.erster
 		? `${b.erster.zug} um ${uhr(b.erster.ab)}, an ${uhr(b.ankunft)}`
 		: `frühestens ${uhr(b.ankunft)}`}${mit(b.abweichungMin)}`;
+	// „geplant“ nur, wenn die große Zeit in der angezeigten Uhrzeit abweicht oder offen ist; „pünktlich“ nur bei bekanntem
+	// Versatz 0 und nie neben „frühestens“.
+	const offen = rechts.art === 'offen' || rechts.zeit == null;
+	const geplantZeigen = a.plan != null && (offen || uhr(rechts.zeit) !== uhr(a.plan));
+	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens';
+	// Über der großen Zeit steht die Rechnung: geplant, darunter die Abweichung, darunter groß das Ergebnis.
+	// So liest niemand die Abweichung als Zuschlag auf die große Zeit.
+	const min = a.abweichungMin;
+	const abweichung = puenktlich ? {text: 'pünktlich', art: 'puenktlich'}
+		: geplantZeigen && !offen && min ? {text: `${min > 0 ? '+' : '−'}${Math.abs(min)} min`, art: min > 0 ? 'spaet' : 'frueh'}
+			: null;
+	const planZeile = puenktlich ? {geplant: null, abweichung}
+		: geplantZeigen ? {geplant: `geplant ${uhr(a.plan)}`, abweichung}
+			: null;
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
-		// „geplant“ nur, wenn die große Zeit in der angezeigten Uhrzeit abweicht oder offen ist; „pünktlich“ nur bei bekanntem
-		// Versatz 0 und nie neben „frühestens“.
-		geplantZeigen: a.plan != null && (rechts.art === 'offen' || rechts.zeit == null || uhr(rechts.zeit) !== uhr(a.plan)),
-		puenktlich: a.abweichungMin === 0 && rechts.art !== 'offen' && rechts.art !== 'fruehestens' && rechts.zeit != null,
+		geplantZeigen,
+		puenktlich,
+		planZeile,
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,

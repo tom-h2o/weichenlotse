@@ -137,6 +137,29 @@ test('ankunftsKarte: ohne bekannte Abweichung nie pünktlich', () => {
 	}
 });
 
+test('ankunftsKarte: Rechnung über der Zeit, geplant plus Abweichung', () => {
+	const spaet = ankunftsKarte(lageMit(reise(), laeufe(16)));
+	assert.deepEqual(spaet.planZeile, {geplant: `geplant ${uhr(spaet.geplant)}`, abweichung: {text: `+${spaet.versatzMin} min`, art: 'spaet'}});
+	const l = lageMit(reise(), laeufe(0));
+	const frueh = ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet: new Date(new Date(l.ankunft.plan).getTime() - 3 * 60000).toISOString(), abweichungMin: -3}});
+	assert.deepEqual(frueh.planZeile.abweichung, {text: '−3 min', art: 'frueh'});
+	assert.deepEqual(ankunftsKarte(l).planZeile, {geplant: null, abweichung: {text: 'pünktlich', art: 'puenktlich'}});
+});
+
+test('ankunftsKarte: offen oder ohne Versatz nur „geplant“', () => {
+	const offen = ankunftsKarte(lageMit(reise(), laeufe(16), []));
+	assert.deepEqual(offen.planZeile, {geplant: `geplant ${uhr(offen.geplant)}`, abweichung: null});
+	const l = lageMit(reise(), laeufe(16));
+	const ohne = ankunftsKarte({...l, ankunft: {...l.ankunft, abweichungMin: null}});
+	assert.deepEqual(ohne.planZeile, {geplant: `geplant ${uhr(ohne.geplant)}`, abweichung: null});
+});
+
+test('ankunftsKarte: gleiche angezeigte Uhrzeit, keine Zeile', () => {
+	const l = lageMit(reise(), laeufe(0));
+	const k = ankunftsKarte({...l, ankunft: {...l.ankunft, erwartet: new Date(new Date(l.ankunft.plan).getTime() + 40000).toISOString(), abweichungMin: 1}});
+	assert.equal(k.planZeile, null);
+});
+
 test('Halt fehlt: Titel und Zeile fürs Blatt', () => {
 	assert.equal(HALT_FEHLT_TITEL, 'Halt');
 	assert.equal(HALT_FEHLT_TEXT, 'Diesen Halt gibt es im aktuellen Plan nicht mehr.');
