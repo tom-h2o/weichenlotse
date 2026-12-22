@@ -167,8 +167,10 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = n
 	const folge = (o) => o.abschnitte.map((a) => a.tripId).join('+');
 	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])];
 	const bekannt = new Set(optionen.map(folge));
+	// Erst zusammenführen, dann aussortieren: Sagt die neuere Suche „fällt aus“, zählt die ältere nicht.
 	const roh = [...ausSuche(lage, suchen, bahnhof), ...ausSuche(lage, suchenVorher, bahnhof)]
-		.filter((o) => !bekannt.has(folge(o)) && bekannt.add(folge(o)));
+		.filter((o) => !bekannt.has(folge(o)) && bekannt.add(folge(o)))
+		.filter((o) => o.gilt).map(({gilt, ...o}) => o);
 	const kandidaten = [...optionen, ...roh]
 		.filter((o) => o.abschnitte?.length && !istGefragt(o.abschnitte[0]) && zugSchluessel(o.abschnitte[0].zug).includes(gesucht));
 	const abstand = (o) => Math.abs(ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb) - jetzt);
@@ -176,7 +178,8 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = n
 }
 
 // Die gespeicherten Verbindungen ab dem Bahnhof als Optionen, so weit „Die nehme ich“ sie braucht.
-// Ohne Bewertung: Ampel und Erlaubnis sind unbekannt.
+// Ohne Bewertung: Ampel und Erlaubnis sind unbekannt. gilt: nicht ausgefallen und nach der eigenen Ankunft dort
+// abgefahren; aussortiert wird erst nach dem Zusammenführen.
 function ausSuche(lage, suchen, bahnhof) {
 	if (!bahnhof) return [];
 	const halt = {name: bahnhof?.name ?? bahnhof};
@@ -186,9 +189,9 @@ function ausSuche(lage, suchen, bahnhof) {
 	const name = (id, n) => bekannte.find((h) => gleicherHalt(h, {id, name: n}))?.name ?? n;
 	const seit = (lage.plan ?? []).find((p) => gleicherHalt(p.nach, suche.halt))?.an;
 	return (suche.verbindungen ?? [])
-		.filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall))
-		.filter((v) => !seit || ms(v.abschnitte[0].ab ?? v.abschnitte[0].planAb) >= ms(seit))
+		.filter((v) => v.abschnitte?.length)
 		.map((v) => ({
+			gilt: !v.abschnitte.some((a) => a.ausfall) && (!seit || ms(v.abschnitte[0].ab ?? v.abschnitte[0].planAb) >= ms(seit)),
 			id: `${v.abschnitte.map((a) => a.tripId).join('+')}@${name(suche.halt.id, suche.halt.name)}`,
 			ausstieg: {id: suche.halt.id, name: name(suche.halt.id, suche.halt.name)},
 			abschnitte: v.abschnitte.map((a) => ({

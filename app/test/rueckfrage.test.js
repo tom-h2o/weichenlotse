@@ -439,3 +439,12 @@ test('zugEingabe: getrimmt, höchstens 40 Zeichen, ohne halbe Ersatzzeichen', ()
 	assert.doesNotThrow(() => encodeURIComponent(e));
 	assert.doesNotThrow(() => encodeURIComponent(zugEingabe('RE \uD800 4')));
 });
+
+test('zugFinden: fällt ein Zug laut neuerer Suche aus, zählt die ältere nicht', () => {
+	const l = lageNachNein(um(160));
+	const mehr = {bahnhof: 'Bahnhof C', schluessel: kRe2, suchenVorher: {c: sucheC}};
+	const ausfall = {c: {...sucheC, zeit: z(160), verbindungen: [{abschnitte: [{...leg('RE 3', 't3', false, 'C', 134, 'E', 185), ausfall: true}]}]}};
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: ausfall}), null);
+	// Ein Zug, den nur die ältere Suche kennt, trifft weiter.
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: {c: {...sucheC, verbindungen: []}}}).abschnitte[0].zug, 'RE 3');
+});
