@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -48,11 +48,12 @@ function Fahrt({f}) {
 }
 
 // link: Grundadresse der Haltseiten dieses Zugs (nur im aktuellen Plan); tendenzen: Pfeil je Halt; fahrt: Fortschritt.
-function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null}) {
+// imPlan false: Der Zug gehört nicht mehr zum Plan, man sitzt nicht darin.
+function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPlan = true}) {
 	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
 	return (
 		<div className={`zug ${p.status === 'fertig' ? 'fertig' : ''}`}>
-			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">{p.haltFehlt ? `hält nicht in ${p.nach.name}` : 'fällt aus'}</span>} {p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
+			<span className="name">{p.zug}<Angehaengt zug={p} dticket={dticket} /> {p.ausfall && <span className="ampel unwahrscheinlich">{p.haltFehlt ? `hält nicht in ${p.nach.name}` : 'fällt aus'}</span>} {imPlan && p.status === 'läuft' && <span className="leise">unterwegs</span>}</span>
 			{/* Ohne Echtzeit weiß niemand, ob der Zug pünktlich ist: dann nicht „pünktlich“ behaupten. */}
 			<span className="zeiten">{p.echtzeit || p.status === 'fertig' || p.ausfall
 				? <><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</>
@@ -251,6 +252,7 @@ export default async function Reise({params}) {
 	const ansicht = ticketAnsicht(lage);
 	const ticket = <Ticket id={id} t={lage.ticket} ansicht={ansicht} bindung={zugbindungZeilen(lage)} />;
 	const rat = empfehlung(lage);
+	const anzeige = planAnzeige(lage);
 	const tun = handlung(lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
@@ -297,13 +299,18 @@ export default async function Reise({params}) {
 
 			<h2>Aktueller Plan</h2>
 			<div className="karte">
-				{lage.plan.map((p, i) => (
-					<div key={i}>
-						<Zug p={p} jetzt={new Date(lage.zeit)} dticket={dticket} link={`/reise/${id}/halt/${i}`} tendenzen={tendenzen[i]}
-							fahrt={p.status === 'läuft' && !p.ausfall ? fortschritt(p.halte, jetzt) : null} />
-						{p.umstieg && <Umstieg u={p.umstieg} />}
-					</div>
-				))}
+				{lage.plan.map((p, i) => {
+					const {imPlan, vermerk, fahrt} = anzeige.abschnitte[i];
+					return (
+						<div key={i} className={imPlan ? '' : 'nicht-im-plan'}>
+							{vermerk && <div className="vermerk">{vermerk}</div>}
+							<Zug p={p} jetzt={new Date(lage.zeit)} dticket={dticket} link={`/reise/${id}/halt/${i}`} tendenzen={tendenzen[i]}
+								imPlan={imPlan} fahrt={fahrt ? fortschritt(p.halte, jetzt) : null} />
+							{imPlan && p.umstieg && <Umstieg u={p.umstieg} zeile={umstiegZeile(lage, i)} />}
+							{i === anzeige.bruch && anzeige.vorschlag && <p className="vorschlag">{anzeige.vorschlag}</p>}
+						</div>
+					);
+				})}
 			</div>
 
 			{lage.gebucht && <Gebucht g={lage.gebucht} id={id} jetzt={new Date(lage.zeit)} dticket={dticket} />}

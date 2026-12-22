@@ -20,6 +20,42 @@ const FARBE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'unwahrscheinlich',
 // außer der Anschluss ist verpasst oder fällt aus.
 export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel);
 
+// Das Stufenwort in der Plakette eines Umstiegs oder einer Alternative.
+export const STUFE_PILLE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+
+// Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
+// Die erste zutreffende Zeile gilt.
+export function umstiegZeile(lage, i) {
+	const u = lage.plan[i].umstieg;
+	const naechster = lage.plan[i + 1];
+	const puffer = `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min`;
+	const ausgang = (wort, notiz = null) => ({text: puffer, wort, farbe: 'unbekannt', notiz});
+	if (u.verpasst) return ausgang('verpasst');
+	if (u.bestaetigt) return ausgang('geschafft', 'laut deiner Antwort');
+	if (lage.frage?.art === 'umstieg' && lage.frage.zug === naechster.zug) return ausgang('offen', 'Rückfrage oben');
+	if (naechster.status !== 'kommt') return ausgang('vorbei');
+	const stufe = stufeVon(u);
+	const notiz = [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ');
+	return {text: u.ausfall ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: notiz || null};
+}
+
+// Was vom aktuellen Plan noch gilt. Nach einem sicheren Riss (bruch: Index des Abschnitts) sind die Züge danach
+// nicht mehr im Plan; ein nur errechnetes „nicht erreichbar“ reißt nicht. vorschlag: die Weiterfahrt an dieser Stelle.
+export function planAnzeige(lage) {
+	const plan = lage.plan ?? [];
+	const aktuell = lage.aktuell ?? 0;
+	const k = lage.beendet ? -1 : plan.findIndex((p, i) => i >= aktuell
+		&& (p.umstieg?.verpasst || p.umstieg?.ausfall || p.haltFehlt || (i === aktuell && p.ausfall)));
+	const bruch = k < 0 ? null : k;
+	const abschnitte = plan.map((p, i) => {
+		const imPlan = bruch == null || i <= bruch;
+		return {imPlan, vermerk: imPlan ? null : 'nicht mehr im Plan', fahrt: imPlan && p.status === 'läuft' && !p.ausfall};
+	});
+	const w = bruch == null ? null : lage.ankunft?.weiter;
+	const vorschlag = w ? `Vorgeschlagen: ${w.zuege.join(', ')} ab ${w.bahnhof.name} ${uhr(w.erster.ab)}, an ${uhr(w.ankunft)} · noch nicht gewählt` : null;
+	return {bruch, abschnitte, vorschlag};
+}
+
 // Gespeicherte Lagen von vor dem Umbau kennen noch den Ticketzustand eigene: er gilt wie pruefen.
 export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zustand;
 
