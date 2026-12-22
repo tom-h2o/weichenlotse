@@ -144,7 +144,7 @@ button.schalter-zeile:active { transform: none; }
 @media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
 
 /* Empfehlung: die eine Zeile, die sagt, was jetzt zu tun ist */
-.empfehlung { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
+.empfehlung:not(.frage) { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
 .empfehlung p { margin: 0; }
 .empfehlung form { margin-top: .75rem; }
 .empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
@@ -156,9 +156,7 @@ button.schalter-zeile:active { transform: none; }
 .antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; padding-inline: 0; }
 
 /* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
-.frage p { margin: 0; }
 .frage p.leise { margin-top: .3rem; }
-.frage form { margin-top: .75rem; }
 .antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
 
@@ -168,8 +166,11 @@ button.schalter-zeile:active { transform: none; }
 .ankunft.knapp { --ton: var(--knapp-grund); }
 .ankunft.unwahrscheinlich { --ton: var(--unw-grund); }
 .ankunft .zeile { align-items: flex-start; }
-.ankunft .kopfzeile { align-items: center; margin-bottom: .3rem; }
+.ankunft .kopfzeile { align-items: baseline; margin-bottom: .3rem; }
 .ankunft .kopfzeile small { font-size: .85rem; font-weight: 600; color: var(--leise); }
+.ankunft .kopfzeile small span { white-space: nowrap; }
+.ankunft .kopfzeile .ampel { white-space: normal; text-wrap: balance; }
+.kopf-wort { margin-left: auto; text-align: right; }
 .ankunft .zeit { font-size: 3.6rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: .45rem; }
 .ankunft .zeit small { display: block; font-size: .85rem; font-weight: 600; letter-spacing: 0; color: var(--leise); margin-bottom: .3rem; }
 .ankunft .zeit .versatz { display: inline-block; vertical-align: .55em; margin-left: .35rem; padding: .1rem .55rem; border-radius: 999px; font-size: 1rem; font-weight: 700; letter-spacing: 0; }
@@ -177,7 +178,7 @@ button.schalter-zeile:active { transform: none; }
 .versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
 .ankunft .zeit .offen { color: var(--unw); }
 .ankunft .falls { margin: .35rem 0; }
-.ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.ankunft .geplant .versatz, .ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .karte.ticket.pruefen { background: var(--knapp-grund); }
 .karte.ticket.pruefen > .leise { color: var(--knapp); }
 /* Eingeklappt: die Zeile ist der Schalter. */

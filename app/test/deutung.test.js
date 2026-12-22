@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -95,8 +95,59 @@ test('ankunftsKarte: gefährdet', () => {
 	const k = ankunftsKarte(l);
 	assert.equal(k.rechts.art, 'erwartet');
 	assert.equal(k.rechts.zeit, l.ankunft.erwartet);
-	assert.equal(k.planB, `Falls es nicht klappt: frühestens ${uhr(z(210))} (+30)`);
+	assert.equal(k.planB, `Falls es nicht klappt: RE 4 um ${uhr(z(165))}, an ${uhr(z(210))} (+30)`);
 	assert.equal(k.kopf.text, 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)');
+	assert.deepEqual(k.pille, kopfKurz(l));
+});
+
+test('ankunftsKarte: Plan B ohne ersten Zug zeigt nur die Ankunft', () => {
+	const l = lageMit(reise(), laeufe(14));
+	const {erster, ...planB} = l.ankunft.planB;
+	assert.equal(ankunftsKarte({...l, ankunft: {...l.ankunft, planB}}).planB, `Falls es nicht klappt: frühestens ${uhr(z(210))} (+30)`);
+});
+
+test('kopfKurz: Stufenwort in der Plakette, Ort und Herkunft darunter', () => {
+	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(12))), {wort: 'Anschluss gefährdet', zusatz: 'in Bahnhof C · eigene Rechnung', farbe: 'unwahrscheinlich'});
+	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(0))), {wort: 'Anschluss sicher', zusatz: null, farbe: 'sicher'});
+	assert.deepEqual(kopfKurz(lageMit(reiseZwei(), laeufeZwei())), {wort: 'Anschlüsse sicher', zusatz: null, farbe: 'sicher'});
+	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(6))), {wort: 'Anschluss knapp', zusatz: 'in Bahnhof C · eigene Rechnung', farbe: 'knapp'});
+});
+
+test('kopfKurz: Bruch ohne Umstieg', () => {
+	const spaet = new Date(z(140)).getTime();
+	const s = [{halt: H('C'), zeit: z(139), verbindungen: []}];
+	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(25), s, spaet)), {wort: 'Anschluss verpasst', zusatz: 'in Bahnhof C', farbe: 'unwahrscheinlich'});
+
+	const fall = laeufe(0);
+	fall[0] = {...fall[0], ausfall: true};
+	assert.deepEqual(kopfKurz(lageMit(reise(), fall)), {wort: 'ICE 1 fällt aus', zusatz: null, farbe: 'unwahrscheinlich'});
+
+	const fehlt = laeufe(0);
+	fehlt[0].halte[2] = {...fehlt[0].halte[2], ausfall: true, fehlt: true};
+	assert.deepEqual(kopfKurz(lageMit(reise(), fehlt)), {wort: 'ICE 1 hält nicht', zusatz: 'in Bahnhof C · laut Bahn', farbe: 'unwahrscheinlich'});
+});
+
+test('kopfKurz: Direktfahrt ohne Plakette', () => {
+	const r = reise();
+	r.abschnitte = [r.abschnitte[0]];
+	r.zielHalt = H('C'); r.ankunft = z(120);
+	assert.equal(kopfKurz(lageMit(r, [laeufe(14)[0]], [])).wort, null);
+});
+
+test('kopfKurz: langer Bahnhofsname', () => {
+	const l = lageMit(reise(), laeufe(16));
+	l.plan[0].umstieg.bahnhof = {...l.plan[0].umstieg.bahnhof, name: 'Frankfurt (Main) Hbf'};
+	const k = kopfKurz(l);
+	assert.equal(k.wort, 'Anschluss voraussichtlich nicht erreichbar');
+	assert.equal(k.zusatz, 'in Frankfurt (Main) Hbf · eigene Rechnung');
+});
+
+test('standZeile: immer der Stand, alt erst über der Schwelle, Fehler ohne Rohtext', () => {
+	assert.equal(STAND_ALT_MIN, 7);
+	assert.deepEqual(standZeile(z(30), Date.parse(z(36)), null), {text: `Stand ${uhr(z(30))}`, alt: false, fehler: null});
+	assert.equal(standZeile(z(30), Date.parse(z(37)), null).alt, false);
+	assert.equal(standZeile(z(30), Date.parse(z(38)), null).alt, true);
+	assert.equal(standZeile(z(30), Date.parse(z(36)), 'ECONNRESET').fehler, 'Neuere Daten ließen sich gerade nicht laden.');
 });
 
 test('ankunftsKarte: nicht erreichbar', () => {

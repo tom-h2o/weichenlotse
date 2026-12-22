@@ -102,30 +102,66 @@ export function frageAnsicht(frage) {
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
-// Das Wort über der Ankunft: der Grund, wenn der Plan nicht an einem Umstieg bricht,
-// sonst die Stufe des schlechtesten kommenden Umstiegs. Kein kommender Umstieg: kein Wort.
-export function kopf(lage) {
+// Was über der Ankunft zu sagen ist: der Grund, wenn der Plan nicht an einem Umstieg bricht,
+// sonst die Stufe des schlechtesten kommenden Umstiegs. Kein kommender Umstieg: null.
+function anlassDerAnkunft(lage) {
 	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
-	const rot = (text) => ({text, farbe: 'unwahrscheinlich'});
 	if (!lage.beendet) {
 		const hier = plan[aktuell];
-		if (hier?.ausfall && !hier.haltFehlt) return rot(`${hier.zug} fällt aus`);
-		if (lage.verpasst) return rot(`Anschluss in ${lage.verpasst.bahnhof} verpasst`);
+		if (hier?.ausfall && !hier.haltFehlt) return {art: 'ausfall', zug: hier.zug};
+		if (lage.verpasst) return {art: 'verpasst', bahnhof: lage.verpasst.bahnhof};
 		const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
-		if (fehlt) return rot(`${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}`);
+		if (fehlt) return {art: 'halt_fehlt', zug: fehlt.zug, bahnhof: fehlt.nach.name};
 		// Fällt ein kommender Anschlusszug aus, ist das der Grund, nicht die Stufe des Umstiegs.
 		const k = plan.findIndex((p, i) => i >= aktuell && i < plan.length - 1 && p.umstieg?.ausfall);
-		if (k >= 0) return rot(`${plan[k + 1].zug} fällt aus`);
+		if (k >= 0) return {art: 'ausfall', zug: plan[k + 1].zug};
 	}
 	const kommende = lage.beendet ? [] : plan.slice(aktuell, -1).map((p) => p.umstieg).filter(Boolean);
 	// Ein Umstieg ohne bekannten Puffer sagt nichts und zählt nicht mit.
 	const bekannte = kommende.map((u) => ({u, stufe: stufeVon(u)})).filter((x) => x.stufe in STUFEN_RANG);
-	if (!bekannte.length) return {text: null, farbe: 'sicher'};
+	if (!bekannte.length) return null;
 	const schlechtester = bekannte.reduce((a, b) => STUFEN_RANG[b.stufe] > STUFEN_RANG[a.stufe] ? b : a);
-	if (schlechtester.stufe === 'sicher') return {text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher', farbe: 'sicher'};
-	const eigene = schlechtester.u.lautBahn === false ? ' (eigene Rechnung)' : '';
-	return {text: `Anschluss in ${schlechtester.u.bahnhof.name} ${STUFE_KURZ[schlechtester.stufe]}${eigene}`, farbe: FARBE[schlechtester.stufe]};
+	if (schlechtester.stufe === 'sicher') return {art: 'sicher', text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher'};
+	return {art: 'stufe', stufe: schlechtester.stufe, bahnhof: schlechtester.u.bahnhof.name, eigene: schlechtester.u.lautBahn === false};
+}
+
+const farbeDesAnlasses = (x) => !x || x.art === 'sicher' ? 'sicher' : x.art === 'stufe' ? FARBE[x.stufe] : 'unwahrscheinlich';
+
+// Das Kopfwort in einem Satz, für Push und Rückblick.
+export function kopf(lage) {
+	const x = anlassDerAnkunft(lage);
+	const text = !x ? null
+		: x.art === 'sicher' ? x.text
+		: x.art === 'ausfall' ? `${x.zug} fällt aus`
+		: x.art === 'verpasst' ? `Anschluss in ${x.bahnhof} verpasst`
+		: x.art === 'halt_fehlt' ? `${x.zug} hält laut Bahn nicht in ${x.bahnhof}`
+		: `Anschluss in ${x.bahnhof} ${STUFE_KURZ[x.stufe]}${x.eigene ? ' (eigene Rechnung)' : ''}`;
+	return {text, farbe: farbeDesAnlasses(x)};
+}
+
+// Dasselbe für die Ankunftskarte: in der Plakette nur das Wort, Ort und Herkunft in der Zeile darunter (zusatz).
+export function kopfKurz(lage) {
+	const x = anlassDerAnkunft(lage);
+	const [wort, zusatz = null] = !x ? [null]
+		: x.art === 'sicher' ? [x.text]
+		: x.art === 'ausfall' ? [`${x.zug} fällt aus`]
+		: x.art === 'verpasst' ? ['Anschluss verpasst', `in ${x.bahnhof}`]
+		: x.art === 'halt_fehlt' ? [`${x.zug} hält nicht`, `in ${x.bahnhof} · laut Bahn`]
+		: [STUFE_TEXT[x.stufe], `in ${x.bahnhof}${x.eigene ? ' · eigene Rechnung' : ''}`];
+	return {wort, zusatz, farbe: farbeDesAnlasses(x)};
+}
+
+// Ab diesem Alter der Lage ist ihr Stand hervorgehoben.
+export const STAND_ALT_MIN = 7;
+
+// Von wann die Daten sind, ob sie alt sind, und der ruhige Satz, wenn das Laden scheiterte.
+export function standZeile(zeit, jetzt, fehler) {
+	return {
+		text: `Stand ${uhr(zeit)}`,
+		alt: jetzt - ms(zeit) > STAND_ALT_MIN * 60000,
+		fehler: fehler ? 'Neuere Daten ließen sich gerade nicht laden.' : null,
+	};
 }
 
 // Die Ankunftskarte: geplant, Abstand, und was rechts steht, ohne etwas als gewählt auszugeben, was es nicht ist.
@@ -150,13 +186,18 @@ export function ankunftsKarte(lage) {
 		unter = 'noch keine Weiterfahrt gefunden';
 	}
 	const mit = (min) => min == null ? '' : ` (${versatz(min)})`;
+	// Plan B nennt seinen ersten Zug; alte Lagen kennen nur die Ankunft.
+	const planB = (b) => `Falls es nicht klappt: ${b.erster
+		? `${b.erster.zug} um ${uhr(b.erster.ab)}, an ${uhr(b.ankunft)}`
+		: `frühestens ${uhr(b.ankunft)}`}${mit(b.abweichungMin)}`;
 	return {
 		kopf: kopf(lage),
+		pille: kopfKurz(lage),
 		geplant: a.plan,
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
 		unter,
-		planB: !geplatzt && a.planB ? `Falls es nicht klappt: frühestens ${uhr(a.planB.ankunft)}${mit(a.planB.abweichungMin)}` : null,
+		planB: !geplatzt && a.planB ? planB(a.planB) : null,
 		fallsFrei: a.fallsFrei ? `Falls die Zugbindung aufgehoben ist: ${a.fallsFrei.zuege}, an ${uhr(a.fallsFrei.ankunft)}${mit(a.fallsFrei.abweichungMin)}` : null,
 		tendenz: a.tendenz === 'wächst' || a.tendenz === 'schrumpft' ? a.tendenz : null,
 	};

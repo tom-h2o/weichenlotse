@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -24,8 +24,6 @@ export const maxDuration = 60;
 
 // Beim Öffnen wird neu gerechnet, wenn die letzte Lage älter ist als das hier.
 const FRISCH_MS = 60_000;
-// Ab diesem Alter steht die Uhrzeit der Daten dabei.
-const ALT_MS = 7 * 60_000;
 
 // Der Name eines Halts, im aktuellen Plan als Link auf seine Seite.
 const HaltName = ({name, href}) => href ? <Link className="haltlink" href={href}>{name}</Link> : name;
@@ -265,7 +263,7 @@ export default async function Reise({params}) {
 		);
 	}
 
-	const alter = jetzt - new Date(lage.zeit).getTime();
+	const stand = standZeile(lage.zeit, jetzt, fehler);
 	const karte = ankunftsKarte(lage);
 	// Voll steht die Ticketkarte über dem Plan, sonst darunter.
 	const ansicht = ticketAnsicht(lage);
@@ -285,42 +283,55 @@ export default async function Reise({params}) {
 			<Auffrischen />
 			<Ziehen id={id} />
 			{kopf}
-			{frage ? (
-				<div className="karte frage">
-					<p className="empfehlung-text">{frage.text}</p>
-					{frage.kontext && <p className="leise">{frage.kontext}</p>}
-					<form action={antwortAktion.bind(null, id, lage.frage.schluessel)}>
-						<div className="antworten">
-							<Knopf name="antwort" value="ja">{frage.ja}</Knopf>
-							<Knopf className="zweit" name="antwort" value="nein">{frage.nein}</Knopf>
-						</div>
-						<Knopf className="textknopf" name="antwort" value="anders">{frage.anders}</Knopf>
-					</form>
-				</div>
-			) : rat.text && (
-				<div className="empfehlung">
-					<p className="empfehlung-text">{rat.text}</p>
-					{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
-					{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className="breit">{tun.text}</Knopf></form>}
-					{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
-					{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
-				</div>
+			{/* Ein Block für beide Formen: Der Absatz mit role="status" bleibt dasselbe Element, so wird Neues angesagt. */}
+			{(frage || rat.text) && (
+				<section aria-label="Empfehlung">
+					<div className={frage ? 'empfehlung karte frage' : 'empfehlung'}>
+						<p className="empfehlung-text" role="status">{frage ? frage.text : rat.text}</p>
+						{frage ? (
+							<>
+								{frage.kontext && <p className="leise">{frage.kontext}</p>}
+								<form action={antwortAktion.bind(null, id, lage.frage.schluessel)}>
+									<div className="antworten">
+										<Knopf name="antwort" value="ja">{frage.ja}</Knopf>
+										<Knopf className="zweit" name="antwort" value="nein">{frage.nein}</Knopf>
+									</div>
+									<Knopf className="textknopf" name="antwort" value="anders">{frage.anders}</Knopf>
+								</form>
+							</>
+						) : (
+							<>
+								{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
+								{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className="breit">{tun.text}</Knopf></form>}
+								{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
+								{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
+							</>
+						)}
+					</div>
+				</section>
 			)}
-			<div className={`karte ankunft ${karte.kopf.farbe}`}>
-				<div className="zeile kopfzeile">
-					<small>Ankunft {reise.ziel}</small>
-					{karte.kopf.text && <span className={`ampel ${karte.kopf.farbe}`}>{karte.kopf.text}</span>}
+			<section aria-label="Ankunft">
+				<div className={`karte ankunft ${karte.kopf.farbe}`}>
+					<div className="zeile kopfzeile">
+						<small>Ankunft {reise.ziel} · <span className={stand.alt ? 'spaet' : ''}>{stand.text}</span></small>
+						{karte.pille.wort && (
+							<div className="kopf-wort">
+								<span className={`ampel ${karte.pille.farbe}`}>{karte.pille.wort}</span>
+								{karte.pille.zusatz && <div className="leise">{karte.pille.zusatz}</div>}
+							</div>
+						)}
+					</div>
+					<div className="leise geplant">geplant {uhr(karte.geplant)} {karte.versatzMin !== 0 && <Versatz min={karte.versatzMin} />}</div>
+					<div className="zeit">
+						{karte.rechts.art === 'offen' || !karte.rechts.zeit ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
+					</div>
+					{karte.unter && <div className="leise">{karte.unter}</div>}
+					{karte.planB && <div className="falls">{karte.planB}</div>}
+					{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}
+					{karte.tendenz && <div className="leise">{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</div>}
+					{stand.fehler && <div className="spaet">{stand.fehler}</div>}
 				</div>
-				<div className="leise">geplant {uhr(karte.geplant)}  ──  {karte.versatzMin == null ? 'offen' : versatz(karte.versatzMin)}  ──▶</div>
-				<div className="zeit">
-					{karte.rechts.art === 'offen' || !karte.rechts.zeit ? <span className="offen">offen</span> : <>{karte.rechts.art === 'fruehestens' && <small>frühestens</small>}{uhr(karte.rechts.zeit)}</>}
-				</div>
-				{karte.unter && <div className="leise">{karte.unter}</div>}
-				{karte.planB && <div className="falls">{karte.planB}</div>}
-				{karte.fallsFrei && <div className="falls">{karte.fallsFrei}</div>}
-				{karte.tendenz && <div className="leise">{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</div>}
-				{(alter > ALT_MS || fehler) && <div className="spaet">Stand {uhr(lage.zeit)}{fehler ? ', neuere Daten ließen sich nicht laden' : ''}</div>}
-			</div>
+			</section>
 
 			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
 
