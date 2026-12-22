@@ -99,6 +99,19 @@ export function annahme(zustand, lage, planAnkunft, jetzt) {
 // Eine Option der Lage nach ihrer Kennung: aus der Liste oder aus „Alle Verbindungen anzeigen“.
 export const optionInLage = (lage, id) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].find((o) => o.id === id) ?? null;
 
+// Lässt sich die Antwort zurücknehmen? Nicht, wenn sie einen Plan übernommen hat („Ja“ auf die Weiterfahrt).
+export function aenderbar(fragen, antworten, schluessel) {
+	if (!Object.hasOwn(fragen ?? {}, schluessel) || !Object.hasOwn(antworten ?? {}, schluessel)) return false;
+	return fragen[schluessel].art === 'umstieg' || antworten[schluessel] === 'nein';
+}
+
+// Die Fragen, nachdem eine Antwort zurückgenommen ist. Eine Frage nach der Weiterfahrt wird festgehalten: Ohne
+// Antwort ließe die nächste Runde sie sonst fallen, sobald ihr Zug eine Weile abgefahren ist.
+export function wiederGestellt(fragen, schluessel) {
+	const f = fragen[schluessel];
+	return f.art === 'weiter' ? {...fragen, [schluessel]: {...f, fest: true}} : fragen;
+}
+
 // Was eine Antwort auf die Rückfrage bewirkt. Null: Die Antwort gilt nicht (unbekannte Frage oder Antwort).
 // antwort: 'ja', 'nein' oder 'anders' („Anderer Zug …“).
 // speichern: die Antwort, die abgelegt wird; option: die Weiterfahrt, die „Ja“ als Plan übernimmt;

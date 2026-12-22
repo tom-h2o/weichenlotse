@@ -3,7 +3,7 @@
 // lassen sich ebenso deuten.
 import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
-import {optionInLage} from './rueckfrage.js';
+import {optionInLage, aenderbar} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN} from './lage.js';
 
 export const STUFE_TEXT = {
@@ -63,6 +63,27 @@ export const ticketZustand = (t) => t?.zustand === 'eigene' ? 'pruefen' : t?.zus
 // und die Seite die Lage von davor zeigt. Dann gilt die Empfehlung dieser Lage.
 export const ohneBeantworteteFrage = (lage, antworten) =>
 	lage?.frage && antworten?.[lage.frage.schluessel] ? {...lage, frage: null} : lage;
+
+// Die leise Zeile zur letzten Antwort auf eine Rückfrage, solange deren Zug noch nicht angekommen ist: was die App
+// sich gemerkt hat, und ob sich das ändern lässt. Bei mehreren die mit der spätesten Abfahrt. null: keine Zeile.
+export function antwortZeile(zustand, lage) {
+	if (lage.frage) return null;
+	const {fragen, antworten} = zustand ?? {};
+	const imPlan = (f) => lage.plan.find((p) => p.zug === f.zug);
+	const ab = (f) => new Date(imPlan(f)?.ab ?? f.ab).getTime();
+	const [schluessel, f] = Object.entries(fragen ?? {})
+		.filter(([k, f]) => {
+			if (!antworten?.[k]) return false;
+			const im = imPlan(f);
+			if (im) return im.status !== 'fertig';
+			// Die Weiterfahrt liegt meist nicht im Plan: Ihre Zeile endet mit ihrer Ankunft.
+			return f.art === 'weiter' && new Date(lage.zeit) < new Date(f.ankunft);
+		})
+		.sort((a, b) => ab(b[1]) - ab(a[1]))[0] ?? [];
+	if (!f) return null;
+	const text = antworten[schluessel] === 'ja' ? `Du sitzt im ${f.zug}.` : `Du bist nicht im ${f.zug}.`;
+	return {schluessel, text, aendern: aenderbar(fragen, antworten, schluessel)};
+}
 
 // Die offene Rückfrage auf der Seite: die Frage, warum die App fragt, und die drei Antworten.
 export function frageAnsicht(frage) {

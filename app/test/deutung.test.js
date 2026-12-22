@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -646,4 +646,36 @@ test('frageAnsicht: Bahnhof als Name oder Objekt, ohne Bahnhof nur „Nein“', 
 	const mitBahnhof = (bahnhof) => frageAnsicht({art: 'umstieg', zug: 'RE 2', bahnhof}).nein;
 	assert.equal(mitBahnhof({name: 'Bahnhof C'}), 'Nein, noch in Bahnhof C');
 	assert.equal(mitBahnhof(null), 'Nein');
+});
+
+const lageAntwort = (status = 'läuft', mehr = {}) => ({zeit: z(150), plan: [{zug: 'R 0', status: 'fertig'}, {zug: 'RE 2', status, ab: z(135)}], ...mehr});
+
+test('antwortZeile: nach einem Umstieg, bis der Zug angekommen ist', () => {
+	const zustand = {fragen: {k: {art: 'umstieg', zug: 'RE 2', ab: z(135)}}, antworten: {k: 'ja'}};
+	assert.deepEqual(antwortZeile(zustand, lageAntwort()), {schluessel: 'k', text: 'Du sitzt im RE 2.', aendern: true});
+	assert.equal(antwortZeile({...zustand, antworten: {k: 'nein'}}, lageAntwort()).text, 'Du bist nicht im RE 2.');
+	assert.equal(antwortZeile(zustand, lageAntwort('fertig')), null);
+	assert.equal(antwortZeile(zustand, {zeit: z(150), plan: []}), null);
+	assert.equal(antwortZeile(zustand, lageAntwort('läuft', {frage: {schluessel: 'x'}})), null);
+	assert.equal(antwortZeile({...zustand, antworten: {}}, lageAntwort()), null);
+	assert.equal(antwortZeile({}, lageAntwort()), null);
+	assert.equal(antwortZeile(undefined, lageAntwort()), null);
+});
+
+test('antwortZeile: nach der Weiterfahrt', () => {
+	const fragen = {w: {art: 'weiter', zug: 'RE 4', ab: z(145), ankunft: z(210)}};
+	const imPlan = (status) => ({zeit: z(220), plan: [{zug: 'RE 4', status}]});
+	const ja = {fragen, antworten: {w: 'ja'}};
+	assert.deepEqual(antwortZeile(ja, imPlan('läuft')), {schluessel: 'w', text: 'Du sitzt im RE 4.', aendern: false});
+	assert.equal(antwortZeile(ja, imPlan('fertig')), null);
+	const nein = {fragen, antworten: {w: 'nein'}};
+	assert.deepEqual(antwortZeile(nein, lageAntwort()), {schluessel: 'w', text: 'Du bist nicht im RE 4.', aendern: true});
+	assert.equal(antwortZeile(nein, {...lageAntwort(), zeit: z(215)}), null);
+});
+
+test('antwortZeile: bei zwei Antworten zählt die spätere Abfahrt', () => {
+	const fragen = {spaet: {art: 'weiter', zug: 'RE 4', ab: z(145), ankunft: z(210)}, frueh: {art: 'umstieg', zug: 'RE 2', ab: z(135)}};
+	for (const antworten of [{spaet: 'nein', frueh: 'ja'}, {frueh: 'ja', spaet: 'nein'}]) {
+		assert.equal(antwortZeile({fragen, antworten}, lageAntwort()).schluessel, 'spaet');
+	}
 });

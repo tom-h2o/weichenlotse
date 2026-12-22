@@ -110,3 +110,21 @@ test('Reise löschen: die eigene geht mit Verlauf und Protokoll', async () => {
 	assert.equal((await s.letzteLagen(id, 5)).length, 0);
 	assert.equal((await s.protokollVon(id)).length, 0);
 });
+
+test('Antwort zurücknehmen lässt die anderen stehen', async () => {
+	const id = await reise('thomas');
+	await s.antwortSetzen(id, 'RE 2@x', 'ja');
+	await s.antwortSetzen(id, 'RE 4@y', 'nein');
+	const alteKopie = (await s.reiseLaden(id)).zustand;
+	const fassung = await s.fassungVon(id);
+	await s.antwortLoeschen(id, 'RE 2@x');
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {'RE 4@y': 'nein'});
+	assert.equal(await s.fassungVon(id), fassung + 1);
+	// Eine Runde, die mit der Kopie von vorher schreibt, holt die gelöschte Antwort nicht zurück.
+	await s.reiseAendern(id, {zustand: alteKopie});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {'RE 4@y': 'nein'});
+	// Auch nach der letzten Antwort nicht.
+	await s.antwortLoeschen(id, 'RE 4@y');
+	await s.reiseAendern(id, {zustand: alteKopie});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.antworten, {});
+});

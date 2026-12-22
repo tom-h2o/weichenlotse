@@ -150,6 +150,11 @@ button.schalter-zeile:active { transform: none; }
 .empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
 .empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
 
+/* Die gemerkte Antwort auf die Rückfrage, darunter „Ändern“ als Text linksbündig */
+.empfehlung .antwort-zeile { margin-top: .5rem; }
+.empfehlung .antwort-zeile + form { margin-top: 0; }
+.antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; padding-inline: 0; }
+
 /* Rückfrage: Ja und Nein nebeneinander, „Anderer Zug …“ leise darunter */
 .frage p { margin: 0; }
 .frage p.leise { margin-top: .3rem; }

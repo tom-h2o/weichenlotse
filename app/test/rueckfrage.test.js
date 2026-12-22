@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, wiederGestellt} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -290,4 +290,24 @@ test('Runde für Runde: nach der Ankunft der unbeantworteten Weiterfahrt keine n
 	assert.equal(ersteMinute(log, 'Sitzt du im RE 6?'), null);
 	assert.deepEqual(nachMinute(log, 165).flatMap((x) => x.push), []);
 	assert.equal(log.at(-1).annahme?.ankunft, z(210));
+});
+
+test('aenderbar: nur eine Antwort, die keinen Plan übernommen hat', () => {
+	const fragen = {a: {art: 'umstieg'}, w: {art: 'weiter'}};
+	assert.equal(aenderbar(fragen, {a: 'ja', w: 'ja'}, 'a'), true);
+	assert.equal(aenderbar(fragen, {a: 'ja', w: 'ja'}, 'w'), false);
+	assert.equal(aenderbar(fragen, {w: 'nein'}, 'w'), true);
+	assert.equal(aenderbar(fragen, {x: 'ja'}, 'x'), false);
+	assert.equal(aenderbar(fragen, {}, 'a'), false);
+	assert.equal(aenderbar(undefined, undefined, 'a'), false);
+});
+
+test('wiederGestellt: die zurückgenommene Frage nach der Weiterfahrt bleibt, auch lange nach der Abfahrt', () => {
+	const frage = {art: 'weiter', zug: 'RE 9', ab: z(140), ankunft: z(260)};
+	const lage = lageZu(12, nach, {antworten: {[frageSchluessel('RE 2', z(135))]: 'nein'}});
+	const spaet = new Date(z(200)).getTime();
+	assert.equal(fragenMerken({w: frage}, lage, spaet).w, undefined);
+	const fragen = wiederGestellt({w: frage, a: {art: 'umstieg'}}, 'w');
+	assert.deepEqual(fragenMerken(fragen, lage, spaet).w, {...frage, fest: true});
+	assert.deepEqual(wiederGestellt({a: {art: 'umstieg'}}, 'a'), {a: {art: 'umstieg'}});
 });

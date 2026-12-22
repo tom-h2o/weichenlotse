@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../lib/deutung.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -27,7 +27,9 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const k = kopf(l), karte = ankunftsKarte(l), rat = empfehlung(l), bindung = zugbindungZeilen(l), h = handlung(l), ansicht = ticketAnsicht(l);
 		const plan = planAnzeige(l), um = umstiegZeile(l, 0);
 		assert.equal(ansicht.zielErreicht, false, name);
-		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
+		const letzter = l.plan.at(-1);
+		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
+		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
 		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
 		// Die Liste: auch ohne weitere und mit Optionen, die nur eine Ampel haben.
 		for (const g of [...nachAusstieg(l.alternativen), ...nachAusstieg(l.weitere ?? [])]) {

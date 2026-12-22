@@ -9,12 +9,12 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg, STUFE_KURZ} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, stufeVon, versatz, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
-import {nehmenAktion, zurueckAktion, antwortAktion} from '../../aktionen.js';
+import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 import {Knopf} from '../../knopf.js';
@@ -251,6 +251,7 @@ export default async function Reise({params}) {
 	const tun = handlung(lage);
 	const frage = lage.frage && frageAnsicht(lage.frage);
 	const leer = alternativenLeer(lage);
+	const gemerkt = antwortZeile(reise.zustand, lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
 	const alt = await haltWerteSeit(id, lageMs - 25 * 60000).catch(() => []);
@@ -277,6 +278,8 @@ export default async function Reise({params}) {
 					<p className="empfehlung-text">{rat.text}</p>
 					{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
 					{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className="breit">{tun.text}</Knopf></form>}
+					{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
+					{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
 				</div>
 			)}
 			<div className={`karte ankunft ${karte.kopf.farbe}`}>

@@ -4,7 +4,7 @@ import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
-	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, handschalterSetzen,
+	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, wiederGestellt} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -123,6 +123,21 @@ export async function antwortAktion(id, schluessel, formular) {
 	}
 	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
+}
+
+// „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.
+export async function antwortAendernAktion(id, schluessel) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	const {fragen, antworten} = reise?.zustand ?? {};
+	if (!aenderbar(fragen, antworten, schluessel)) redirect(`/reise/${id}`);
+
+	await antwortLoeschen(id, schluessel);
+	// Die gelöschte Antwort kommt mit diesem Zustand nicht zurück: reiseAendern behält die der Datenbank.
+	await reiseAendern(id, {zustand: {...reise.zustand, fragen: wiederGestellt(fragen, schluessel)}});
+	await vermerken(id, 'antwort-zurueck', {schluessel, zug: fragen[schluessel].zug});
+	await neuRechnen(id);
+	redirect(`/reise/${id}`);
 }
 
 export async function loeschenAktion(id) {
