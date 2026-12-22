@@ -9,7 +9,7 @@ import {runde} from '../../../lib/runde.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, ZUG_FEHLT_TEXT, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
@@ -219,7 +219,6 @@ export default async function Reise({params, searchParams}) {
 	const {id} = await params;
 	// Nach einem eingetippten Zug ohne Treffer: die Eingabe, für den Satz über den Alternativen.
 	const zugParam = (await searchParams)?.zug;
-	const zugGetippt = typeof zugParam === 'string' && zugParam.trim() ? zugParam : null;
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
@@ -289,6 +288,7 @@ export default async function Reise({params, searchParams}) {
 	const tun = handlung(lage);
 	const frage = lage.frage && frageAnsicht(lage.frage);
 	const leer = alternativenLeer(lage);
+	const zugFehlt = zugFehltZeile(lage, zugParam);
 	const gemerkt = antwortZeile(reise.zustand, lage);
 	// Pfeile an den Halten: Prognose dieser Runde gegen die von vor rund einer Viertelstunde.
 	const lageMs = new Date(lage.zeit).getTime();
@@ -315,7 +315,7 @@ export default async function Reise({params, searchParams}) {
 								</form>
 								<form className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
 									<input name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
-										placeholder={frage.feld} aria-label={frage.feld} maxLength={40} />
+										placeholder={frage.feld} aria-label={frage.feldLabel} maxLength={40} />
 									<Knopf className="zweit">{frage.uebernehmen}</Knopf>
 								</form>
 							</>
@@ -386,8 +386,7 @@ export default async function Reise({params, searchParams}) {
 			<Einstiege reise={reise} />
 
 			<h2 id="alternativen">Alternativen</h2>
-			{/* Bahnhof: wo der Plan nach dem „Nein“ reißt, also der Bahnhof der beantworteten Frage. */}
-			{zugGetippt && <p className="leise">{ZUG_FEHLT_TEXT(zugGetippt, lage.verpasst?.bahnhof ?? null)}</p>}
+			{zugFehlt && <p className="leise">{zugFehlt}</p>}
 			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
 			<Liste optionen={lage.alternativen ?? []} reiseId={id} lage={lage} leer={leer} />
 			{(lage.weitere ?? []).length > 0 && (

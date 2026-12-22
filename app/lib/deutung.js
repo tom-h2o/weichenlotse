@@ -97,7 +97,8 @@ export function frageAnsicht(frage) {
 		nein: bahnhof ? `Nein, noch in ${bahnhof}` : 'Nein',
 		// Für Seiten von vor dem Eingabefeld.
 		anders: 'Anderer Zug …',
-		feld: 'Anderer Zug, z. B. RE 4',
+		feld: 'z. B. RE 4',
+		feldLabel: 'Anderer Zug',
 		uebernehmen: 'Übernehmen',
 	};
 }
@@ -108,6 +109,13 @@ export function ZUG_FEHLT_TEXT(eingabe, bahnhof) {
 	const zeichen = [...String(eingabe ?? '').trim()];
 	const kurz = zeichen.length > ZUG_KURZ ? `${zeichen.slice(0, ZUG_KURZ).join('')}…` : zeichen.join('');
 	return bahnhof ? `${kurz} fährt in keiner gefundenen Verbindung ab ${bahnhof}. Wähle unten.` : `${kurz} fährt in keiner gefundenen Verbindung. Wähle unten.`;
+}
+
+// Der Satz über den Alternativen nach einem eingetippten Zug ohne Treffer (Suchparameter zug). Der Bahnhof ist der,
+// an dem der Plan nach dem „Nein“ reißt: der Bahnhof der beantworteten Frage. Ohne Eingabe: null.
+export function zugFehltZeile(lage, zug) {
+	if (typeof zug !== 'string' || !zug.trim()) return null;
+	return ZUG_FEHLT_TEXT(zug, lage?.verpasst?.bahnhof ?? null);
 }
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';

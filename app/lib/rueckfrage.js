@@ -141,12 +141,25 @@ export function zugSchluessel(name) {
 	return [...new Set([ganz, ...teile].filter(Boolean))];
 }
 
+// Die Eingabe aus dem Feld „Anderer Zug“: getrimmt, höchstens 40 Zeichen, nach Codepunkten gekürzt und ohne
+// einzelne Ersatzzeichen, damit encodeURIComponent sie immer annimmt.
+const ZUG_EINGABE_MAX = 40;
+export const zugEingabe = (roh) => [...String(roh ?? '').toWellFormed().trim()].slice(0, ZUG_EINGABE_MAX).join('');
+
+// Ist die Eingabe der gefragte Zug selbst? Dann gilt sie als „Ja, drin“.
+export function eingabeIstGefragterZug(frage, eingabe) {
+	const gesucht = glatt(eingabe);
+	return Boolean(gesucht && frage?.zug) && zugSchluessel(frage.zug).includes(gesucht);
+}
+
 // Der eingetippte Zug unter den Verbindungen ab dem Bahnhof der Frage: der erste Zug jeder Option der Lage.
 // Mehrere Treffer (Stundentakt): der, dessen Abfahrt jetzt am nächsten liegt. Kein Treffer: null.
 // Nach „Nein“ rechnet die Lage ab „jetzt“: Ein Zug, der dort schon abgefahren ist und in dem man sitzt, fehlt in
 // ihr. Deshalb zählen auch die gespeicherten Verbindungen der Suche ab diesem Bahnhof (suchen, bahnhof), sofern
-// ihr erster Zug nach der eigenen Ankunft dort fuhr. Der gefragte Zug selbst (schluessel) trifft nie.
-export function zugFinden(lage, eingabe, jetzt, {suchen = null, bahnhof = null, schluessel = null} = {}) {
+// ihr erster Zug nach der eigenen Ankunft dort fuhr. suchenVorher: die Suchen von vor dem Neurechnen. Die Runde
+// sucht danach ab „jetzt“ neu oder lässt den Bahnhof fallen; ein Zug, der vor längerem fuhr, steht nur noch dort.
+// Kennen beide eine Verbindung, gilt die neuere. Der gefragte Zug selbst (schluessel) trifft nie.
+export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = null, bahnhof = null, schluessel = null} = {}) {
 	const gesucht = glatt(eingabe);
 	if (!gesucht || !lage) return null;
 	const gefragt = schluessel ? (lage.plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === schluessel)?.tripId : null;
@@ -154,7 +167,9 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, bahnhof = null, 
 	const folge = (o) => o.abschnitte.map((a) => a.tripId).join('+');
 	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])];
 	const bekannt = new Set(optionen.map(folge));
-	const kandidaten = [...optionen, ...ausSuche(lage, suchen, bahnhof).filter((o) => !bekannt.has(folge(o)))]
+	const roh = [...ausSuche(lage, suchen, bahnhof), ...ausSuche(lage, suchenVorher, bahnhof)]
+		.filter((o) => !bekannt.has(folge(o)) && bekannt.add(folge(o)));
+	const kandidaten = [...optionen, ...roh]
 		.filter((o) => o.abschnitte?.length && !istGefragt(o.abschnitte[0]) && zugSchluessel(o.abschnitte[0].zug).includes(gesucht));
 	const abstand = (o) => Math.abs(ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb) - jetzt);
 	return kandidaten.reduce((best, o) => !best || abstand(o) < abstand(best) ? o : best, null);
@@ -181,7 +196,7 @@ function ausSuche(lage, suchen, bahnhof) {
 				von: {id: a.vonId, name: name(a.vonId, a.von)}, nach: {id: a.nachId, name: name(a.nachId, a.nach)},
 				planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
 			})),
-			ankunft: v.abschnitte.at(-1).an,
+			ankunft: v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn,
 			ampel: null,
 			erlaubt: null,
 		}));

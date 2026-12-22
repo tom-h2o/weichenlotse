@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
-import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster, zugSchluessel, zugFinden} from '../lib/rueckfrage.js';
+import {frageSchluessel, fragenMerken, offeneFrage, angenommeneAnkunft, annahme, antwortFolge, optionInLage, aenderbar, antwortFenster, zugSchluessel, zugFinden, eingabeIstGefragterZug, zugEingabe} from '../lib/rueckfrage.js';
 import {meldungen} from '../lib/melden.js';
 import {z, H, halt, reise, laeufe, suchen, leg, jetzt} from './fixtures.js';
 
@@ -376,6 +376,8 @@ const sucheC = {halt: H('C'), zeit: z(125), verbindungen: [
 const kRe2 = frageSchluessel('RE 2', z(135));
 const lageNachNein = (t) => berechne({reise: {...reise(false), zustand: {antworten: {[kRe2]: 'nein'}}}, laeufe: laeufe(12), suchen: [sucheC], bahn: {}, verlauf: [], jetzt: t});
 
+const optionenMit = (l, zug) => [...l.alternativen, ...l.weitere].some((o) => o.abschnitte[0].zug === zug);
+
 test('zugFinden: ein in C schon abgefahrener Zug trifft über die Suche ab dort', () => {
 	const l = lageNachNein(um(140));
 	assert.equal(optionenMit(l, 'RE 3'), false);
@@ -396,4 +398,44 @@ test('zugFinden: ein in C schon abgefahrener Zug trifft über die Suche ab dort'
 	assert.equal(zugFinden(l, 'RE 3', um(140), {...mehr, bahnhof: 'Bahnhof B'}), null);
 	assert.equal(zugFinden(l, 'RE 3', um(140)), null);
 });
-const optionenMit = (l, zug) => [...l.alternativen, ...l.weitere].some((o) => o.abschnitte[0].zug === zug);
+
+test('zugFinden: die Suche von vor dem Neurechnen zählt mit', () => {
+	const l = lageNachNein(um(160));
+	// Nach dem Neurechnen sucht die Runde ab jetzt − 15 min: RE 3 (134) fehlt in der neuen Suche.
+	const neu = {c: {...sucheC, zeit: z(160), verbindungen: sucheC.verbindungen.filter((v) => v.abschnitte[0].zug === 'RE 4')}};
+	const mehr = {bahnhof: 'Bahnhof C', schluessel: kRe2};
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: neu}), null);
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: neu, suchenVorher: {c: sucheC}}).abschnitte[0].zug, 'RE 3');
+	// Ohne Suche danach (der Bahnhof fiel aus den Suchen): die von vorher allein.
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: {}, suchenVorher: {c: sucheC}}).abschnitte[0].zug, 'RE 3');
+	// Kennen beide dieselbe Verbindung, gilt die neuere Suche.
+	const spaeter = {c: {...sucheC, verbindungen: [{abschnitte: [{...leg('RE 3', 't3', false, 'C', 134, 'E', 185), ab: z(136)}]}]}};
+	assert.equal(zugFinden(l, 'RE 3', um(160), {...mehr, suchen: spaeter, suchenVorher: {c: sucheC}}).abschnitte[0].ab, z(136));
+});
+
+test('zugFinden: Ankunft ohne Echtzeit aus dem Plan', () => {
+	const ohne = {c: {halt: H('C'), zeit: z(125), verbindungen: [{abschnitte: [{...leg('RE 3', 't3', false, 'C', 134, 'E', 185), an: undefined}]}]}};
+	const o = zugFinden(lageNachNein(um(140)), 'RE 3', um(140), {suchen: ohne, bahnhof: 'Bahnhof C', schluessel: kRe2});
+	assert.equal(o.ankunft, z(185));
+});
+
+test('eingabeIstGefragterZug: der gefragte Zug in jeder Schreibweise', () => {
+	const frage = {art: 'umstieg', zug: 'RE 2'};
+	for (const e of ['RE 2', 're2', ' Re 2 ']) assert.equal(eingabeIstGefragterZug(frage, e), true, e);
+	for (const e of ['RE 4', '', '   ', null, 'RE 22']) assert.equal(eingabeIstGefragterZug(frage, e), false, String(e));
+	const weiter = {art: 'weiter', zug: 'RE4 (26414)'};
+	for (const e of ['RE 4', '26414', 'RE4 (26414)']) assert.equal(eingabeIstGefragterZug(weiter, e), true, e);
+	assert.equal(eingabeIstGefragterZug(null, 'RE 2'), false);
+	assert.equal(eingabeIstGefragterZug({}, 'RE 2'), false);
+});
+
+test('zugEingabe: getrimmt, höchstens 40 Zeichen, ohne halbe Ersatzzeichen', () => {
+	assert.equal(zugEingabe('  RE 4 '), 'RE 4');
+	assert.equal(zugEingabe(null), '');
+	assert.equal(zugEingabe('x'.repeat(50)), 'x'.repeat(40));
+	// 39 Zeichen und ein Emoji: Das Emoji bleibt ganz.
+	const e = zugEingabe('x'.repeat(39) + '🚆🚆');
+	assert.equal(e, 'x'.repeat(39) + '🚆');
+	assert.doesNotThrow(() => encodeURIComponent(e));
+	assert.doesNotThrow(() => encodeURIComponent(zugEingabe('RE \uD800 4')));
+});
