@@ -22,8 +22,10 @@
 	}
 }
 * { box-sizing: border-box; }
-/* Dynamic Type: iOS liefert die Schriftgröße aus den Einstellungen, andere Browser bleiben bei 17px. */
-html { -webkit-text-size-adjust: 100%; font-size: 17px; font: -apple-system-body; }
+/* Dynamic Type: iOS und iPadOS liefern die Schriftgröße aus den Einstellungen, alle anderen bleiben bei 17px.
+   Die Abfrage schließt macOS-Safari aus, dort wäre -apple-system-body nur etwa 13px groß. */
+html { -webkit-text-size-adjust: 100%; font-size: 17px; }
+@supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 /* App-Schale: Das Dokument steht still, nur .schale scrollt. */
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* scroll-padding: Ein per Tab oder VoiceOver angesteuertes Element bleibt unter Kopfleiste und Leiste sichtbar. */

@@ -7,8 +7,15 @@ const css = readFileSync(new URL('../app/stil.css', import.meta.url), 'utf8').re
 const regeln = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, s, b]) => ({ selektor: s.trim(), inhalt: b }));
 const regel = (selektor) => regeln.filter(r => r.selektor === selektor).map(r => r.inhalt).join(';');
 
-test('Grundschrift folgt Dynamic Type, mit 17px als Rückfall davor', () => {
-	assert.match(regel('html'), /font-size:\s*17px;[^}]*font:\s*-apple-system-body/);
+test('Grundschrift: 17px für alle Browser', () => {
+	assert.match(regel('html'), /font-size:\s*17px/);
+});
+
+// macOS-Safari kennt das Schlüsselwort auch und löst es zu etwa 13px auf.
+test('Dynamic Type gilt nur auf iOS und iPadOS', () => {
+	const block = /@supports\s*\(-webkit-touch-callout:\s*none\)\s*\{\s*html\s*\{[^{}]*font:\s*-apple-system-body;?[^{}]*\}\s*\}/;
+	assert.match(css, block);
+	assert.equal(css.match(/-apple-system-body/g).length, 1);
 });
 
 test('body setzt keine px-Größe', () => {
@@ -21,7 +28,8 @@ test('Fokus bleibt unter Kopfleiste und Leiste sichtbar', () => {
 	assert.match(regel('.schale'), /scroll-padding-bottom:\s*calc\(6\.5rem \+ env\(safe-area-inset-bottom\)\)/);
 });
 
-test('px-Schriftgrößen gibt es nur in der Verspätungskurve', () => {
-	const falsch = regeln.filter(r => !r.selektor.includes('kurve') && /font(-size)?:[^;]*\dpx/.test(r.inhalt) && r.selektor !== 'html');
+test('px-Schriftgrößen gibt es nur in der Verspätungskurve, sonst nur die 17px der Grundschrift', () => {
+	const falsch = regeln.filter(r => !r.selektor.includes('kurve') && /font(-size)?:[^;]*\dpx/.test(
+		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt));
 	assert.deepEqual(falsch.map(r => r.selektor), []);
 });
