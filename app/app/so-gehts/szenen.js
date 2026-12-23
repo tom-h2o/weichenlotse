@@ -10,8 +10,10 @@
 //   CSS-Regeln der Szene schalten Animationen zusätzlich unter @media (prefers-reduced-motion: reduce) ab: Vor dem
 //   Einhängen kennt der Abspieler die Einstellung noch nicht.
 //   ruhig kommt auch ohne „Bewegung reduzieren“: Wer in der Pause zu einer Szene wechselt, sieht ihr Endbild statt
-//   eines leeren ersten Bildes. Geht es weiter, hängt der Abspieler die Szene neu ein (ruhig false) und sie läuft von
-//   vorn, im Takt mit dem Fortschrittsbalken. Das Endbild muss also allein aus ruhig entstehen, ohne Animation.
+//   eines leeren ersten Bildes. Geht es weiter, bleibt das Endbild (ruhig) noch kurz stehen, dann kommt die nächste
+//   Szene. Das Endbild muss also allein aus ruhig entstehen, ohne Animation.
+// - Szenenwechsel: Der Abspieler hängt die neue Szene sofort ein, ohne die Bühne auszublenden; nur Überschrift und
+//   Untertitel kommen kurz herein. Das erste Element einer Szene kommt darum früh (um 120 ms), sonst steht die Bühne leer.
 // - Anhalten (Halten, Pause, Hintergrund) ist Sache des Abspielers: Er setzt die Klasse .steht, darunter stehen alle
 //   CSS-Animationen still (animation-play-state), und laufen danach an derselben Stelle weiter. Darum nur CSS-Animationen
 //   (Keyframes, Transitions) und keine Zeitgeber in JS; animiert werden nur transform und opacity.
@@ -61,9 +63,10 @@ function Wechsel({zeiten, werte, zeige = (w) => w, art = 'zahl', className = '',
 
 // ---------- 1 Reise anlegen ----------
 
+// zuege: Die Zeilen kommen schon, während die Reise hereinfährt (sonst steht dort kurz eine leere Karte).
 const ANLEGEN = {
 	teilen: 700, blatt: 1350, wahl: 2350, blattWeg: 3050, neu: 3300, anlegen: 4100, reise: 4800,
-	zuege: 5150, abstand: 350, pille: 6300,
+	zuege: 4950, abstand: 300, pille: 6000,
 	druck: 280,
 };
 
@@ -131,7 +134,7 @@ function Anlegen({daten, aktiv, ruhig}) {
 							) : (
 								<div key={i} className="sg-mini-umstieg sg-hinein" style={bei(A.zuege + i * A.abstand)}>
 									<span><strong>{B.umstieg}</strong> · {r.umstieg.text}<small>{r.bahnhof}</small></span>
-									<span className={`ampel ${r.umstieg.farbe} sg-plopp`} style={bei(A.pille)}>{r.umstieg.wort}</span>
+									<span className={`ampel ${r.umstieg.farbe} sg-plopp sg-fokus`} style={bei(A.pille)}>{r.umstieg.wort}</span>
 								</div>
 							))}
 						</div>
@@ -184,7 +187,7 @@ const Umstieg = ({zeile, bahnhof, pille, notiz = zeile.notiz}) => (
 
 // ---------- 2 Unterwegs ----------
 
-const UNTERWEGS = {strich: 250, rat: 350, karte: 900, pille: 1500, plan: 1900, umstieg: 2450};
+const UNTERWEGS = {strich: 120, rat: 200, karte: 900, pille: 1500, plan: 1900, umstieg: 2450};
 
 function Unterwegs({daten, aktiv, ruhig}) {
 	const s = daten.seite, U = UNTERWEGS;
@@ -230,20 +233,23 @@ function Unterwegs({daten, aktiv, ruhig}) {
 
 // ---------- 3 Verspätung ----------
 
-// stufen: wann die Runden 1–3 ankommen; zeichnen: so lange zeichnet sich die Kurve bis zum nächsten Punkt, davor.
-// Je Runde nacheinander: Kurve, Zahl, Puffer, Ampel.
-const VERSPAETUNG = {karten: 250, stufen: [1800, 3300, 4800], zeichnen: 650, puffer: 150, ampel: 300, push: 5900};
+// stufen: wann die Runden 1–3 ankommen. Je Runde zwei Schläge: erst die neue Angabe (die Kurve zeichnet sich ab vorlauf
+// davor zum neuen Punkt, .5s in stil.css; Zahl und Stand wechseln), dann, wenn die Zahl steht, die Folgen (puffer: die
+// Minuten des Umstiegs, kurz danach ampel: Ampeln und Fläche). Nur die letzte Runde bekommt den Ring am Punkt. Der Push
+// kommt nach der letzten Runde und steht danach noch 3 s (Szene 9 s).
+const VERSPAETUNG = {karten: 120, stufen: [1000, 2500, 4000], vorlauf: 250, puffer: 650, ampel: 800, push: 5450};
 
 // Die Kurve an einem Halt (wie app/haltkurve.js), ohne Fadenkreuz: Je Runde gibt ein Deckel, der per scaleX schrumpft,
-// das nächste Stück frei. Raster und Achsen liegen über den Deckeln und stehen von Anfang an. Wie app/kurve.js misst sie
-// ihre Breite: Eine Einheit im SVG ist ein Pixel, die Beschriftung bleibt so groß wie in der App, auch auf schmalen
-// Schirmen (die Messung ist kein Zeitgeber; sie stellt nur das Raster neu, die Bewegung bleibt in CSS).
+// das nächste Stück frei (ab zeiten[i] − vorlauf); ping: wann der Ring am letzten Punkt aufgeht. Raster und Achsen liegen
+// über den Deckeln und stehen von Anfang an. Wie app/kurve.js misst sie ihre Breite: Eine Einheit im SVG ist ein Pixel,
+// die Beschriftung bleibt so groß wie in der App, auch auf schmalen Schirmen (die Messung ist kein Zeitgeber; sie stellt
+// nur das Raster neu, die Bewegung bleibt in CSS).
 const KURVE = {hoehe: 132, links: 30, rechts: 36, oben: 10, unten: 22, punkt: 3.5};
 const uhrMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 // Verspätung als große Zahl: +3, −2, 0 (ohne ±, das in der Kurve steht).
 const minuten = (v) => v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';
 
-function Kurvenbild({kurve, zeiten, zeichnen}) {
+function Kurvenbild({kurve, zeiten, vorlauf, ping}) {
 	const K = KURVE;
 	const huelle = useRef(null);
 	const [breite, setBreite] = useState(320);
@@ -276,11 +282,9 @@ function Kurvenbild({kurve, zeiten, zeichnen}) {
 				</>)}
 				{punkte.slice(1).map((_, i) => (
 					<i key={i} className="sg-deckel" style={{left: prozent(kante(i), breite), right: prozent(breite - kante(i + 1), breite),
-						bottom: prozent(K.unten, K.hoehe), ...bei(zeiten[i] - zeichnen)}} />
+						bottom: prozent(K.unten, K.hoehe), ...bei(zeiten[i] - vorlauf)}} />
 				))}
-				{punkte.slice(1).map(([px, py], i) => (
-					<i key={i} className="sg-ping" style={{left: prozent(px, breite), top: prozent(py, K.hoehe), ...bei(zeiten[i])}} />
-				))}
+				<i className="sg-ping" style={{left: prozent(letzter[0], breite), top: prozent(letzter[1], K.hoehe), ...bei(ping)}} />
 				<div className="sg-kurve-raster">
 					{svg(<>
 						{striche.map((w) => (
@@ -322,7 +326,7 @@ function Verspaetung({daten, aktiv, ruhig}) {
 				<Wechsel art="blende" className="sg-flaechen" zeiten={zu(V.ampel)} werte={alle.map((s) => s.seite.kopf.farbe)} zeige={(f) => <i className={`ankunft ${f}`} />} />
 				<div className="zeile kopfzeile">
 					<small>{start.zug} · {halt}</small>
-					<small><Wechsel zeiten={zu(-V.zeichnen)} werte={alle.map((s) => s.stand)} /></small>
+					<small><Wechsel zeiten={zu()} werte={alle.map((s) => s.stand)} /></small>
 				</div>
 				{/* Nur die Zahl rollt; „min“ und die Quelle stehen daneben still (die Quelle wechselt nur, wenn sie sich ändert). */}
 				<div className="zeit sg-versp">
@@ -337,7 +341,7 @@ function Verspaetung({daten, aktiv, ruhig}) {
 				</div>
 			</div>
 			<div className="karte sg-hinein" style={bei(V.karten + 120)}>
-				<Kurvenbild kurve={kurve} zeiten={V.stufen} zeichnen={V.zeichnen} />
+				<Kurvenbild kurve={kurve} zeiten={V.stufen} vorlauf={V.vorlauf} ping={V.stufen.at(-1) + V.vorlauf} />
 				<Umstieg zeile={{text: <Wechsel zeiten={zu(V.puffer)} werte={alle.map((s) => s.umstieg.text)} />}} bahnhof={halt}
 					pille={<Wechsel art="pille" className="sg-rechts" zeiten={zu(V.ampel)} werte={alle.map((s) => ({farbe: s.umstieg.farbe, wort: s.umstieg.wort}))}
 						zeige={(u) => <span className={`ampel ${u.farbe}`}>{u.wort}</span>} />} />
@@ -349,12 +353,13 @@ function Verspaetung({daten, aktiv, ruhig}) {
 // ---------- 4 Alternativen und Zugbindung ----------
 
 // karten: die Alternativen fahren ein (je abstand später); tipp/umlegen: Finger und Schalter; karte: die Ticketkarte zeigt
-// den neuen Stand; schloss: das Schloss am IC öffnet sich; frei: Fläche, Plaketten und Text der Karte werden erlaubt;
-// flip: die Karten tauschen ihre Plätze (flipDauer in stil.css); oeffnen/knopf: Die Karte klappt auf, „Die nehme ich“
-// springt auf; nehmen: der Finger tippt darauf.
+// den neuen Stand (der Schalter ist dann schon umgelegt); schloss: das Schloss am IC öffnet sich, gleich darauf (frei)
+// werden Fläche, Plaketten und Text der Karte erlaubt; flip: die Karten tauschen ihre Plätze (Dauer in stil.css);
+// oeffnen/knopf: Die Karte klappt auf, „Die nehme ich“ springt auf; nehmen: der Finger tippt darauf; haken: Haken am
+// Knopf, die andere Karte tritt zurück.
 const ALTERNATIVEN = {
-	ticket: 250, karten: 700, abstand: 220, tipp: 2000, umlegen: 2250, karte: 2750,
-	schloss: 3650, frei: 4050, flip: 4750, oeffnen: 5500, knopf: 5650, nehmen: 6450,
+	ticket: 120, karten: 500, abstand: 200, tipp: 1800, umlegen: 2050, karte: 2700,
+	schloss: 3600, frei: 3750, flip: 4450, oeffnen: 5200, knopf: 5350, nehmen: 6000, haken: 6300,
 	druck: 280,
 };
 
@@ -370,13 +375,26 @@ function Schalter({an, umlegen = null, tipp = null}) {
 
 // Die Ticketkarte, voll wie in der Reiseseite (Zeile, Grund, Handschalter). Damit die Szene auf einen Bildschirm passt,
 // lässt das Bild die Werte der Zugbindung, ihre Erklärung und die leise Zeile unter dem Schalter weg (der Grund sagt
-// schon, was zu tun ist).
-function TicketKarte({t, S, schalterBild, pille}) {
-	return (
-		<div className={`karte ticket${t.zustand === 'pruefen' ? ' pruefen' : ''}`}>
+// schon, was zu tun ist). Nach dem Schalter bleibt die Karte stehen, der Schalter an seinem Platz: Nur Zeile und Grund
+// wechseln (die alten gehen, dann kommen die neuen, unten bündig über dem Schalter), und die Fläche „prüfen“ blendet in
+// die des neuen Stands über, die nur so hoch ist wie er (Raster in stil.css). Darüber bleibt die Höhe der alten Karte
+// frei, so steht die Liste darunter still.
+function TicketKarte({vor, nach, S, A}) {
+	const neu = A.karte + WEG.folge;
+	const pruefen = (t) => t.zustand === 'pruefen' ? ' pruefen' : '';
+	const zeilen = (t, pille = null) => (
+		<>
 			<div className="zeile"><strong>{t.zeile}</strong>{t.zustand === 'aufgehoben' && pille}</div>
 			{t.grund && <div className="leise">{t.grund}</div>}
-			<div className="schalter-zeile sg-schalter-zeile"><strong>{S.titel}</strong>{schalterBild}</div>
+		</>
+	);
+	return (
+		<div className="karte ticket sg-ticketkarte">
+			<i className={`sg-tk-flaeche vor${pruefen(vor)}`} style={bei(0, neu)} />
+			<i className={`sg-tk-flaeche nach${pruefen(nach)}`} style={bei(neu)} />
+			<div className={`sg-tk-vor${pruefen(vor)}`} style={bei(0, A.karte)}>{zeilen(vor)}</div>
+			<div className="sg-tk-nach" style={bei(neu)}>{zeilen(nach, <span className="ampel sicher sg-plopp" style={bei(neu + 250)}>{B.fernzuegeFrei}</span>)}</div>
+			<div className="schalter-zeile sg-schalter-zeile"><strong>{S.titel}</strong><Schalter an={vor.an} umlegen={A.umlegen} tipp={A.tipp} /></div>
 		</div>
 	);
 }
@@ -402,8 +420,9 @@ const Weg = ({k}) => (
 
 // Eine Alternative wie in der Liste der Reiseseite. vor/nach: die Karte vor und nach dem Schalter. Wird sie erlaubt,
 // öffnet sich das Schloss, die Fläche wird deckend, Plaketten und Text wechseln. offen: die beste, aufgeklappt mit
-// ihrem Knopf.
-function AltKarte({vor, nach, A}) {
+// ihrem Knopf, der nach dem Tipp einen Haken bekommt. leiser: Zeitpunkt, zu dem eine Karte zurücktritt (die nicht
+// gewählte; nur für Karten, die nicht erst erlaubt werden, deren Fläche schon eine eigene Bewegung hat).
+function AltKarte({vor, nach, A, leiser = null}) {
 	const frei = !vor.erlaubt && nach.erlaubt;
 	const offen = nach.beste;
 	const unten = (k) => (
@@ -413,13 +432,15 @@ function AltKarte({vor, nach, A}) {
 			{k.erlaubt && k.grund && <div className="leise">{k.grund}</div>}
 			{k === nach && offen && (
 				<div className="sg-nehmen sg-plopp" style={bei(A.knopf)}>
-					<span className="knopf breit sg-druck" style={bei(A.nehmen + A.druck)}>{nach.knopf.text}<Tipp ein={A.nehmen} /></span>
+					<span className="knopf breit sg-druck" style={bei(A.nehmen + A.druck)}>{nach.knopf.text}<Haken ein={A.haken} /><Tipp ein={A.nehmen} /></span>
 				</div>
 			)}
 		</>
 	);
+	const zurueck = leiser != null && !frei;
 	return (
-		<div className={`karte klappe${frei ? ' sg-alt sg-hebt' : nach.erlaubt ? '' : ' gesperrt'}`} style={frei ? bei(A.frei) : undefined}>
+		<div className={`karte klappe${frei ? ' sg-alt sg-hebt' : nach.erlaubt ? '' : ' gesperrt'}${zurueck ? ' sg-leiser' : ''}`}
+			style={frei ? bei(A.frei) : zurueck ? bei(leiser) : undefined}>
 			{frei && <><i className="sg-flaeche gesperrt" style={bei(0, A.frei)} /><i className="sg-flaeche frei" style={bei(A.frei)} /></>}
 			<div className="zeile">
 				<span><strong className={`gross${frei ? ' sg-hell' : ''}`} style={frei ? bei(A.frei) : undefined}>{nach.an}</strong> <Versatz min={nach.versatzMin} /></span>
@@ -475,12 +496,9 @@ function Alternativen({daten, aktiv, ruhig}) {
 	const ids = nachher.reihe;
 	return (
 		<div className={wurzel('sg-alternativen', aktiv, ruhig)}>
-			{/* Die Ticketkarte zeigt nach dem Schalter den neuen Stand: erst geht die alte, dann kommt die neue (unten bündig). */}
+			{/* Die Ticketkarte zeigt nach dem Schalter den neuen Stand. */}
 			<div className="sg-hinein" style={bei(A.ticket)}>
-				<Wechsel als="div" art="folge" className="sg-ticket" zeiten={[0, A.karte]} werte={[vorher.ticket, nachher.ticket]}
-					zeige={(t) => <TicketKarte t={t} S={S}
-						schalterBild={t === vorher.ticket ? <Schalter an={t.an} umlegen={A.umlegen} tipp={A.tipp} /> : <Schalter an={t.an} />}
-						pille={<span className="ampel sicher sg-plopp" style={bei(A.karte + WEG.folge + 250)}>{B.fernzuegeFrei}</span>} />} />
+				<TicketKarte vor={vorher.ticket} nach={nachher.ticket} S={S} A={A} />
 			</div>
 			<div className="sg-alt-liste" ref={liste}>
 				{ids.map((id) => {
@@ -488,7 +506,7 @@ function Alternativen({daten, aktiv, ruhig}) {
 					return (
 						<div key={id} data-id={id} className={`sg-block${nach.beste ? ' sg-steigt' : ''}`} style={{'--weg': `${weg[id] ?? 0}px`, ...bei(A.flip)}}>
 							<div className="sg-hinein" style={bei(A.karten + reiheVorher.indexOf(id) * A.abstand)}>
-								<AltKarte vor={vor} nach={nach} A={A} />
+								<AltKarte vor={vor} nach={nach} A={A} leiser={nach.beste ? null : A.haken} />
 							</div>
 						</div>
 					);
@@ -500,13 +518,13 @@ function Alternativen({daten, aktiv, ruhig}) {
 
 // ---------- 5 Rückfrage ----------
 
-// weg: Die Empfehlung geht; platz: Der Plan rückt nach unten (er stand bis dahin dicht unter der Empfehlung, beide um
-// die halbe Lücke zur Mitte gerückt), und die Frage gleitet in den Platz hoch (frage). umschalten: Der Plan zeigt den
-// Stand, zu dem die App fragt (IC angekommen, RE 4 unterwegs, Umstieg offen), je Zeile abstand später. tipp/haken:
-// „Ja, drin“; antwort: Dann ändert sich nur der Umstieg (Ampel und Notiz).
+// Erst ändert sich der Plan, dann fragt die App: umschalten: Der Plan zeigt den Stand, zu dem die App fragt (IC
+// angekommen, RE 4 unterwegs, Umstieg offen), je Zeile abstand später. weg: Die Empfehlung geht; platz: Der Plan rückt
+// nach unten (er stand bis dahin dicht unter der Empfehlung, beide um die halbe Lücke zur Mitte gerückt), und die Frage
+// gleitet in den Platz hoch (frage). tipp/haken: „Ja, drin“; antwort: Dann ändert sich nur der Umstieg (Ampel und Notiz).
 const RUECKFRAGE = {
-	karten: 250, plan: 450, weg: 1900, platz: 2150, frage: 2350, umschalten: 2900, abstand: 150,
-	tipp: 4000, druck: 280, haken: 4300, antwort: 4900,
+	karten: 120, plan: 300, umschalten: 1700, abstand: 150, weg: 2400, platz: 2650, frage: 2850,
+	tipp: 4300, druck: 280, haken: 4600, antwort: 5200,
 };
 
 const Haken = ({ein}) => (
@@ -586,7 +604,7 @@ function Rueckfrage({daten, aktiv, ruhig}) {
 // Die gebuchte Fahrt baut sich Zeile für Zeile auf (zeilen, je abstand); die Bruchstelle pulsiert einmal (puls nach ihrem
 // Erscheinen, danach eine Pause von stille); dann gleitet das Weiterkommen herein, die Ergebnisse folgen, und die
 // Differenz zählt hoch (zaehlen, Bilder in stil.css).
-const RUECKBLICK = {karte: 200, zeilen: 600, abstand: 380, puls: 450, stille: 450, weiter: 450, ergebnis: 500, zaehlen: 150};
+const RUECKBLICK = {karte: 100, zeilen: 250, abstand: 380, puls: 450, stille: 450, weiter: 450, ergebnis: 500, zaehlen: 150};
 
 // Eine Zeit der gebuchten Fahrt wie GZeit im Rückblick: später rot, früher grün, „laut Fahrplan“, wenn sie von dort stammt.
 const GZeit = ({t, W, ohneZeichen = false}) => !t ? null

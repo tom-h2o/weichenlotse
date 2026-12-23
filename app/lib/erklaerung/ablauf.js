@@ -6,17 +6,21 @@
 //   laeuft     Szenen laufen von selbst weiter; false bei „Bewegung reduzieren“
 //   pausiert   von der Person angehalten (Halten, Leertaste, Pause-Knopf)
 //   versteckt  die Seite liegt im Hintergrund (visibilitychange)
-//   endbild    die Szene wurde in der Pause betreten: Sie zeigt ihr Endbild, bis es weitergeht (fort), dann läuft sie
-//              von vorn. So sieht niemand in der Pause ein leeres erstes Bild.
+//   endbild    die Szene wurde in der Pause betreten: Sie zeigt ihr Endbild. So sieht niemand in der Pause ein leeres
+//              erstes Bild. Geht es weiter (fort), bleibt das Endbild stehen, die Uhr läuft von DAUER − ENDBILD_HALTEN_MS
+//              an, dann kommt die nächste Szene (die wieder läuft). So beginnt nichts Gelesenes leer von vorn.
 //   seit       Zeitpunkt, ab dem die Uhr der Szene läuft; null, solange sie steht
 //   vergangen  Zeit der Szene bis seit
 // Die Uhr läuft genau dann, wenn laeuft, nicht pausiert, nicht versteckt und eine Szene (nicht die Abschlusskarte) zu
 // sehen ist, und erst nach dem Start (Ereignis 'ruhig' beim Einhängen: erst dann ist „Bewegung reduzieren“ bekannt).
 //
-// Ereignisse {typ, jetzt, dauer?, ruhig?}: weiter, zurueck, tick, pause, fort, neu, versteckt, sichtbar, ruhig.
+// Ereignisse {typ, jetzt, dauer?, ruhig?}: weiter, zurueck, tick, pause, fort, neu, versteckt, sichtbar, ruhig (dauer: bei
+// tick und fort statt DAUER_MS der Szene).
 
 // Dauer je Szene in ms, nach der Menge an Bewegung: Anlegen, Unterwegs, Verspätung, Alternativen, Rückfrage, Rückblick.
-export const DAUER_MS = [9000, 6000, 9000, 9000, 8000, 8000];
+export const DAUER_MS = [9000, 6000, 9000, 9000, 8500, 8000];
+// So lange steht das Endbild noch, wenn es nach einer Pause weitergeht, bevor die nächste Szene kommt.
+export const ENDBILD_HALTEN_MS = 2500;
 export const SZENEN = DAUER_MS.length;
 const ABSCHLUSS = SZENEN;
 
@@ -41,7 +45,10 @@ export function ablauf(zustand, ereignis) {
 		case 'zurueck': return starten(zuSzene(z, Math.max(0, zustand.szene - 1)), jetzt);
 		case 'neu': return starten({...zuSzene(z, 0), pausiert: false, endbild: false}, jetzt);
 		case 'pause': return starten({...z, pausiert: true}, jetzt);
-		case 'fort': return starten({...z, pausiert: false, endbild: false}, jetzt);
+		case 'fort': {
+			const dauer = ereignis.dauer ?? DAUER_MS[z.szene];
+			return starten({...z, pausiert: false, ...(z.endbild && {vergangen: Math.max(z.vergangen, dauer - ENDBILD_HALTEN_MS)})}, jetzt);
+		}
 		case 'versteckt': return starten({...z, versteckt: true}, jetzt);
 		case 'sichtbar': return starten({...z, versteckt: false}, jetzt);
 		// Bewegung reduzieren an oder aus: Die Szene beginnt von vorn, in der neuen Art.

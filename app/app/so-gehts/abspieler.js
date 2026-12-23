@@ -241,8 +241,9 @@ export default function Abspieler({szenen, zurueck}) {
 			<div className="sg-buehne" ref={buehne}>
 				<div className="sg-inhalt">
 					{szene ? (
-						// In der Pause betreten: Endbild (wie ruhig). Geht es weiter, wird die Szene neu eingehängt und läuft von vorn.
-						<section key={z.endbild ? `${szene.id}-ende` : szene.id} className="sg-szene" aria-labelledby="sg-titel">
+						// In der Pause betreten: Endbild (wie ruhig), auch Überschrift und Untertitel stehen gleich da (ende). Geht es
+						// weiter, bleibt das Endbild noch kurz stehen, dann kommt die nächste Szene (lib/erklaerung/ablauf.js).
+						<section key={z.endbild ? `${szene.id}-ende` : szene.id} className={`sg-szene${z.endbild ? ' ende' : ''}`} aria-labelledby="sg-titel">
 							<div className="sg-bild" aria-hidden="true"><SzenenBild daten={szene} aktiv={bereit} ruhig={!z.laeuft || z.endbild} /></div>
 							<div className="sg-text">
 								<h2 id="sg-titel">{szene.titel}</h2>

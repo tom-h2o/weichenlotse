@@ -691,9 +691,12 @@ body:has(.sg) footer { display: none; }
 	position: relative; min-height: 100%; max-width: 36rem; margin: 0 auto; display: flex; flex-direction: column;
 	padding: .5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
 }
-.sg-szene { flex: 1; display: flex; flex-direction: column; gap: 1.2rem; animation: sg-ein .35s ease-out both; }
+.sg-szene { flex: 1; display: flex; flex-direction: column; gap: 1.2rem; }
 .sg-bild { flex: 1; display: grid; place-items: center; min-height: 14rem; }
-.sg-text { flex: none; padding: 0 .3rem; }
+/* Beim Szenenwechsel steht die neue Szene sofort da (keine leere Bühne); Überschrift und Untertitel kommen kurz herein.
+   In der Pause betreten (ende) steht auch der Text gleich da. */
+.sg-text { flex: none; padding: 0 .3rem; animation: sg-text-ein .3s cubic-bezier(.2, .8, .2, 1) both; }
+.sg-szene.ende .sg-text { animation: none; }
 .sg-text h2 { margin: 0 0 .35rem; }
 .sg-untertitel { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; text-wrap: balance; }
 /* Tipp-Zonen über der ganzen Bühne: links zurück, rechts weiter. Unsichtbar, nur der Tastaturfokus zeigt sich. */
@@ -705,8 +708,8 @@ body:has(.sg) footer { display: none; }
 .sg-zone:focus-visible { outline: 2px solid var(--akzent); outline-offset: -4px; border-radius: var(--rund); }
 .sg-zone.links { left: 0; }
 .sg-zone.rechts { right: 0; }
-/* Angehalten: Alle Animationen der Szene stehen und laufen danach an derselben Stelle weiter. */
-.sg.steht .sg-bild, .sg.steht .sg-bild * { animation-play-state: paused; }
+/* Angehalten: Alle Animationen der Szene (Bild und Text) stehen und laufen danach an derselben Stelle weiter. */
+.sg.steht .sg-szene, .sg.steht .sg-szene * { animation-play-state: paused; }
 .sg-abschluss { position: relative; z-index: 2; margin: auto 0; display: grid; gap: .6rem; padding-top: 1.4rem; animation: sg-ein .35s ease-out both; }
 /* Abschluss: Das Zeichen springt auf, die Wege kommen nacheinander von unten (backwards: danach drückt :active wieder). */
 .sg-abschluss-zeichen { display: grid; place-items: center; margin-bottom: .6rem; }
@@ -718,8 +721,9 @@ body:has(.sg) footer { display: none; }
 	.sg-abschluss > a, .sg-abschluss > button { animation: sg-hinein .5s cubic-bezier(.2, .8, .2, 1) var(--ein) backwards; }
 }
 @keyframes sg-ein { from { opacity: 0; } }
+@keyframes sg-text-ein { from { opacity: 0; transform: translateY(.3rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-	.sg, .sg-szene, .sg-abschluss { transition: none; animation: none; }
+	.sg, .sg-text, .sg-abschluss { transition: none; animation: none; }
 }
 
 /* Szenen der Erklärung (app/so-gehts/szenen.js). Die Grundregeln sind das Endbild; die Bewegung kommt aus Keyframes, die
@@ -732,7 +736,9 @@ body:has(.sg) footer { display: none; }
 	--sg-weg: cubic-bezier(.4, 0, 1, 1); --sg-zeichnen: cubic-bezier(.45, 0, .2, 1);
 }
 .sg-hinein { animation: sg-hinein .55s var(--sg-ruhe) var(--ein) both; }
-.sg-plopp { animation: sg-plopp .45s var(--sg-feder) var(--ein) both; }
+.sg-plopp { animation: sg-plopp .45s var(--sg-ruhe) var(--ein) both; }
+/* Federnd nur, was der Blick fangen soll (Schluss-Pille); Push, Frage, Haken und Bruchstelle federn in ihren Regeln. */
+.sg-fokus { animation-timing-function: var(--sg-feder); }
 .sg-druck { animation: sg-druck .3s ease var(--ein) both; }
 .sg-tipp {
 	position: absolute; left: 50%; top: 50%; width: 3em; height: 3em; margin: -1.5em; border-radius: 50%; pointer-events: none;
@@ -744,8 +750,8 @@ body:has(.sg) footer { display: none; }
    WEG in szenen.js), erst danach kommt das neue: Nie stehen zwei Werte übereinander. Die Arten (sg-pille, sg-blende)
    ändern nur Name, Dauer und Verzug; höchstens zwei Klassen je Regel, damit ruhig und Pause unten gewinnen. */
 .sg-wechsel { display: inline-grid; align-items: center; }
-.sg-wechsel > * { grid-area: 1 / 1; opacity: 0; animation: sg-rollt-ein .45s var(--sg-feder) var(--ein) both, sg-rollt-aus .28s var(--sg-weg) var(--aus) forwards; }
-.sg-wechsel > .zuletzt { opacity: 1; animation: sg-rollt-ein .45s var(--sg-feder) var(--ein) both; }
+.sg-wechsel > * { grid-area: 1 / 1; opacity: 0; animation: sg-rollt-ein .45s var(--sg-ruhe) var(--ein) both, sg-rollt-aus .28s var(--sg-weg) var(--aus) forwards; }
+.sg-wechsel > .zuletzt { opacity: 1; animation: sg-rollt-ein .45s var(--sg-ruhe) var(--ein) both; }
 /* Zahlen rollen um eine volle Zeile, die Zelle schneidet ab (clip-path ändert weder Maß noch Grundlinie). */
 .sg-zahl { clip-path: inset(0); }
 .sg-zahl-rechts { justify-items: end; }
@@ -762,7 +768,12 @@ body:has(.sg) footer { display: none; }
 .sg-sz .rechnung { min-width: min(9rem, 100%); }
 
 /* 1 Reise anlegen: nachgebautes Gerät (wie .kb-geraet), darin übereinander die Bildschirme, die nacheinander kommen. */
-.sg-geraet { width: min(18rem, 100%); margin: 0 auto; padding: min(.5rem, 2vw); border-radius: 2.2rem; background: var(--text); box-shadow: 0 1.2rem 2.4rem rgb(20 30 40 / .16); }
+/* Das Gerät ist in beiden Arten dunkel; der Ring aus --text zeichnet es im Dunkeln vor dem dunklen Grund ab (im Hellen
+   verschwindet er im dunklen Rand). */
+.sg-geraet {
+	width: min(18rem, 100%); margin: 0 auto; padding: min(.5rem, 2vw); border-radius: 2.2rem; background: #101317;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent), 0 1.2rem 2.4rem rgb(20 30 40 / .16);
+}
 .sg-schirm { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; min-height: 27.5em; border-radius: 1.75rem; background: var(--grund); font-size: min(.8rem, 4.4vw); line-height: 1.35; isolation: isolate; }
 .sg-ebene { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; gap: .55em; padding: 1.25em .9em 1em; background: var(--grund); }
 .sg-leiste { display: flex; justify-content: space-between; align-items: center; gap: .625em; min-height: 2.375em; font-weight: 700; }
@@ -778,12 +789,13 @@ body:has(.sg) footer { display: none; }
 .sg-navi-halt b { flex: none; font-variant-numeric: tabular-nums; }
 .sg-chip { justify-self: start; padding: .062em .562em; border: 1px solid var(--linie); border-radius: .5em; font-size: .9em; font-weight: 700; }
 .sg-navi-umstieg { color: var(--leise); font-size: .9em; }
-.sg-dunkel { padding: 0; background: rgb(10 14 18 / .4); }
+/* Abdunkeln hinter dem Share-Sheet: hell etwa 40 %, dunkel etwa 55 % (die zweite Schicht folgt --glas-kante). */
+.sg-dunkel { padding: 0; background: linear-gradient(color-mix(in srgb, var(--glas-kante) 60%, transparent), color-mix(in srgb, var(--glas-kante) 60%, transparent)), rgb(10 14 18 / .36); }
 .sg-blatt-ebene { justify-content: flex-end; padding: 0; background: none; }
 .sg-blatt {
 	display: flex; flex-direction: column; gap: .5em; padding: .562em .875em 1.25em; border-radius: 1.375em 1.375em 0 0;
 	background: var(--flaeche); box-shadow: 0 -6px 20px rgb(0 0 0 / .14); transform: translateY(110%);
-	animation: sg-hoch .65s var(--sg-feder) var(--ein) both, sg-runter .38s var(--sg-weg) var(--aus) forwards;
+	animation: sg-hoch .6s var(--sg-ruhe) var(--ein) both, sg-runter .38s var(--sg-weg) var(--aus) forwards;
 }
 .sg-griff { align-self: center; width: 2.75em; height: .312em; margin-bottom: .25em; border-radius: 1.25em; background: var(--linie); }
 .sg-apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: .688em; padding: .25em .125em .375em; }
@@ -819,7 +831,7 @@ body:has(.sg) footer { display: none; }
 .sg-h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 1.2rem .3rem .55rem; font-weight: 600; }
 
 /* 3 Verspätung: Push oben, darunter die Karte in der Farbe der Ampel (Flächen überblenden) und die Kurve. */
-.sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border-radius: 1.4rem; animation: sg-von-oben .6s var(--sg-feder) var(--ein) both; }
+.sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border-radius: 1.4rem; animation: sg-von-oben .5s var(--sg-feder) var(--ein) both; }
 .sg-push .logo { width: min(2.2rem, 11vw); height: min(2.2rem, 11vw); margin: .1rem 0 0; }
 .sg-push-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; font-size: .78rem; color: var(--leise); hyphens: manual; }
 .sg-push strong { display: block; line-height: 1.3; }
@@ -836,7 +848,7 @@ body:has(.sg) footer { display: none; }
 .sg-kurve .kurve-linie { animation: none; stroke-dasharray: none; }
 .sg-kurve .kurve-runde { animation: none; opacity: 1; }
 .sg-kurve-raster { position: absolute; inset: 0; }
-.sg-deckel { position: absolute; top: 0; background: var(--flaeche); transform-origin: right; transform: scaleX(0); animation: sg-deckel .65s var(--sg-zeichnen) var(--ein) both; }
+.sg-deckel { position: absolute; top: 0; background: var(--flaeche); transform-origin: right; transform: scaleX(0); animation: sg-deckel .5s var(--sg-zeichnen) var(--ein) both; }
 .sg-ping { position: absolute; width: 1rem; height: 1rem; margin: -.5rem; border-radius: 50%; border: 2px solid var(--reihe-ziel); opacity: 0; animation: sg-ping .7s ease-out var(--ein) both; }
 
 /* Bildwechsel „folge“ (Zeilen und Karten): Das alte blendet ganz aus, erst dann blendet das neue ein. Als Block ist die
@@ -846,10 +858,27 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-folge > .zuletzt { animation-name: sg-ein; animation-duration: .4s; }
 .sg-erscheint { animation: sg-ein .4s ease var(--ein) both; }
 
-/* 4 Alternativen und Zugbindung: oben die Ticketkarte mit dem Handschalter (die neue steht unten bündig, so bleibt die
-   Liste an ihrem Platz), darunter die Alternativen wie in der Reiseseite. Der Schalter ist ein Bild: Knauf und grüne
-   Fläche bewegen sich per transform/opacity statt über die Übergänge von .schalter. */
-.sg-ticket { align-items: end; }
+/* 4 Alternativen und Zugbindung: oben die Ticketkarte mit dem Handschalter, darunter die Alternativen wie in der
+   Reiseseite. Der Schalter ist ein Bild: Knauf und grüne Fläche bewegen sich per transform/opacity statt über die
+   Übergänge von .schalter.
+   Die Ticketkarte bleibt stehen: Raster aus drei Zeilen, der neue Stand in der mittleren, der Schalter unten, der alte
+   Stand reicht über die oberen beiden (die obere ist, was er höher ist). Ihre Flächen liegen dahinter und reichen über
+   die Polsterung der Karte (negativer Rand): die alte über alles, die neue nur über ihre Zeilen und den Schalter. */
+.karte.sg-ticketkarte {
+	position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto;
+	background: none; box-shadow: none;
+}
+.sg-ticketkarte > * { grid-column: 1; min-width: 0; }
+.sg-tk-flaeche { z-index: -1; margin: -1rem -1.1rem; border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten); }
+.sg-tk-flaeche.pruefen { background: var(--knapp-grund); }
+.sg-tk-flaeche.vor { grid-row: 1 / 4; opacity: 0; animation: sg-aus .5s ease var(--aus) both; }
+.sg-tk-flaeche.nach { grid-row: 2 / 4; animation: sg-ein .5s ease var(--ein) both; }
+.sg-tk-vor { grid-row: 1 / 3; align-self: end; opacity: 0; animation: sg-aus .25s var(--sg-weg) var(--aus) both; }
+.sg-tk-vor.pruefen > .leise { color: var(--knapp); }
+.sg-tk-nach { grid-row: 2; animation: sg-ein .4s var(--sg-ruhe) var(--ein) both; }
+.sg-ticketkarte > .sg-schalter-zeile { grid-row: 3; }
+/* Im Endbild ohne Bewegung braucht es den Platz des alten Stands nicht (bei großer Schrift wäre er ein leerer Bildschirm). */
+.sg-sz.ruhig .sg-tk-vor, .sg-sz.ruhig .sg-tk-flaeche.vor { display: none; }
 .sg-schalter-zeile {
 	display: flex; justify-content: space-between; align-items: center; gap: 1rem;
 	margin: .8rem 0 -.2rem; padding: .8rem 0 0; min-height: 52px; border-top: 1px solid var(--linie);
@@ -860,7 +889,7 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-schalter.an .sg-schalter-an { opacity: 1; }
 .sg-schalter.an .sg-knauf { transform: translateX(20px); }
 .sg-legt-um .sg-schalter-an { animation: sg-ein .25s ease var(--ein) both; }
-.sg-legt-um .sg-knauf { animation: sg-knauf .4s var(--sg-feder) var(--ein) both; }
+.sg-legt-um .sg-knauf { animation: sg-knauf .4s var(--sg-ruhe) var(--ein) both; }
 /* Die Liste: Blöcke ohne Außenabstand (flow-root), damit ihre Höhen sich lückenlos addieren; der steigende liegt oben. */
 .sg-alt-liste { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Die Blöcke sind flow-root, ihre Ränder fallen nicht zusammen: halb so viel je Seite ergibt den Abstand der Liste. */
@@ -876,13 +905,13 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-sz .klappe .rechts { margin-left: auto; }
 .sg-pillen { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .35rem; }
 /* Gesperrt → erlaubt: Die Umrandung blendet aus, die deckende Fläche mit Schatten ein, die Karte hebt sich kurz. */
-.karte.sg-alt { position: relative; isolation: isolate; background: none; box-shadow: none; animation: sg-hebt .55s var(--sg-feder) var(--ein) both; }
+.karte.sg-alt { position: relative; isolation: isolate; background: none; box-shadow: none; animation: sg-hebt .55s var(--sg-ruhe) var(--ein) both; }
 .sg-flaeche { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
 .sg-flaeche.gesperrt { box-shadow: inset 0 0 0 1.5px var(--linie); opacity: 0; animation: sg-aus .45s ease var(--aus) both; }
 .sg-flaeche.frei { background: var(--flaeche); box-shadow: var(--schatten); animation: sg-ein .45s ease var(--ein) both; }
 .sg-hell { animation: sg-hell .45s ease var(--ein) both; }
 .sg-schloss { width: .8rem; height: 1rem; flex: none; overflow: visible; color: var(--leise); }
-.sg-buegel { transform-box: fill-box; transform-origin: 0 100%; animation: sg-buegel .45s var(--sg-feder) var(--ein) both; }
+.sg-buegel { transform-box: fill-box; transform-origin: 0 100%; animation: sg-buegel .45s var(--sg-ruhe) var(--ein) both; }
 .klappe .sg-klappt { transform: rotate(270deg); animation: sg-klappt .35s var(--sg-ruhe) var(--ein) both; }
 .sg-nehmen { margin-top: .7rem; }
 .sg-nehmen .knopf { position: relative; }
@@ -930,7 +959,7 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 @keyframes sg-von-rechts { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sg-wachsen { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes sg-puls { from { opacity: .55; transform: none; } to { opacity: 0; transform: scale(2.8); } }
-@keyframes sg-von-oben { from { opacity: 0; transform: translateY(-70%) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes sg-von-oben { from { opacity: 0; transform: translateY(-1.25rem) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes sg-deckel { from { transform: none; } to { transform: scaleX(0); } }
 @keyframes sg-ping { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: .9; } 100% { opacity: 0; transform: scale(2.4); } }
 @keyframes sg-knauf { from { transform: none; } to { transform: translateX(20px); } }

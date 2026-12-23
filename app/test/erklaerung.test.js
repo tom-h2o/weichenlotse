@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {szenen} from '../lib/erklaerung/szenen.js';
 import {beispielReise} from '../lib/erklaerung/beispiel.js';
 import {ERKLAERUNG_TEXTE} from '../lib/erklaerung/texte.js';
-import {ablauf, anfang, fortschritt, DAUER_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
+import {ablauf, anfang, fortschritt, DAUER_MS, ENDBILD_HALTEN_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
 import {GEBUCHT_TITEL, GEBUCHT_WORTE} from '../lib/deutung.js';
 
 const alle = szenen();
@@ -411,7 +411,7 @@ test('Abspieler-Modul ablauf.js ist rein: keine Importe aus speicher, zugang, qu
 	assert.doesNotMatch(quelltext, /\bimport\b/);
 });
 
-test('Ablauf: in der Pause betretene Szene zeigt ihr Endbild, bis es weitergeht; dann läuft sie von vorn', () => {
+test('Ablauf: in der Pause betretene Szene zeigt ihr Endbild; geht es weiter, bleibt es noch ENDBILD_HALTEN_MS stehen', () => {
 	const z = gestartet(0);
 	assert.equal(z.endbild, false);
 	const p = spiel(z, {typ: 'pause', jetzt: 1000}, {typ: 'weiter', jetzt: 2000});
@@ -421,10 +421,26 @@ test('Ablauf: in der Pause betretene Szene zeigt ihr Endbild, bis es weitergeht;
 	// Auch zurück in der Pause; Halten über einer Szene (pause ohne Wechsel) zeigt kein Endbild.
 	assert.equal(ablauf(p, {typ: 'zurueck', jetzt: 2500}).endbild, true);
 	assert.equal(ablauf(z, {typ: 'pause', jetzt: 1000}).endbild, false);
+	// Weiter geht es mit dem Endbild, nicht mit einer leeren Szene von vorn: Die Uhr steht so, dass noch
+	// ENDBILD_HALTEN_MS bleiben, dann kommt die nächste Szene (ohne Endbild, sie läuft).
 	const f = ablauf(p, {typ: 'fort', jetzt: 3000});
-	assert.equal(f.endbild, false);
+	assert.equal(f.pausiert, false);
+	assert.equal(f.endbild, true);
 	assert.equal(f.seit, 3000);
-	assert.equal(f.vergangen, 0);
+	assert.equal(f.vergangen, DAUER_MS[1] - ENDBILD_HALTEN_MS);
+	assert.ok(ENDBILD_HALTEN_MS >= 2000, 'mindestens 2 s lesbar');
+	assert.equal(fortschritt(f, 3000)[1], (DAUER_MS[1] - ENDBILD_HALTEN_MS) / DAUER_MS[1]);
+	assert.equal(ablauf(f, {typ: 'tick', jetzt: 3000 + ENDBILD_HALTEN_MS - 1}), f);
+	const n = ablauf(f, {typ: 'tick', jetzt: 3000 + ENDBILD_HALTEN_MS});
+	assert.equal(n.szene, 2);
+	assert.equal(n.endbild, false);
+	assert.equal(n.vergangen, 0);
+	// Nochmal anhalten und fortsetzen: Die Zeit läuft nicht zurück, das Endbild bleibt.
+	const g = spiel(f, {typ: 'pause', jetzt: 4000}, {typ: 'fort', jetzt: 9000});
+	assert.equal(g.endbild, true);
+	assert.equal(g.vergangen, DAUER_MS[1] - ENDBILD_HALTEN_MS + 1000);
+	// Eigene Dauer im Ereignis (wie tick): Von ihr bleiben ENDBILD_HALTEN_MS.
+	assert.equal(ablauf(p, {typ: 'fort', jetzt: 3000, dauer: 7000}).vergangen, 7000 - ENDBILD_HALTEN_MS);
 	// Ohne Pause gewechselt: kein Endbild; neu beginnt immer ohne.
 	assert.equal(ablauf(z, {typ: 'weiter', jetzt: 10}).endbild, false);
 	assert.equal(ablauf(p, {typ: 'neu', jetzt: 4000}).endbild, false);
