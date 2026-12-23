@@ -55,7 +55,7 @@ test('ohne Wechsel, alles pünktlich: zuege aus lage.plan, bruch null, abweichun
 	assert.deepEqual(e.zuege.map((z) => z.zug), ['ICE 105', 'RE 4']);
 	assert.deepEqual(e.zuege[0], {
 		zug: 'ICE 105', tripId: 'ice105', von: S, nach: U, planAb: T(14, 2), ab: T(14, 2), planAn: T(14, 58), an: T(14, 58),
-		quelleAb: 'transitous', quelleAn: 'transitous', ausfall: false, haltFehlt: false, ersatz: null, fest: false,
+		quelleAb: 'transitous', quelleAn: 'transitous', ausfall: false, haltFehlt: false, ersatz: null, fest: false, abFest: true,
 	});
 	assert.equal(e.zuege[1].ab, lage.plan[1].ab);
 	// Vor dem Umstieg steht noch nicht fest, ob er hält.
@@ -351,4 +351,31 @@ test('eine Abfahrt laut Fahrplan wird nicht festgehalten', () => {
 	assert.equal(e.zuege[1].ab, T(15, 13));
 	assert.equal(e.umstiege[0].istMin, 15);
 	assert.equal(e.umstiege[0].fest, true);
+});
+
+test('eine Abfahrt steht nur mit eigener Bestätigung fest: Ankunft des Anschlusses echt, seine Abfahrt laut Fahrplan', () => {
+	// Kurzer RE 4 (Ulm 15:04 → Friedrichshafen 15:20): Er ist um 15:29 echt angekommen, die Quelle kennt an seiner
+	// Abfahrt aber keine Echtzeit. Die Ankunft entscheidet nicht über die Abfahrt, nach der der Umstieg beurteilt wird.
+	const kurz = {...RE4, planAn: T(15, 20)};
+	const lauf = (abEcht, versp = 0) => ({
+		halte: [halt(U, null, T(15, 4), versp, {echtzeit: abEcht}), halt(F, T(15, 20), null, 9, {echtzeit: true})], ausfall: false, echtzeit: true,
+	});
+	const runde = (vorher, re4, jetzt) => fortfuehren(vorher, reise([ICE, kurz]), [laufIce(12), re4], null, jetzt);
+	const vorher = runde(null, lauf(false), um(15, 35));
+	assert.equal(vorher.zuege[1].fest, true);
+	assert.equal(vorher.zuege[1].quelleAb, 'fahrplan');
+	assert.equal(vorher.umstiege[0].fest, false);
+	assert.equal(vorher.umstiege[0].gehalten, null);
+	assert.equal(vorher.bruch?.offen ?? true, true);
+	// Die nächste Runde meldet die echte Abfahrt 15:13 (+9): Der Anschluss hat gehalten.
+	const e = runde(vorher, lauf(true, 9), um(15, 40));
+	assert.equal(e.zuege[1].ab, T(15, 13));
+	assert.equal(e.zuege[1].an, vorher.zuege[1].an);
+	assert.deepEqual(e.umstiege[0], {bahnhof: {id: U.id, name: U.name}, planMin: 6, istMin: 3, stufe: 'gefaehrdet', gehalten: true, fest: true});
+	assert.equal(e.bruch, null);
+	// Ohne Bestätigung steht die Abfahrt nach der Gnadenfrist fest, wie sie bekannt ist.
+	const frist = runde(vorher, lauf(false), um(15, 4) + GNADENFRIST_MIN * 60000);
+	assert.equal(frist.umstiege[0].fest, true);
+	assert.equal(frist.umstiege[0].gehalten, false);
+	assert.equal(frist.bruch.offen, false);
 });
