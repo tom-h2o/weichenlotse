@@ -4,12 +4,15 @@
 import {verlangt} from '../../lib/zugang.js';
 import {szenen} from '../../lib/erklaerung/szenen.js';
 import {zurueckPfad} from '../../lib/erklaerung/ablauf.js';
+import {erklaerungMerken} from '../../lib/speicher.js';
 import Abspieler from './abspieler.js';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SoGehts({searchParams}) {
-	await verlangt();
+	const person = await verlangt();
 	const {zurueck} = await searchParams;
+	// Gesehen ist gesehen, auch wenn sie gleich geschlossen wird. Scheitert das Merken, erscheint die Seite trotzdem.
+	await erklaerungMerken(person).catch(() => null);
 	return <Abspieler szenen={szenen()} zurueck={zurueckPfad(zurueck)} />;
 }

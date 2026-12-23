@@ -6,7 +6,7 @@ import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, 
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
-	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
+	einstellungSchreiben, einstellungLoeschen, einladungLoeschen, ersteErklaerung,
 } from '../lib/speicher.js';
 import {einladen, NAME_VERGEBEN} from '../lib/einladung.js';
 import * as passkey from '../lib/passkey.js';
@@ -376,8 +376,13 @@ export async function loeschenAktion(id) {
 }
 
 // Einladung einlösen: erzeugt den Zugang für dieses Gerät.
+// Wer neu ist, sieht zuerst einmal „So funktioniert’s“; Schließen führt dann in die Einstellungen wie sonst direkt.
 export async function einloesenAktion(token) {
-	redirect(await einloesen(token) ? '/zugang?neu=1' : '/anmelden?fehler=2');
+	const wer = await einloesen(token);
+	if (!wer) redirect('/anmelden?fehler=2');
+	const ziel = '/zugang?neu=1';
+	// Die Einladung ist schon verbraucht: Scheitert die Prüfung, geht es ohne Erklärung weiter.
+	redirect(await ersteErklaerung(wer).catch(() => false) ? `/so-gehts?zurueck=${encodeURIComponent(ziel)}` : ziel);
 }
 
 // Zeigt den neuen Code für den Kurzbefehl genau einmal an.

@@ -343,6 +343,16 @@ export const einstellungSetzen = (name, wert) => q(`insert into einstellungen (n
 const dticket = (person) => `dticket:${String(person).trim().toLowerCase()}`;
 export const hatDeutschlandticket = async (person) => (await einstellung(dticket(person))) === '1';
 export const deutschlandticketSetzen = (person, an) => an ? einstellungSchreiben(dticket(person), '1') : einstellungLoeschen(dticket(person));
+// „So funktioniert’s“ je Person: wann die Erklärung zuerst zu sehen war. Sie startet nur für Neue von selbst,
+// also ohne Merker und ohne Reisen.
+const erklaerung = (person) => `erklaerung:${String(person).trim().toLowerCase()}`;
+export const erklaerungGesehen = async (person) => {
+	const wert = await einstellung(erklaerung(person));
+	return wert ? new Date(wert) : null;
+};
+export const erklaerungMerken = (person) => einstellungSetzen(erklaerung(person), new Date().toISOString());
+export const ersteErklaerung = async (person) => !await erklaerungGesehen(person)
+	&& !(await q(`select 1 from reisen where person = $1 limit 1`, [person])).length;
 export const aboAnlegen = (person, {endpoint, p256dh, auth}) => q(
 	`insert into abos (endpoint, person, p256dh, auth) values ($1, $2, $3, $4)
 		on conflict (endpoint) do update set person = excluded.person, p256dh = excluded.p256dh, auth = excluded.auth`, [endpoint, person, p256dh, auth]);
