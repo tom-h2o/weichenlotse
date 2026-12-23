@@ -17,7 +17,7 @@ import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
-	zurueckAnbieten, seitAm, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
+	zurueckAnbieten, seitAm, fahrtAmHalt, fahrtHinweis, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
 	neuerAbschnitt, korrekturAntwort, bahnhofSuche, verbindungKennung, haltEingabe,
 } from '../lib/woanders.js';
 import {quelleFuer, live} from '../lib/woanders-quelle.js';
@@ -169,7 +169,7 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 	if (option?.mehrere) {
 		// Die Auswahl öffnet als volle Seite. „Zurück“ soll die Reise ohne die beantwortete Frage zeigen.
 		revalidatePath(`/reise/${id}`);
-		redirect(woandersAdresse(id, {zug: eingabe, halt: option.mehrere[0].abschnitte[0].von}, 'wahl'));
+		redirect(woandersAdresse(id, {zug: eingabe, halt: option.mehrere[0].ausstieg}, 'wahl'));
 	}
 	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
 	await option_uebernehmen(id, reise, lage, option);
@@ -277,7 +277,7 @@ export async function woandersZugAktion(id, formular) {
 	weiter(`/reise/${id}`);
 }
 
-// Eine Fahrt aus der Auswahl. formular (als Formularaktion): haltName.
+// Eine Fahrt aus der Auswahl. formular (als Formularaktion): haltName, planAb und ort der gelisteten Abfahrt.
 export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
@@ -296,7 +296,8 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 		zug = zugEingabe(lauf.zug);
 		// Die Fahrt kommt vom Client: dieselben Regeln wie bei der Auswahl (Fenster, Richtung), ohne weiteren Abruf.
 		const jetzt = Date.now();
-		const fahrt = fahrtAmHalt(lauf, halt, {seit: seitAm(lage, halt, jetzt), jetzt, ziel: reise.zielHalt, tripId: fahrtId});
+		const hinweis = fahrtHinweis(formular?.get?.('planAb'), formular?.get?.('ort'));
+		const fahrt = fahrtAmHalt(lauf, halt, {seit: seitAm(lage, halt, jetzt), jetzt, ziel: reise.zielHalt, tripId: fahrtId, ...hinweis});
 		if (!fahrt) return 'kein';
 		return mitFahrt(quelle, reise, lage, fahrt, halt, lauf);
 	});

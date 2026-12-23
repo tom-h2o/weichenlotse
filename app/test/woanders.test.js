@@ -4,7 +4,7 @@ import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
 	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
-	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung} from '../lib/woanders.js';
+	imFenster, fahrtAmHalt, fahrtHinweis, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -593,6 +593,30 @@ test('fahrtAmHalt: die Fahrt aus der Auswahl, nur im Fenster und in Richtung Zie
 	assert.equal(fahrtAmHalt(aus, SZ, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
 	// Ohne Ort des Ziels lässt sich die Richtung nicht prüfen: Sie gilt.
 	assert.equal(fahrtAmHalt(zurueck(-5), SZ, {seit, jetzt, ziel: FN, tripId: 'x'})?.tripId, 'x');
+});
+
+test('fahrtAmHalt: hält der Zug unter anderer Id und anderem Namen, finden ihn Planabfahrt und Ort der Auswahl', () => {
+	const seit = jetzt - 90 * MIN;
+	const l = zurFN(-20);
+	Object.assign(l.halte[0], {id: 'x_de:08111:6118:1:102', name: 'Hauptbahnhof (tief)'});
+	const wie = {seit, jetzt, ziel: FN, tripId: 'hin'};
+	assert.equal(fahrtAmHalt(l, SZ, wie), null);
+	const f = fahrtAmHalt(l, SZ, {...wie, planAb: z(-20), ort: STUTTGART});
+	assert.deepEqual(f, {zug: 'RE 4', tripId: 'hin', planAb: z(-20), ab: z(-20), ort: STUTTGART});
+	// Ein Ort fern von jedem Halt: nichts, auch wenn Id oder Name passten.
+	assert.equal(fahrtAmHalt(zurFN(-20), SZ, {...wie, planAb: z(-20), ort: '52.5,13.4'}), null);
+	// Fenster und Richtung gelten auch für den so gefundenen Halt.
+	assert.equal(fahrtAmHalt(l, SZ, {...wie, seit: jetzt - 10 * MIN, planAb: z(-20), ort: STUTTGART}), null);
+	const rueck = zurueck(-5);
+	Object.assign(rueck.halte[0], {id: 'x_de:08111:6118:1:102', name: 'Hauptbahnhof (tief)'});
+	assert.equal(fahrtAmHalt(rueck, SZ, {...wie, ziel: {...FN, ort: FRIEDRICHSHAFEN}, planAb: z(-5), ort: rueck.halte[0].ort}), null);
+});
+
+test('fahrtHinweis: Planabfahrt und Ort aus dem Formular nur, wenn sie so aussehen', () => {
+	assert.deepEqual(fahrtHinweis('2026-12-23T01:35:00Z', '48.785,9.183'), {planAb: '2026-12-23T01:35:00Z', ort: '48.785,9.183'});
+	assert.equal(fahrtHinweis('2026-12-23T02:35:00+01:00', '-3,-70.5').planAb, '2026-12-23T02:35:00+01:00');
+	for (const t of [null, '', 'morgen', '2026', '2026-13-45T99:99:00Z', '2026-12-23T01:35:00Z<x>']) assert.equal(fahrtHinweis(t, null).planAb, null, String(t));
+	for (const o of [null, '', '48.785', 'a,b', '48,9,1', '91,9', '48,181', ' 48,9', '1e1,9']) assert.equal(fahrtHinweis(null, o).ort, null, String(o));
 });
 
 test('weiterMitFahrt: ohne Abfahrtszeit kein Plan und keine Suche; Halte ohne Zeit werden nicht abgesucht', async () => {

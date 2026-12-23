@@ -60,6 +60,8 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 				{fahrten.map((k) => (
 					<form key={k.tripId} action={woandersFahrtAktion.bind(null, id, halt.id, k.tripId)}>
 						<input type="hidden" name="haltName" value={halt.name} />
+						<input type="hidden" name="planAb" value={k.planAb ?? ''} />
+						<input type="hidden" name="ort" value={k.ort ?? ''} />
 						<Knopf className="breit zweit" warten={woandersSeite.wirdUebernommen}>
 							<span>{woandersWahlZeile(k, halt)}</span>
 							{!k.geprueft && <span className="leise">{woandersSeite.ungeprueft}</span>}

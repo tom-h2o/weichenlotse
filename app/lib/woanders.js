@@ -1,10 +1,10 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
-import {zugSchluessel, frageSchluessel, FENSTER_VOR_MIN} from './rueckfrage.js';
+import {zugSchluessel, frageSchluessel, imFenster, FENSTER_VOR_MIN} from './rueckfrage.js';
 import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL} from './lage.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
-export {FENSTER_VOR_MIN};
+export {FENSTER_VOR_MIN, imFenster};
 export const FENSTER_MAX_ZURUECK_MIN = 180;
 // So nah am Einstieg muss ein Halt des Zuglaufs liegen, damit seine Planabfahrt ihn ausweist.
 const EINSTIEG_NAH_KM = 1;
@@ -44,13 +44,6 @@ export function kandidaten(eintraege, eingabe, {seit, jetzt}) {
 		.filter((e) => (zugSchluessel(e.zug).includes(gesucht) || zugSchluessel(e.nummer).includes(gesucht))
 			&& !e.ausfall && imFenster(e, {seit, jetzt}))
 		.sort((a, b) => abfahrt(a) - abfahrt(b));
-}
-
-// Liegt die Abfahrt (Echtzeit vor Plan) im Fenster von seit bis jetzt + 10 min? e: Abfahrt, Abschnitt oder Halt.
-export function imFenster(e, {seit, jetzt}) {
-	const t = e?.ab ?? e?.planAb;
-	if (!t) return false;
-	return ms(t) >= ms(seit) && ms(t) <= jetzt + FENSTER_VOR_MIN * 60000;
 }
 
 // Der Einstieg im Zuglauf: unter den Halten mit derselben Planabfahrt wie die Abfahrt der nächstgelegene. Liegt keiner
@@ -245,13 +238,31 @@ export async function fahrtenSuchen(quelle, {eingabe, halt, ziel, seit, jetzt}) 
 
 // Eine Fahrt aus der Auswahl, mit ihrem Zuglauf nachgeprüft: Sie hält am Halt, fährt dort im Fenster ab und in
 // Richtung Ziel (Ort des Ziels aus ziel.ort oder dem Zuglauf; ohne ihn gilt die Richtung). Sonst null.
-export function fahrtAmHalt(lauf, halt, {seit, jetzt, ziel, tripId}) {
+// planAb und ort: die angetippte Abfahrt (fahrtHinweis). Im Zuglauf kann der Halt anders heißen und eine andere Id haben
+// als der gesuchte Bahnhof („Hauptbahnhof (tief)“); damit findet ihn einstiegIm wie fahrtenSuchen. Mit ort muss der Halt
+// nah daran liegen; hat er keinen Ort, muss er der gesuchte sein.
+export function fahrtAmHalt(lauf, halt, {seit, jetzt, ziel, tripId, planAb = null, ort = null}) {
 	const halte = lauf?.halte ?? [];
-	const h = halte[einstiegIm(lauf, {}, null, halt)];
+	const h = halte[einstiegIm(lauf, {planAb}, ort, halt)];
 	if (!h || h.ausfall || !imFenster(h, {seit, jetzt})) return null;
+	if (ort && !(h.ort ? abstandKm(h.ort, ort) <= EINSTIEG_NAH_KM : (halt.id && h.id === halt.id) || gleicherHalt(h, halt))) return null;
 	const fahrt = {zug: lauf.zug, tripId, planAb: h.planAb, ab: h.ab, ort: h.ort ?? null};
 	const zielOrt = ziel?.ort ?? halte.find((x) => x.ort && gleicherHalt(x, ziel))?.ort ?? null;
 	return inRichtung(fahrt, lauf, fahrt.ort, zielOrt) ? fahrt : null;
+}
+
+// Die versteckten Felder einer Zeile der Auswahl: Planabfahrt (ISO-Zeit) und Ort "lat,lon" der gelisteten Abfahrt.
+// Kommen vom Client: Was nicht so aussieht, gilt nicht (null).
+const ISO_ZEIT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:\d\d)$/;
+const ORT = /^(-?\d{1,2}(?:\.\d{1,15})?),(-?\d{1,3}(?:\.\d{1,15})?)$/;
+export function fahrtHinweis(planAb, ort) {
+	const t = String(planAb ?? '');
+	const o = String(ort ?? '');
+	const [, lat, lon] = ORT.exec(o) ?? [];
+	return {
+		planAb: ISO_ZEIT.test(t) && !Number.isNaN(Date.parse(t)) ? t : null,
+		ort: lat != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? o : null,
+	};
 }
 
 // Fehler der Quelle während einer Korrektur: Die Aktion sagt das, der Plan bleibt.

@@ -5,6 +5,12 @@ const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
 // So weit nach jetzt darf die Abfahrt eines Zugs liegen, in dem man sitzen kann: Er steht noch oder ist verspätet.
 export const FENSTER_VOR_MIN = 10;
+// Liegt die Abfahrt (Echtzeit vor Plan) im Fenster von seit bis jetzt + 10 min? e: Abfahrt, Abschnitt oder Halt.
+export function imFenster(e, {seit, jetzt}) {
+	const t = e?.ab ?? e?.planAb;
+	if (!t) return false;
+	return ms(t) >= ms(seit) && ms(t) <= jetzt + FENSTER_VOR_MIN * 60000;
+}
 // Die Weiterfahrt der Lage wechselt, sobald ihr Zug abgefahren ist. Die Runde läuft alle fünf Minuten: Die Spanne
 // um die Abfahrt reicht über zwei Runden, damit eine davon die Frage festhält.
 const FESTHALTEN_VOR_MIN = 4;
@@ -183,9 +189,8 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = n
 	const ab = (o) => ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb);
 	const fahrt = (o) => o.abschnitte[0].tripId ?? frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb);
 	const zuege = kandidaten.filter((o, n) => kandidaten.findIndex((x) => fahrt(x) === fahrt(o)) === n).sort((a, b) => ab(a) - ab(b));
-	const bis = jetzt + FENSTER_VOR_MIN * 60000;
-	let passend = fenster ? zuege.filter((o) => ab(o) >= fenster.seit && ab(o) <= bis) : zuege;
-	if (!passend.length && fenster?.spaeter) passend = zuege.filter((o) => ab(o) > bis).slice(0, 1);
+	let passend = fenster ? zuege.filter((o) => imFenster(o.abschnitte[0], {seit: fenster.seit, jetzt})) : zuege;
+	if (!passend.length && fenster?.spaeter) passend = zuege.filter((o) => ab(o) > jetzt + FENSTER_VOR_MIN * 60000).slice(0, 1);
 	return passend.length > 1 ? {mehrere: passend} : passend[0] ?? null;
 }
 

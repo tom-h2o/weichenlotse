@@ -362,6 +362,11 @@ test('zugFinden: mehrere gleichnamige (RE 4 im Takt): zur Wahl, nach Abfahrt sor
 	assert.deepEqual(zuege(zugFinden(lageMitZuegen, 'RE 4', um(195), {fenster: fenster(105)})), ['a@Bahnhof C', 'c@Bahnhof C']);
 });
 
+test('zugFinden: auch ohne Fenster werden zwei passende Züge zur Wahl', () => {
+	const lage = {alternativen: [opt('RB 7', 200, 'y')], weitere: [opt('RB 7', 140, 'x')]};
+	assert.deepEqual(zuege(zugFinden(lage, 'RB 7', um(150))), ['x@Bahnhof C', 'y@Bahnhof C']);
+});
+
 test('zugFinden: im Fenster am Bahnhof zählt nur, was dort bis jetzt + 10 min abfuhr', () => {
 	const finde = (seit, t, mehr) => zuege(zugFinden(lageMitZuegen, 'RE 4', um(t), {fenster: fenster(seit, mehr)}));
 	// Der spätere (200) fährt erst in mehr als 10 min: nur der frühere.
