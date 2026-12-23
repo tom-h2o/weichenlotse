@@ -4,6 +4,9 @@ import {zugSchluessel} from './rueckfrage.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
 export const FENSTER_VOR_MIN = 10;
+export const FENSTER_MAX_ZURUECK_MIN = 180;
+// So nah am Einstieg muss ein Halt des Zuglaufs liegen, damit seine Planabfahrt ihn ausweist.
+const EINSTIEG_NAH_KM = 1;
 const ms = (t) => new Date(t).getTime();
 const abfahrt = (e) => ms(e.ab ?? e.planAb);
 
@@ -15,10 +18,10 @@ export function abstandKm(ortA, ortB) {
 }
 
 // Ab wann Abfahrten an diesem Halt zählen: ab der bekannten Ankunft dort, mindestens aber 90 min zurück,
-// denn man kann mit einem früheren Zug eher da gewesen sein.
+// denn man kann mit einem früheren Zug eher da gewesen sein. Höchstens 3 h zurück, sonst wächst die Abfrage.
 export function seitAm(lage, halt, jetzt) {
 	const ankuenfte = (lage?.plan ?? []).filter((p) => p.an && gleicherHalt(p.nach, halt)).map((p) => ms(p.an));
-	return Math.min(jetzt - FENSTER_ZURUECK_MIN * 60000, ...ankuenfte);
+	return Math.max(jetzt - FENSTER_MAX_ZURUECK_MIN * 60000, Math.min(jetzt - FENSTER_ZURUECK_MIN * 60000, ...ankuenfte));
 }
 
 // Der Bahnhof, an dem die App einen vermutet: der Abfahrtsbahnhof des aktuellen Abschnitts, nach dessen Ankunft
@@ -45,11 +48,14 @@ export function kandidaten(eintraege, eingabe, {seit, jetzt}) {
 export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (!haltOrt || !zielOrt) return true;
 	const halte = lauf?.halte ?? [];
-	// Der Einstieg im Zuglauf: nach der Planabfahrt, sonst der nächstgelegene Halt (eine Linie kann zweimal vorbeikommen).
-	let i = halte.findIndex((h) => h.planAb && ms(h.planAb) === ms(kandidat.planAb));
-	if (i < 0) {
-		const weit = halte.map((h) => h.ort ? abstandKm(h.ort, haltOrt) : Infinity);
-		i = weit.indexOf(Math.min(...weit));
+	// Der Einstieg im Zuglauf: unter den Halten mit derselben Planabfahrt der nächstgelegene. Liegt keiner davon nah,
+	// der nächstgelegene überhaupt.
+	const weit = halte.map((h) => h.ort ? abstandKm(h.ort, haltOrt) : Infinity);
+	const naechste = (stellen) => stellen.reduce((best, j) => best < 0 || weit[j] < weit[best] ? j : best, -1);
+	const alle = [...halte.keys()];
+	let i = naechste(alle.filter((j) => halte[j].planAb && ms(halte[j].planAb) === ms(kandidat.planAb)));
+	if (i < 0 || (halte[i].ort && weit[i] > EINSTIEG_NAH_KM)) {
+		i = naechste(alle);
 		if (!(weit[i] < Infinity)) return true;
 	}
 	const weiter = halte.slice(i + 1);

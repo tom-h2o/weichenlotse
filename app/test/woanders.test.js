@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
-import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, FENSTER_ZURUECK_MIN, FENSTER_VOR_MIN} from '../lib/woanders.js';
+import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN} from '../lib/woanders.js';
 import {z, H} from './fixtures.js';
 
 const MIN = 60000;
@@ -61,6 +61,9 @@ test('seitAm: der frühere von bekannter Ankunft und jetzt − 90 min', () => {
 	assert.equal(seitAm(lage(-180), H('B'), jetzt), jetzt - 180 * MIN);
 	assert.equal(seitAm(lage(20), H('B'), jetzt), jetzt - 90 * MIN);
 	assert.equal(seitAm(lage(-180), H('C'), jetzt), jetzt - 90 * MIN);
+	// Höchstens 3 h zurück.
+	assert.equal(FENSTER_MAX_ZURUECK_MIN, 180);
+	assert.equal(seitAm(lage(-480), H('B'), jetzt), jetzt - 180 * MIN);
 });
 
 test('vorbelegterHalt: unterwegs der Abfahrtsbahnhof, am Umstieg der Ankunftsbahnhof', () => {
@@ -120,4 +123,17 @@ test('inRichtung: ohne Koordinaten gilt true', () => {
 	assert.equal(inRichtung(k, hin, null, FRIEDRICHSHAFEN), true);
 	assert.equal(inRichtung(k, hin, STUTTGART, null), true);
 	assert.equal(inRichtung(k, {halte: []}, STUTTGART, FRIEDRICHSHAFEN), true);
+});
+
+test('inRichtung: weicht die Planabfahrt ab, zählt der nächstgelegene Halt', () => {
+	const k = {ort: STUTTGART, planAb: z(0)};
+	assert.equal(inRichtung(k, lauf([HEILBRONN, -60], [STUTTGART, 3], [ULM, 60]), STUTTGART, FRIEDRICHSHAFEN), true);
+	// Zur selben Minute fährt laut Zuglauf ein anderer, ferner Halt ab: Er ist nicht der Einstieg.
+	assert.equal(inRichtung(k, lauf([HEILBRONN, 0], [STUTTGART, 3], [ULM, 60]), STUTTGART, FRIEDRICHSHAFEN), true);
+});
+
+test('inRichtung: zwei Nachbarhalte mit derselben Planminute', () => {
+	const k = {ort: STUTTGART, planAb: z(0)};
+	const NORD = '48.791,9.181'; // knapp 1 km vor dem Einstieg
+	assert.equal(inRichtung(k, lauf([NORD, 0], [STUTTGART, 0], [ULM, 60]), STUTTGART, FRIEDRICHSHAFEN), true);
 });
