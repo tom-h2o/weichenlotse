@@ -34,6 +34,9 @@ export const ERKLAERUNG_TEXTE = {
 	steuerung: {
 		schliessen: 'Schließen',
 		pause: 'Pause',
+		// Die Tipp-Zonen links und rechts, für VoiceOver und Tastatur.
+		zurueck: 'Zurück',
+		weiter: 'Weiter',
 		schritt: (n) => `Schritt ${n} von ${SCHRITTE}`,
 	},
 };

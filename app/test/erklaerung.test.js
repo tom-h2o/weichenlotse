@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {szenen} from '../lib/erklaerung/szenen.js';
 import {beispielReise} from '../lib/erklaerung/beispiel.js';
 import {ERKLAERUNG_TEXTE} from '../lib/erklaerung/texte.js';
+import {ablauf, anfang, fortschritt, DAUER_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
 
 const alle = szenen();
 const szene = (id) => alle.find((s) => s.id === id);
@@ -182,4 +183,165 @@ test('Untertitel und Texte wörtlich', () => {
 	const app = (pfad) => readFileSync(new URL(`../app/${pfad}`, import.meta.url), 'utf8');
 	assert.ok(app('schalter.js').includes(`<strong>${t.schalter.titel}</strong>`));
 	assert.ok(app('reise/[id]/page.js').includes(`bitte="${t.schalter.bitte}"`));
+});
+
+// Ablauf des Abspielers: reiner Reducer, die Zeit kommt mit jedem Ereignis.
+const spiel = (zustand, ...ereignisse) => ereignisse.reduce(ablauf, zustand);
+// Gestartet wie im Abspieler nach dem Einhängen: ohne „Bewegung reduzieren“ läuft die Uhr ab jetzt.
+const gestartet = (jetzt = 1000, ruhig = false) => ablauf(anfang(), {typ: 'ruhig', ruhig, jetzt});
+
+test('Ablauf: sechs Szenendauern zwischen 6 und 9 s', () => {
+	assert.equal(DAUER_MS.length, 6);
+	for (const d of DAUER_MS) assert.ok(d >= 6000 && d <= 9000, d);
+});
+
+test('Ablauf: vor dem Start steht die Uhr, danach springt sie nach DAUER_MS zur nächsten Szene', () => {
+	const a = anfang();
+	assert.deepEqual(a, {szene: 0, laeuft: true, pausiert: false, versteckt: false, seit: null, vergangen: 0});
+	// Ohne gestartete Uhr bewegt ein tick nichts, auch nach langer Zeit.
+	assert.equal(ablauf(a, {typ: 'tick', jetzt: 99999}), a);
+	const z = gestartet(1000);
+	assert.equal(z.seit, 1000);
+	// Kurz vor Ablauf: derselbe Zustand (kein neues Rendern).
+	assert.equal(ablauf(z, {typ: 'tick', jetzt: 1000 + DAUER_MS[0] - 1}), z);
+	const n = ablauf(z, {typ: 'tick', jetzt: 1000 + DAUER_MS[0]});
+	assert.equal(n.szene, 1);
+	assert.equal(n.vergangen, 0);
+	assert.equal(n.seit, 1000 + DAUER_MS[0]);
+	// dauer im Ereignis gilt vor DAUER_MS.
+	assert.equal(ablauf(z, {typ: 'tick', jetzt: 1500, dauer: 500}).szene, 1);
+});
+
+test('Ablauf: zurück in Szene 0 bleibt dort und beginnt sie neu', () => {
+	const z = gestartet(0);
+	const n = ablauf(z, {typ: 'zurueck', jetzt: 4000});
+	assert.equal(n.szene, 0);
+	assert.equal(n.vergangen, 0);
+	assert.equal(n.seit, 4000);
+	assert.equal(fortschritt(n, 4000)[0], 0);
+	// Aus Szene 2 zurück: Szene 1 von vorn.
+	const m = spiel(z, {typ: 'weiter', jetzt: 1}, {typ: 'weiter', jetzt: 2}, {typ: 'zurueck', jetzt: 3000});
+	assert.equal(m.szene, 1);
+	assert.equal(m.seit, 3000);
+	assert.equal(m.vergangen, 0);
+});
+
+test('Ablauf: Pause hält die vergangene Zeit an, fort setzt sie fort', () => {
+	const z = gestartet(0);
+	const p = ablauf(z, {typ: 'pause', jetzt: 2000});
+	assert.equal(p.pausiert, true);
+	assert.equal(p.vergangen, 2000);
+	assert.equal(p.seit, null);
+	// Während der Pause läuft nichts weiter.
+	assert.equal(ablauf(p, {typ: 'tick', jetzt: 60000}), p);
+	assert.deepEqual(fortschritt(p, 60000).slice(0, 2), [2000 / DAUER_MS[0], 0]);
+	// Ein zweites pause ändert nichts an der Zeit.
+	assert.equal(ablauf(p, {typ: 'pause', jetzt: 9000}).vergangen, 2000);
+	const f = ablauf(p, {typ: 'fort', jetzt: 10000});
+	assert.equal(f.pausiert, false);
+	assert.equal(f.seit, 10000);
+	assert.equal(f.vergangen, 2000);
+	// Weiter erst, wenn die Szene insgesamt DAUER_MS gelaufen ist.
+	assert.equal(ablauf(f, {typ: 'tick', jetzt: 10000 + DAUER_MS[0] - 2001}).szene, 0);
+	assert.equal(ablauf(f, {typ: 'tick', jetzt: 10000 + DAUER_MS[0] - 2000}).szene, 1);
+	// fort ohne Pause setzt die Uhr nicht zurück.
+	const g = ablauf(z, {typ: 'fort', jetzt: 3000});
+	assert.equal(g.vergangen + (5000 - g.seit), 5000);
+});
+
+test('Ablauf: versteckt pausiert, sichtbar setzt nur fort, wenn nicht vom Nutzer pausiert', () => {
+	const z = gestartet(0);
+	const v = ablauf(z, {typ: 'versteckt', jetzt: 1000});
+	assert.equal(v.seit, null);
+	assert.equal(v.vergangen, 1000);
+	assert.equal(v.pausiert, false);
+	assert.equal(ablauf(v, {typ: 'tick', jetzt: 60000}), v);
+	const s = ablauf(v, {typ: 'sichtbar', jetzt: 50000});
+	assert.equal(s.seit, 50000);
+	assert.equal(s.vergangen, 1000);
+	// Vom Nutzer pausiert, dann Hintergrund und zurück: bleibt pausiert.
+	const p = spiel(z, {typ: 'pause', jetzt: 1000}, {typ: 'versteckt', jetzt: 2000}, {typ: 'sichtbar', jetzt: 3000});
+	assert.equal(p.pausiert, true);
+	assert.equal(p.seit, null);
+	assert.equal(p.vergangen, 1000);
+	// Im Hintergrund losgelassen (fort): Die Uhr läuft erst wieder, wenn die Seite sichtbar ist.
+	const h = spiel(z, {typ: 'pause', jetzt: 1000}, {typ: 'versteckt', jetzt: 2000}, {typ: 'fort', jetzt: 3000});
+	assert.equal(h.pausiert, false);
+	assert.equal(h.seit, null);
+	assert.equal(ablauf(h, {typ: 'sichtbar', jetzt: 4000}).seit, 4000);
+});
+
+test('Ablauf: nach Szene 5 die Abschlusskarte (6), dort kein Autoplay; neu beginnt bei Szene 0', () => {
+	let z = gestartet(0);
+	let t = 0;
+	for (let i = 0; i < 6; i++) {
+		t += DAUER_MS[i];
+		z = ablauf(z, {typ: 'tick', jetzt: t});
+	}
+	assert.equal(z.szene, 6);
+	assert.equal(z.seit, null);
+	assert.equal(ablauf(z, {typ: 'tick', jetzt: t + 60000}), z);
+	assert.equal(ablauf(z, {typ: 'weiter', jetzt: t + 1}).szene, 6);
+	assert.deepEqual(fortschritt(z, t + 60000), [1, 1, 1, 1, 1, 1]);
+	// Zurück von der Abschlusskarte: Szene 5 läuft von vorn.
+	const r = ablauf(z, {typ: 'zurueck', jetzt: t + 5});
+	assert.equal(r.szene, 5);
+	assert.equal(r.seit, t + 5);
+	const n = ablauf(spiel(z, {typ: 'pause', jetzt: t + 1}), {typ: 'neu', jetzt: t + 10});
+	assert.deepEqual(n, {szene: 0, laeuft: true, pausiert: false, versteckt: false, seit: t + 10, vergangen: 0});
+});
+
+test('Ablauf: fortschritt – vergangene Szenen voll, kommende leer, die laufende anteilig', () => {
+	const z = spiel(gestartet(0), {typ: 'weiter', jetzt: 0}, {typ: 'weiter', jetzt: 0}, {typ: 'weiter', jetzt: 0});
+	assert.equal(z.szene, 3);
+	const halb = DAUER_MS[3] / 2;
+	assert.deepEqual(fortschritt(z, halb), [1, 1, 1, 0.5, 0, 0]);
+	// Ohne Zeitangabe (Rendern auf dem Server): nur die schon vergangene Zeit.
+	assert.deepEqual(fortschritt(z), [1, 1, 1, 0, 0, 0]);
+	// Nie über 1, auch wenn der tick auf sich warten lässt.
+	assert.equal(fortschritt(z, DAUER_MS[3] * 3)[3], 1);
+});
+
+test('Ablauf: schnelles Doppel-weiter springt genau zwei Szenen', () => {
+	const z = gestartet(0);
+	const n = spiel(z, {typ: 'weiter', jetzt: 100}, {typ: 'weiter', jetzt: 110});
+	assert.equal(n.szene, 2);
+	assert.equal(n.seit, 110);
+	assert.equal(n.vergangen, 0);
+	// Ein tick direkt danach springt nicht noch einmal.
+	assert.equal(ablauf(n, {typ: 'tick', jetzt: 120}).szene, 2);
+	assert.deepEqual(fortschritt(n, 110), [1, 1, 0, 0, 0, 0]);
+});
+
+test('Ablauf: Bewegung reduzieren – kein automatisches Weiterlaufen, jede Szene ganz gezeigt, Tippen geht weiter', () => {
+	const z = gestartet(0, true);
+	assert.equal(z.laeuft, false);
+	assert.equal(z.seit, null);
+	assert.equal(ablauf(z, {typ: 'tick', jetzt: 60000}), z);
+	assert.deepEqual(fortschritt(z, 60000), [1, 0, 0, 0, 0, 0]);
+	const n = ablauf(z, {typ: 'weiter', jetzt: 1});
+	assert.equal(n.szene, 1);
+	assert.equal(n.seit, null);
+	assert.equal(ablauf(n, {typ: 'tick', jetzt: 60000}), n);
+	// sichtbar, fort und neu starten keine Uhr.
+	assert.equal(spiel(n, {typ: 'versteckt', jetzt: 2}, {typ: 'sichtbar', jetzt: 3}, {typ: 'fort', jetzt: 4}).seit, null);
+	assert.equal(ablauf(n, {typ: 'neu', jetzt: 5}).seit, null);
+	// Wird die Einstellung während der Erklärung abgeschaltet, läuft die Szene von vorn.
+	const w = ablauf(n, {typ: 'ruhig', ruhig: false, jetzt: 7000});
+	assert.equal(w.szene, 1);
+	assert.equal(w.seit, 7000);
+	assert.equal(w.vergangen, 0);
+});
+
+test('Zurück-Pfad: nur interne Pfade, sonst die Startseite', () => {
+	for (const gut of ['/', '/zugang', '/zugang?neu=1', '/reise/abc#x']) assert.equal(zurueckPfad(gut), gut);
+	for (const boese of [undefined, null, '', 'zugang', '//boese.example', '/\\boese.example', 'http://boese.example', 'https://boese.example/',
+		'javascript:alert(1)', ' /zugang', '/zu\ngang', ['/zugang', '/'], 5]) {
+		assert.equal(zurueckPfad(boese), '/', String(boese));
+	}
+});
+
+test('Abspieler-Modul ablauf.js ist rein: keine Importe aus speicher, zugang, quellen, next oder react', () => {
+	const quelltext = readFileSync(new URL('../lib/erklaerung/ablauf.js', import.meta.url), 'utf8');
+	assert.doesNotMatch(quelltext, /\bimport\b/);
 });

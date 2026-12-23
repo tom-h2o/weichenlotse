@@ -655,3 +655,49 @@ a.textknopf[aria-disabled] { opacity: .6; cursor: default; }
 details.weitere > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
 details.weitere > summary::before { content: '▸'; }
 details.weitere[open] > summary::before { content: '▾'; }
+
+/* „So funktioniert’s“: Erklärung als Story über den ganzen Bildschirm (app/so-gehts). Oben Fortschritt und Knöpfe,
+   in der Mitte die Bühne mit Szene und Untertitel; die Bühne scrollt, wenn große Schrift sie höher macht. */
+body:has(.sg) footer { display: none; }
+.sg {
+	position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--grund); color: var(--text);
+	-webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+	transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+}
+.sg.zieht { transition: none; }
+.sg-oben { flex: none; width: 100%; max-width: 36rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + .6rem) 1rem .2rem; }
+.sg-balken { display: flex; gap: 4px; }
+.sg-balken span { flex: 1; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--text) 16%, transparent); }
+.sg-balken i { display: block; height: 100%; background: var(--akzent); transform-origin: left; will-change: transform; }
+.sg-knoepfe { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .6rem; }
+/* Runde Knöpfe bleiben rund, auch bei großer Schrift (sonst wächst die Polsterung von button mit). */
+.sg-knoepfe .rund { padding: 0; min-height: 0; }
+.sg-buehne { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sg-inhalt {
+	position: relative; min-height: 100%; max-width: 36rem; margin: 0 auto; display: flex; flex-direction: column;
+	padding: .5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+}
+.sg-szene { flex: 1; display: flex; flex-direction: column; gap: 1.2rem; animation: sg-ein .35s ease-out both; }
+.sg-bild { flex: 1; display: grid; place-items: center; min-height: 14rem; }
+.sg-text { flex: none; padding: 0 .3rem; }
+.sg-text h2 { margin: 0 0 .35rem; }
+.sg-untertitel { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; text-wrap: balance; }
+/* Tipp-Zonen über der ganzen Bühne: links zurück, rechts weiter. Unsichtbar, nur der Tastaturfokus zeigt sich. */
+.sg-zone {
+	position: absolute; top: 0; bottom: 0; z-index: 1; width: 50%; min-height: 0; padding: 0; border: 0; border-radius: 0;
+	background: transparent; box-shadow: none; cursor: pointer;
+}
+.sg-zone:active { transform: none; }
+.sg-zone:focus-visible { outline: 2px solid var(--akzent); outline-offset: -4px; border-radius: var(--rund); }
+.sg-zone.links { left: 0; }
+.sg-zone.rechts { right: 0; }
+/* Angehalten: Alle Animationen der Szene stehen und laufen danach an derselben Stelle weiter. */
+.sg.steht .sg-bild, .sg.steht .sg-bild * { animation-play-state: paused; }
+.sg-abschluss { position: relative; z-index: 2; margin: auto 0; display: grid; gap: .6rem; animation: sg-ein .35s ease-out both; }
+.sg-platzhalter { display: grid; gap: .6rem; max-width: 20rem; text-align: center; }
+.sg-platzhalter strong { font-size: 1.75rem; letter-spacing: -.025em; line-height: 1.15; }
+.sg-platzhalter span { color: var(--leise); }
+@keyframes sg-ein { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+	.sg, .sg-szene, .sg-abschluss { transition: none; animation: none; }
+}
