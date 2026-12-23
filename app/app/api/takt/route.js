@@ -1,7 +1,7 @@
 // Wird alle 5 Minuten vom Zeitgeber aufgerufen und rechnet für jede aktive Reise eine Runde.
 // Ohne aktive Reise passiert nichts, und es wird keine Quelle abgefragt.
 import {after} from 'next/server';
-import {aktiveReisen, verwaisteReisen, reiseAendern, vermerken, einstellungSchreiben} from '../../../lib/speicher.js';
+import {aktiveReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben} from '../../../lib/speicher.js';
 import {runde} from '../../../lib/runde.js';
 import {istZeitgeber, person} from '../../../lib/zugang.js';
 
@@ -15,7 +15,7 @@ async function takt() {
 	if (zeitgeber) await einstellungSchreiben('takt', new Date().toISOString()).catch(() => null);
 	// Reisen, die ohne Ankunft offen blieben, enden hier. Sonst stünden sie für immer unter den laufenden.
 	for (const r of await verwaisteReisen()) {
-		const zu = await reiseAendern(r.id, {status: 'beendet'}, {nurFassung: r.fassung});
+		const zu = await reiseBeenden(r.id, r.fassung);
 		if (zu != null && !r.zustand.ankunft) await vermerken(r.id, 'ohne-ankunft', null);
 	}
 	const reisen = await aktiveReisen();
@@ -23,7 +23,9 @@ async function takt() {
 	if (!reisen.length) return Response.json({aktiv: 0});
 	// Der Zeitgeber wartet nur kurz auf eine Antwort; die Runden laufen danach zu Ende.
 	after(async () => {
-		for (const reise of reisen) await runde(reise).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
+		// Nur der Takt sucht an der Bruchstelle der gebuchten Fahrt: Sie liegt in der Vergangenheit, und Runden von Hand
+		// bleiben so in ihrer Zeit.
+		for (const reise of reisen) await runde(reise, {gebuchtSuchen: true}).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
 	});
 	return Response.json({aktiv: reisen.length}, {status: 202});
 }

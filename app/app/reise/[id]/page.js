@@ -6,10 +6,12 @@ import {reiseLaden, letzteLagen, hatDeutschlandticket, haltWerteSeit} from '../.
 import {haltTendenzen, fortschritt} from '../../../lib/halt.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
+import {fuerDichBeendet} from '../../../lib/gebucht.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
+import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
@@ -148,7 +150,8 @@ function Liste({optionen, reiseId, lage, leer = null}) {
 }
 
 // Die gebuchte Verbindung, wenn eine Alternative gewählt wurde: zum Vergleich, mit Live-Daten, und der Weg zurück.
-function Gebucht({g, id, jetzt, dticket}) {
+// anbieten: Nach „Ich bin woanders“ entfällt der Weg zurück, wenn der gebuchte Zug nicht dort abfährt, wo man ist.
+function Gebucht({g, id, jetzt, dticket, anbieten}) {
 	return (
 		<details className="karte gebucht">
 			<summary>
@@ -163,9 +166,9 @@ function Gebucht({g, id, jetzt, dticket}) {
 					{p.umstieg && <Umstieg u={p.umstieg} />}
 				</div>
 			))}
-			{g.zurueck
+			{anbieten && (g.zurueck
 				? <form action={zurueckAktion.bind(null, id)}><Knopf className="zweit">Zurück zur gebuchten Verbindung</Knopf></form>
-				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>}
+				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>)}
 		</details>
 	);
 }
@@ -222,7 +225,7 @@ export default async function Reise({params, searchParams}) {
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
-	if (reise.status === 'beendet') redirect(`/reise/${id}/rueckblick`);
+	if (fuerDichBeendet(reise)) redirect(`/reise/${id}/rueckblick`);
 
 	const jetzt = Date.now();
 	const beginn = new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS;
@@ -379,7 +382,7 @@ export default async function Reise({params, searchParams}) {
 				})}
 			</div>
 
-			{lage.gebucht && <Gebucht g={lage.gebucht} id={id} jetzt={new Date(lage.zeit)} dticket={dticket} />}
+			{lage.gebucht && <Gebucht g={lage.gebucht} id={id} jetzt={new Date(lage.zeit)} dticket={dticket} anbieten={zurueckAnbieten(reise, lage)} />}
 
 			{!ansicht.voll && ticket}
 
@@ -402,6 +405,8 @@ export default async function Reise({params, searchParams}) {
 				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
 			</nav>
+			{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
+			<p className="woanders-knopf"><Link className="textknopf" href={`/reise/${id}/woanders`} scroll={false}>{WOANDERS_KNOPF}</Link></p>
 			<Leiste aktiv="reisen" leise />
 		</>
 	);

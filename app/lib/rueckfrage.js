@@ -3,6 +3,14 @@
 import {gleicherHalt} from './quellen.js';
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
+// So weit nach jetzt darf die Abfahrt eines Zugs liegen, in dem man sitzen kann: Er steht noch oder ist verspätet.
+export const FENSTER_VOR_MIN = 10;
+// Liegt die Abfahrt (Echtzeit vor Plan) im Fenster von seit bis jetzt + 10 min? e: Abfahrt, Abschnitt oder Halt.
+export function imFenster(e, {seit, jetzt}) {
+	const t = e?.ab ?? e?.planAb;
+	if (!t) return false;
+	return ms(t) >= ms(seit) && ms(t) <= jetzt + FENSTER_VOR_MIN * 60000;
+}
 // Die Weiterfahrt der Lage wechselt, sobald ihr Zug abgefahren ist. Die Runde läuft alle fünf Minuten: Die Spanne
 // um die Abfahrt reicht über zwei Runden, damit eine davon die Frage festhält.
 const FESTHALTEN_VOR_MIN = 4;
@@ -152,15 +160,18 @@ export function eingabeIstGefragterZug(frage, eingabe) {
 	return Boolean(gesucht && frage?.zug) && zugSchluessel(frage.zug).includes(gesucht);
 }
 
-// Der eingetippte Zug unter den Verbindungen ab dem Bahnhof der Frage: der erste Zug jeder Option der Lage.
-// Mehrere Treffer (Stundentakt): der, dessen Abfahrt jetzt am nächsten liegt. Kein Treffer: null.
+// Der eingetippte Zug unter den Verbindungen ab dem Bahnhof der Frage: der erste Zug jeder Option der Lage. Sie führen
+// alle zum Ziel, die Richtung stimmt damit. Derselbe erste Zug zählt einmal. Ein Treffer: die Option. Mehrere
+// (Stundentakt): {mehrere: [Optionen nach Abfahrt]}, die Person wählt. Kein Treffer: null.
+// fenster {seit, spaeter}: Es zählt, was zwischen seit (seitAm am Bahnhof) und jetzt + 10 min abfuhr (Echtzeit vor
+// Plan). spaeter: Passt keiner hinein, gilt der nächste, der erst danach fährt (man nennt den Zug, den man nehmen wird).
 // Nach „Nein“ rechnet die Lage ab „jetzt“: Ein Zug, der dort schon abgefahren ist und in dem man sitzt, fehlt in
 // ihr. Deshalb zählen auch die gespeicherten Verbindungen der Suche ab diesem Bahnhof (suchen, bahnhof), sofern
 // ihr erster Zug nach der eigenen Ankunft dort fuhr. suchenVorher: die Suchen von vor dem Neurechnen. Die Runde
 // sucht danach ab „jetzt“ neu oder lässt den Bahnhof fallen; ein Zug, der vor längerem fuhr, steht nur noch dort.
 // Kennen beide eine Verbindung, gilt die neuere. Der gefragte Zug selbst (schluessel) trifft nie. Mit Bahnhof zählen
 // nur Optionen, die dort abfahren.
-export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = null, bahnhof = null, schluessel = null} = {}) {
+export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = null, bahnhof = null, schluessel = null, fenster = null} = {}) {
 	const gesucht = glatt(eingabe);
 	if (!gesucht || !lage) return null;
 	const gefragt = schluessel ? (lage.plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === schluessel)?.tripId : null;
@@ -175,8 +186,12 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = n
 		.filter((o) => o.gilt).map(({gilt, ...o}) => o);
 	const kandidaten = [...optionen, ...roh]
 		.filter((o) => o.abschnitte?.length && !istGefragt(o.abschnitte[0]) && zugSchluessel(o.abschnitte[0].zug).includes(gesucht));
-	const abstand = (o) => Math.abs(ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb) - jetzt);
-	return kandidaten.reduce((best, o) => !best || abstand(o) < abstand(best) ? o : best, null);
+	const ab = (o) => ms(o.abschnitte[0].ab ?? o.abschnitte[0].planAb);
+	const fahrt = (o) => o.abschnitte[0].tripId ?? frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb);
+	const zuege = kandidaten.filter((o, n) => kandidaten.findIndex((x) => fahrt(x) === fahrt(o)) === n).sort((a, b) => ab(a) - ab(b));
+	let passend = fenster ? zuege.filter((o) => imFenster(o.abschnitte[0], {seit: fenster.seit, jetzt})) : zuege;
+	if (!passend.length && fenster?.spaeter) passend = zuege.filter((o) => ab(o) > jetzt + FENSTER_VOR_MIN * 60000).slice(0, 1);
+	return passend.length > 1 ? {mehrere: passend} : passend[0] ?? null;
 }
 
 // Die gespeicherten Verbindungen ab dem Bahnhof als Optionen, so weit „Die nehme ich“ sie braucht.

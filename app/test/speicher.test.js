@@ -146,3 +146,24 @@ test('Antwort zurücknehmen mit fest: in einem Schritt, nur an dieser Frage, der
 	await s.antwortLoeschen(id, 'RE 9@z', {fest: true});
 	assert.deepEqual((await s.reiseLaden(id)).zustand.fragen, z.fragen);
 });
+
+test('Erklärung: nur eine neue Person ohne Reisen sieht sie von selbst, und nur bis sie gemerkt ist', async () => {
+	assert.equal(await s.erklaerungGesehen('neu'), null);
+	assert.equal(await s.ersteErklaerung('neu'), true);
+	await s.erklaerungMerken('neu');
+	const erstmals = await s.erklaerungGesehen('neu');
+	assert.ok(erstmals instanceof Date && !Number.isNaN(erstmals.getTime()));
+	assert.equal(await s.ersteErklaerung('neu'), false);
+	// Ein zweites Merken ändert nichts, auch nicht den Zeitpunkt.
+	await new Promise((fertig) => setTimeout(fertig, 5));
+	await s.erklaerungMerken('neu');
+	assert.deepEqual(await s.erklaerungGesehen('neu'), erstmals);
+	// Gilt je Person.
+	assert.equal(await s.ersteErklaerung('andere'), true);
+});
+
+test('Erklärung: eine Person mit Reisen wird nicht umgeleitet, auch ohne Merker', async () => {
+	await reise('bestand');
+	assert.equal(await s.erklaerungGesehen('bestand'), null);
+	assert.equal(await s.ersteErklaerung('bestand'), false);
+});

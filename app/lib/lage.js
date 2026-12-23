@@ -37,9 +37,11 @@ const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
 
 const ms = (iso) => new Date(iso).getTime();
+// „Ich bin woanders“: Der Abschnitt beginnt dort, wo man laut eigener Korrektur ist. Zu ihm gibt es keinen Umstieg.
+const korrigiert = (reise, i) => Boolean(reise.abschnitte[i]?.korrektur);
 
-// Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf.
-function abschnittLage(a, lauf, jetzt, drin = false) {
+// Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf. Auch für das Weiterkommen im Rückblick (gebucht.js).
+export function abschnittLage(a, lauf, jetzt, drin = false) {
 	const halte = lauf?.halte ?? [];
 	const iAb = halte.findIndex((h) => gleicherHalt(h, a.von));
 	const iAn = halte.findIndex((h, i) => i > iAb && gleicherHalt(h, a.nach));
@@ -85,8 +87,8 @@ function abschnittLage(a, lauf, jetzt, drin = false) {
 	};
 }
 
-// Der Umstieg zwischen zwei Abschnitten des Plans.
-function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
+// Der Umstieg zwischen zwei Abschnitten des Plans. Auch für die gebuchte Fahrt im Rückblick (gebucht.js).
+export function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
 	const puffer = minuten(naechster.ab, dieser.an);
 	// Der Anschluss ist abgefahren, bevor der eigene Zug ankam.
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
@@ -155,11 +157,26 @@ export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator n
 export const PRUEFEN_PUSH = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.';
 const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 
+// Wo das Ticket im Plan gilt, von der aktuellen Stelle aus. plan: der Plan aus planLage (oder einer Lage).
+export function ticketImPlan(reise, plan, iAktuell) {
+	const ticket = reise.ticket;
+	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, reise.zielHalt);
+	const iTicketEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
+	const hinterTicketziel = !ticketBisZiel && (iTicketEnde < 0
+		? plan.slice(iAktuell).every((p) => !p.aufTicket)
+		: iAktuell > iTicketEnde);
+	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
+	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
+	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
+	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
+	return {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart};
+}
+
 // Welche Züge einer Option das Ticket erlaubt.
 // vorTicketstart: Man ist noch auf dem angehängten Stück vor dem Ticket (eigener Fahrschein).
 // freiNachVerpassen: Bahnhof eines geschützten Anschlusses, der gefährdet oder nicht erreichbar ist. Was dort
 // erst mit aufgehobener Zugbindung erlaubt wäre, ist frei, sobald der Anschluss verpasst ist, vorher nicht (Q22).
-function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
+export function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
 	if (!freiNachVerpassen || !gleicherHalt(opt.ausstieg, freiNachVerpassen)) return ticketErlaubt(opt, rechte);
 	if (!ticketErlaubt(opt, rechte).erlaubt && ticketErlaubt(opt, {...rechte, ticketstand: 'aufgehoben'}).erlaubt) return {erlaubt: false, vermerk: FREI_NACH_VERPASSEN};
 	return ticketErlaubt(opt, rechte);
@@ -331,7 +348,7 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 	// Ein Anschluss ist abgefahren, bevor der eigene Zug ankam: Die Reise steht an diesem Umstieg.
 	// Die Antwort auf die Rückfrage schlägt die Daten: „ja“ ist nie verpasst, „nein“ immer.
 	const antwort = (i) => reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)];
-	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1
+	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1 && !korrigiert(reise, i + 1)
 		&& (antwort(i) === 'nein' || (antwort(i) !== 'ja' && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab))));
 	const alleFertig = plan.every((p) => p.status === 'fertig');
 	const beendet = alleFertig && iVerpasst < 0;
@@ -344,7 +361,8 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 		if (aktuell.status === 'kommt') {
 			const unterwegs = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt;
 			const da = unterwegs ? plan[iAktuell - 1].an : nun;
-			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs ? plan[iAktuell - 1].an : null});
+			// Nach einer Korrektur ist man hier, die Ankunft des Zugs davor war an einem anderen Bahnhof.
+			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs && !korrigiert(reise, iAktuell) ? plan[iAktuell - 1].an : null});
 		}
 		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true, seit: aktuell.an});
 		for (const h of aktuell.kommende) {
@@ -356,7 +374,7 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 		// Ist er gefährdet, wird dort ebenso gesucht: für den Plan B. Gesucht wird ab der erwarteten Ankunft
 		// an diesem Bahnhof. Hält ein Zug laut Bahn nicht an seinem Ausstieg, reißt der Plan dort, auch am Ziel der Reise.
 		// Es zählt die Stufe ohne Trend.
-		const stufeBei = (i) => i < plan.length - 1 ? umstiegLage(plan[i], plan[i + 1], jetzt, 0).stufe : null;
+		const stufeBei = (i) => i < plan.length - 1 && !korrigiert(reise, i + 1) ? umstiegLage(plan[i], plan[i + 1], jetzt, 0).stufe : null;
 		const kBruch = plan.findIndex((p, i) => i >= iAktuell && (p.haltFehlt || stufeBei(i) === 'nicht_erreichbar'));
 		const kGefahr = plan.findIndex((p, i) => i >= iAktuell && (kBruch < 0 || i < kBruch) && stufeBei(i) === 'gefaehrdet');
 		for (const k of [kGefahr, kBruch].filter((k) => k >= 0)) {
@@ -388,7 +406,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const zugTendenz = tendenz(verlauf, jetzt, zugVersp, 'zugVersp');
 	const wachstum = zugTendenz.richtung === 'wächst' ? zugTendenz.minuten : 0;
 
-	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
+	const umstiege = plan.slice(0, -1).map((p, i) => korrigiert(reise, i + 1) ? null : umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
 		reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)]));
 	plan.forEach((p, i) => { p.umstieg = umstiege[i] ?? null; });
 
@@ -437,11 +455,11 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const planAusfall = !beendet && aktuell.ausfall;
 	const geplatzt = iBruch >= 0 || planAusfall;
 	// Hält der Plan, ist aber ein kommender Umstieg gefährdet (ohne Trend), ist er in Gefahr.
-	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufeOhneTrend === 'gefaehrdet');
+	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u?.stufeOhneTrend === 'gefaehrdet');
 	// Plan B gibt es auch, wenn nur der Trend den Umstieg gefährdet: Sein Bahnhof wird ohnehin abgesucht.
-	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufe === 'gefaehrdet');
+	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u?.stufe === 'gefaehrdet');
 	let farbe = 'sicher', verpasst = null, bahnhof = null, bruch = null, fehltBei = null, grund = null;
-	umstiege.forEach((u, i) => { if (i >= iAktuell) farbe = schlechtere(farbe, u.ampel); });
+	umstiege.forEach((u, i) => { if (i >= iAktuell && u) farbe = schlechtere(farbe, u.ampel); });
 	if (geplatzt) {
 		fehltBei = planAusfall ? (aktuell.haltFehlt ? aktuell : null) : plan[iBruch].haltFehlt ? plan[iBruch] : null;
 		bahnhof = fehltBei?.ersatz ? {id: fehltBei.ersatz.id, name: fehltBei.ersatz.name}
@@ -467,16 +485,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
 	const ticket = reise.ticket;
 	const zielHalt = reise.zielHalt;
-	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
-	const iTicketEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
+	const {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart} = ticketImPlan(reise, plan, iAktuell);
 	const ticketZug = plan[iTicketEnde] ?? null;
-	const hinterTicketziel = !ticketBisZiel && (iTicketEnde < 0
-		? plan.slice(iAktuell).every((p) => !p.aufTicket)
-		: iAktuell > iTicketEnde);
-	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
-	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
-	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
-	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
 	const ungeschuetzt = iTicketStart > 0 && ((iBruch >= 0 && iBruch < iTicketStart) || (planAusfall && iAktuell < iTicketStart));
 	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
 		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));
@@ -681,6 +691,8 @@ export function uebernehmen(reise, lage, alternative) {
 		zug: a.zug, fern: a.fern, tripId: a.tripId, von: a.von, nach: a.nach,
 		planAb: a.planAb, planAn: a.planAn, gleisAb: null, gleisAn: null, aufTicket: false, gewaehlt: true,
 	}));
+	// Ab dem korrigierten Startbahnhof: Auch der neue erste Zug hat keinen Umstieg vom Zug davor.
+	if (amStart && aktuell.korrektur) neu[0].korrektur = true;
 	// Weiterfahrt ab einem späteren Umstieg, an dem der Plan reißt: Der Plan bleibt bis dorthin.
 	const k = reise.abschnitte.findIndex((a, j) => j > i && gleicherHalt(reise.abschnitte[j - 1].nach, alternative.ausstieg));
 	if (!amStart && k > i && !lage.kommende.some((h) => gleicherHalt(h, alternative.ausstieg))) return [...reise.abschnitte.slice(0, k), ...neu];

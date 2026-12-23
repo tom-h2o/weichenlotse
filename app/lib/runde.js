@@ -6,10 +6,11 @@ import {messen, abrufeNehmen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid,
 import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
-import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, NACHLAUF_STUNDEN} from './speicher.js';
+import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
+import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
 
 // Transitous bittet um Abstimmung ab etwa 720 Verbindungssuchen in 24 Stunden.
-const TAGESBUDGET = 600;
+export const TAGESBUDGET = 600;
 const MAX_SUCHORTE = 5;
 // Ruhig: alle Orte alle 15 Minuten. Unruhig: die nächsten zwei alle 5 Minuten. Es zählt das Alter der letzten Suche,
 // nicht die Zahl der Runden: Mit offener Seite läuft jede Minute eine. Je eine Minute Luft, weil der Zeitgeber schwankt.
@@ -77,10 +78,74 @@ async function verfolgen(eintrag, jetzt) {
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
 
+// Für den Rückblick: die anderen gezeigten Optionen werden weiterverfolgt. ohne: die gewählte Option. Den bisherigen Plan
+// verfolgt der Eintrag der gebuchten Fahrt (gebucht.js).
+export function weiterverfolgen(reise, lage, ohne = null) {
+	return [
+		...(reise.zustand.verfolgt || []),
+		...(lage.alternativen ?? []).filter((o) => o.id !== ohne).slice(0, 2).map((o) => ({
+			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
+			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
+		})),
+	].filter((e) => e.tripId).slice(-3);
+}
+
+// Die Antworten auf die Rückfrage für die gebuchte Fahrt: „Anderer Zug …“ steht in zustand.antworten als „nein“. Ob es
+// „anders“ war, sagt nur der letzte Vermerk „antwort“ zu dieser Frage im Protokoll.
+export function gebuchtAntworten(antworten, protokoll) {
+	const anders = {};
+	for (const v of protokoll ?? []) if (v.art === 'antwort' && v.daten?.schluessel) anders[v.daten.schluessel] = Boolean(v.daten.anders);
+	return Object.fromEntries(Object.entries(antworten ?? {}).map(([k, a]) => [k, a === 'nein' && anders[k] ? 'anders' : a]));
+}
+
+// Die Zugläufe für das Weiterkommen der gebuchten Fahrt aus der Runde davor: nur für Abschnitte, die noch nicht
+// feststehen. Gilt es nicht mehr oder ist es abgeschlossen, wird nichts geholt.
+function weiterLaeufeHolen(eintrag) {
+	const w = !eintrag?.fertig && weiterGilt(eintrag) && !eintrag.weiter.unbestimmt && !eintrag.weiter.angekommen ? eintrag.weiter : null;
+	return Promise.all((w?.abschnitte ?? []).map(async (a) => {
+		if (!a.tripId || (a.fest && a.abFest)) return null;
+		const r = await messen((signal) => zuglauf(a.tripId, signal));
+		return r.ok ? r.daten : null;
+	}));
+}
+
+// Führt die gebuchte Fahrt eine Runde weiter (gebucht.js) und sucht, wenn nötig, ab der Bruchstelle: erst wenn sie
+// feststeht, bei einem Ausfall auch das, wonach gesucht wird (endet der Zug unterwegs, sein Ausfall dort, sonst die
+// Ankunft des Zugs davor), und höchstens SUCHEN_HOECHSTENS-mal je Reise (ein Fehlversuch der Quelle wird in einer
+// späteren Runde wiederholt). Findet die Suche nichts oder ist das Tagesbudget aufgebraucht, gibt es keine (ohneSuche).
+// Ein Weiterkommen für eine andere Stelle oder ein anderes Ziel (Anhängen, Entfernen, Ersetzen) fällt weg; das Ziel ist
+// das gesuchte (weiter.fuer.ziel), nicht der Ausstieg des letzten Zugs, der neben dem Ziel liegen kann. Ein Weiterkommen
+// von vor dieser Regel (ohne fuer.ziel) bleibt. laeufeWeiter: die Zugläufe für das bisherige Weiterkommen
+// (weiterLaeufeHolen). suchen: Nur der Takt sucht (gebuchtSuchen in runde), sonst wird nur weitergeführt.
+// Gibt den Eintrag zurück und, wenn gesucht wurde, die Suche.
+async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufeWeiter, budget, suchen, jetzt}) {
+	let e = gebuchtFortfuehren(vorher, {reise, lage, antworten, jetzt});
+	if (e.fertig) return {eintrag: e, suche: null};
+	const zielGleich = (fuer) => !fuer?.ziel || gleicherHalt(fuer.ziel, reise.zielHalt);
+	if (e.weiter && (!weiterGilt(e) || !zielGleich(e.weiter.fuer))) e = {...e, weiter: null};
+	if (e.weiter) return {eintrag: {...e, weiter: weiterFortfuehren(e.weiter, laeufeWeiter, jetzt)}, suche: null};
+	if (!suchen) return {eintrag: e, suche: null};
+	const punkt = suchPunkt(e);
+	const b = e.bruch;
+	const hier = e.zuege[b?.index];
+	const davorFest = b?.art !== 'ausfall' || (hier.ersatz ? hier.fest : b.index === 0 || e.zuege[b.index - 1].fest);
+	if (!punkt || !davorFest || e.ohneSuche || e.suchen >= SUCHEN_HOECHSTENS) return {eintrag: e, suche: null};
+	if (budget <= 0 || !punkt.halt?.id) return {eintrag: {...e, ohneSuche: true}, suche: null};
+	const r = await messen((signal) => verbindungen(punkt.halt.id, reise.zielHalt.id, new Date(punkt.ab).getTime(), SUCHE_ANZAHL, signal));
+	const suche = {halt: punkt.halt.name, ok: r.ok, ms: r.ms, ...(r.ok ? {anzahl: r.daten.length} : {fehler: r.fehler, status: r.status})};
+	e = {...e, suchen: e.suchen + 1};
+	if (!r.ok) return {eintrag: e, suche};
+	const weiter = weiterWaehlen(r.daten, punkt, reise.zielHalt);
+	return {eintrag: weiter ? {...e, weiter: weiterFortfuehren(weiter, null, jetzt)} : {...e, ohneSuche: true}, suche};
+}
+
 // Ändert die Person die Reise, während die Runde rechnet (Wahl, Antwort, Ticket), gilt die Runde nicht: Sie kennt den
 // neuen Plan nicht. Dann schreibt und meldet sie nichts und gibt verworfen: true zurück.
 // alleOrte: von Hand ausgelöst, sucht sofort von allen Orten, egal wie alt die letzte Suche ist.
-export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) {
+// gebuchtSuchen: Die Runde darf an der Bruchstelle der gebuchten Fahrt suchen. Nur der Takt (api/takt) setzt es; eine
+// Runde, die die Person auslöst (Seite, Korrektur, Antwort, Auffrischen), führt die gebuchte Fahrt nur weiter.
+// beendet: Die Reise ist für die Person zu Ende (fuerDichBeendet), auch wenn ihr Status noch nicht „beendet“ ist.
+export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuchtSuchen = false} = {}) {
 	const start = Date.now();
 	const zustand = {runde: 0, unruhig: false, suchen: {}, verfolgt: [], ...reise.zustand};
 	zustand.runde += 1;
@@ -105,6 +170,8 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Ausgefallene Züge aus der Runde davor: {tripId>Ausstieg: {ab, an}}, mit dem, was die Tafel der Bahn an Ein- und Ausstieg sagte.
 	const ausgefallen = zustand.ausgefallen ?? {};
 	const ausfallSchluessel = (a) => `${a.tripId}>${a.nach.id ?? a.nach.name}`;
+	// Die Zugläufe für das Weiterkommen der gebuchten Fahrt laufen neben allen anderen Abfragen der Runde.
+	const laeufeWeiterHolen = weiterLaeufeHolen(zustand.gebuchtFahrt);
 	// Die Zugläufe aller Abschnitte des Plans.
 	const zuglaeufe = await Promise.all(reise.abschnitte.map(async (a) => {
 		if (!a.tripId) return null;
@@ -280,16 +347,26 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	const bahn = {};
 	for (const [i, e] of Object.entries(ankuenfte)) bahn[reise.abschnitte[i].zug] = e;
 
-	const [verlauf, [letzte]] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1)]);
+	// Das Protokoll nur, wenn eine Antwort „nein“ auch „Anderer Zug …“ gewesen sein kann.
+	const mitNein = Object.values(zustand.antworten ?? {}).includes('nein');
+	const [verlauf, [letzte], protokoll] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1),
+		mitNein ? protokollVon(reise.id) : []]);
 	const vorher = letzte?.lage ?? null;
 	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn, verlauf, jetzt});
 	lage.bahn = bahn;
 	// Es war zu suchen, aber das Tageskontingent ist aufgebraucht: Die Alternativen können alt sein oder fehlen.
 	lage.suchpause = dran.length > 0 && budget <= 0 && gesucht.length < dran.length;
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
+	// Die gebuchte Fahrt für den Rückblick. Ihre Suche zählt aufs Tagesbudget, aber nicht zu den Suchen ab den Halten.
+	const {eintrag: gebuchtFahrt, suche: gebuchtSuche} = await gebuchtMitfuehren(zustand.gebuchtFahrt ?? null, {
+		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter: await laeufeWeiterHolen, budget, suchen: gebuchtSuchen, jetzt,
+	});
+	zustand.gebuchtFahrt = gebuchtFahrt;
+	if (gebuchtSuche) { suchenGemacht += 1; budget -= 1; }
 	lage.quellen = {
 		zuglaeufe: zuglaeufe.map((l, i) => ({zug: reise.abschnitte[i].zug, ok: Boolean(l), gefunden: plan[i].gefunden})),
 		gesucht, tafelFehler, safetyNet, suchenHeute: TAGESBUDGET - budget, budget: TAGESBUDGET,
+		...(gebuchtSuche ? {gebuchtSuche} : {}),
 	};
 
 	await abrufeZaehlen({suchen: suchenGemacht, ...abrufeNehmen()});
@@ -311,18 +388,23 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	zustand.unruhig = Boolean(lage.verpasst) || lage.ankunft.ampel !== 'sicher' || lage.plan.some((p) => p.ausfall
 		|| (p.status !== 'fertig' && Math.abs(p.verspAn ?? 0) >= UNRUHE_AB_MIN));
 
-	// Wechsel, die im Rückblick zählen.
-	if (vorher?.ticket?.zustand !== lage.ticket.zustand && (vorher || lage.ticket.zustand !== 'gilt')) {
-		await vermerken(reise.id, 'ticket', {von: vorher?.ticket?.zustand ?? null, zu: lage.ticket.zustand, grund: lage.ticket.grund});
-	}
-	if (lage.verpasst && !vorher?.verpasst) await vermerken(reise.id, 'verpasst', lage.verpasst);
+	// Ist die Reise für die Person schon zu Ende (eine Runde davor), rechnet diese Runde nur noch für die gebuchte Fahrt im
+	// Hintergrund: keine Vermerke, keine Meldungen, keine gespeicherte Lage.
+	const imHintergrund = Boolean(zustand.eigeneReiseFertig);
+	if (!imHintergrund) {
+		// Wechsel, die im Rückblick zählen.
+		if (vorher?.ticket?.zustand !== lage.ticket.zustand && (vorher || lage.ticket.zustand !== 'gilt')) {
+			await vermerken(reise.id, 'ticket', {von: vorher?.ticket?.zustand ?? null, zu: lage.ticket.zustand, grund: lage.ticket.grund});
+		}
+		if (lage.verpasst && !vorher?.verpasst) await vermerken(reise.id, 'verpasst', lage.verpasst);
 
-	// Push: nur was neu ist. Scheitert der Versand, läuft die Runde trotzdem weiter.
-	const meldung = meldungen(lage, zustand.gemeldet);
-	zustand.gemeldet = meldung.gemeldet;
-	for (const m of meldung.neu) {
-		const r = await senden(reise.person, {titel: m.titel, text: m.text, adresse: `/reise/${reise.id}`, kennung: `${reise.id}:${m.schluessel}`}).catch(() => null);
-		await vermerken(reise.id, 'gemeldet', {titel: m.titel, text: m.text, geraete: r?.gesendet ?? 0});
+		// Push: nur was neu ist. Scheitert der Versand, läuft die Runde trotzdem weiter.
+		const meldung = meldungen(lage, zustand.gemeldet);
+		zustand.gemeldet = meldung.gemeldet;
+		for (const m of meldung.neu) {
+			const r = await senden(reise.person, {titel: m.titel, text: m.text, adresse: `/reise/${reise.id}`, kennung: `${reise.id}:${m.schluessel}`}).catch(() => null);
+			await vermerken(reise.id, 'gemeldet', {titel: m.titel, text: m.text, geraete: r?.gesendet ?? 0});
+		}
 	}
 
 	// Ende: Der letzte Zug ist angekommen, und alle verfolgten Optionen auch.
@@ -342,14 +424,19 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	// Kam man laut Daten nie an (Zug ausgefallen, nichts gewählt), endet die Reise irgendwann ohne Ankunft.
 	const schluss = Math.max(new Date(reise.ankunft), new Date(reise.abschnitte.at(-1).planAn)) + NACHLAUF_STUNDEN * 3600_000;
 	const ohneAnkunft = !zustand.ankunft && !lage.beendet && jetzt > schluss;
-	const fertig = (amZiel && zustand.verfolgt.every((e) => e.angekommen)) || Boolean(angenommen) || ohneAnkunft;
+	// Für die Person endet die Reise hier (fuerDichBeendet in gebucht.js), und das bleibt so. Die gebuchte Fahrt hält sie im
+	// Hintergrund offen, bis feststeht, wann man mit ihr angekommen wäre; nach schluss gilt das Bekannte.
+	if ((amZiel && zustand.verfolgt.every((e) => e.angekommen)) || angenommen || ohneAnkunft) zustand.eigeneReiseFertig = true;
+	const fertig = Boolean(zustand.eigeneReiseFertig) && gebuchtFertig(zustand.gebuchtFahrt, jetzt, schluss);
+	if (fertig) zustand.gebuchtFahrt = {...zustand.gebuchtFahrt, fertig: true};
 
 	if (await reiseAendern(reise.id, {zustand, status: fertig ? 'beendet' : undefined}, {nurFassung: reise.fassung}) == null) {
 		return {lage, iAktuell, dauerMs: Date.now() - start, beendet: false, verworfen: true};
 	}
 	if (ohneAnkunft) await vermerken(reise.id, 'ohne-ankunft', null);
-	await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
-	return {lage, iAktuell, dauerMs: Date.now() - start, beendet: fertig};
+	if (!imHintergrund) await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
+	// beendet: für die Person, auch wenn die Runden die gebuchte Fahrt noch im Hintergrund verfolgen.
+	return {lage, iAktuell, dauerMs: Date.now() - start, beendet: Boolean(zustand.eigeneReiseFertig)};
 }
 
 export const datenVon = (reise) => ({

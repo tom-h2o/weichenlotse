@@ -3,7 +3,7 @@
 // - zug: die tatsächliche Verspätung des Zugs, in dem man saß, gemessen an den Halten, die er schon passiert hatte.
 // - ziel: die erwartete Verspätung am Ziel, wie sie die App in jeder Runde gerechnet hat.
 import {minuten} from './zeit.js';
-import {kopf, stufeVon} from './deutung.js';
+import {kopf, stufeVon, woandersVerlauf} from './deutung.js';
 
 const ms = (iso) => new Date(iso).getTime();
 
@@ -11,6 +11,7 @@ const ms = (iso) => new Date(iso).getTime();
 const EREIGNIS = {
 	'gewählt': (d) => d?.zuege?.length ? `Weiterfahrt gewählt: ${d.zuege.join(', ')}` : `Umstieg in ${d?.ausstieg ?? 'eine Alternative'} gewählt`,
 	'zurück': () => 'Zurück zur gebuchten Verbindung',
+	korrigiert: (d) => woandersVerlauf(d),
 	verpasst: (d) => `Anschluss verpasst${d?.bahnhof ? ` in ${d.bahnhof}` : ''}`,
 	angehaengt: (d) => d?.seite === 'davor' ? 'Vorn angehängt' : `Angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	handschalter: (d) => d?.an ? 'Zugbindung von Hand aufgehoben' : null,

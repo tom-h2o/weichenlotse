@@ -1,6 +1,7 @@
 // Züge vor den Start oder hinter das Ziel einer Reise hängen, etwa ein Stück mit dem
 // Deutschland-Ticket, das im geteilten Text fehlte. Angehängte Züge stehen nie auf dem Ticket.
 import {gleicherHalt} from './quellen.js';
+import {fuerDichBeendet} from './gebucht.js';
 
 const SEITEN = new Set(['davor', 'danach']);
 const gueltig = (iso) => typeof iso === 'string' && !Number.isNaN(Date.parse(iso));
@@ -119,9 +120,9 @@ export function entfernen(reise, seite) {
 }
 
 // Was an der Reise gerade erlaubt ist: vorn nur vor der ersten Abfahrt, Entfernen nur,
-// solange das angehängte Stück noch nicht fährt, nach dem Ende gar nichts mehr.
+// solange das angehängte Stück noch nicht fährt, nach dem Ende (für die Person: fuerDichBeendet) gar nichts mehr.
 export function darf(reise, jetzt = Date.now()) {
-	if (reise.status === 'beendet') return {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false, aendernDavor: false, aendernDanach: false};
+	if (fuerDichBeendet(reise)) return {davor: false, danach: false, entfernenDavor: false, entfernenDanach: false, aendernDavor: false, aendernDanach: false};
 	const a = reise.abschnitte;
 	const nDavor = angehaengtAmEnde(a, 'davor'), nDanach = angehaengtAmEnde(a, 'danach');
 	const r = {

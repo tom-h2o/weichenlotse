@@ -33,3 +33,15 @@ test('px-Schriftgrößen gibt es nur in der Verspätungskurve, sonst nur die 17p
 		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt));
 	assert.deepEqual(falsch.map(r => r.selektor), []);
 });
+
+// Erklärung (app/so-gehts): Bewegt werden nur transform und opacity, damit nichts das Layout neu rechnet (60 fps).
+test('Erklärung: Keyframes sg-* ändern nur transform und opacity', () => {
+	const bloecke = [...css.matchAll(/@keyframes\s+(sg-[\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
+	// Jede Regel @keyframes sg-* wird geprüft (keine entgeht dem Muster).
+	assert.equal(bloecke.length, css.match(/@keyframes\s+sg-/g).length);
+	for (const [, name, inhalt] of bloecke) {
+		const eigenschaften = [...inhalt.matchAll(/([\w-]+)\s*:/g)].map(([, e]) => e);
+		assert.ok(eigenschaften.length, name);
+		for (const e of eigenschaften) assert.ok(['transform', 'opacity'].includes(e), `${name}: ${e}`);
+	}
+});

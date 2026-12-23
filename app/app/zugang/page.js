@@ -51,6 +51,11 @@ export default async function Zugang({searchParams}) {
 				</details>
 			</div>
 
+			<h2 id="hilfe">Hilfe</h2>
+			<nav className="liste" aria-labelledby="hilfe">
+				<Link href={`/so-gehts?zurueck=${encodeURIComponent('/zugang')}`}><span><strong>So funktioniert’s</strong></span><WeiterSymbol /></Link>
+			</nav>
+
 			<h2 id="konto">Konto</h2>
 			<div className="karte">
 				<p>Angemeldet als <strong>{person}</strong>.</p>

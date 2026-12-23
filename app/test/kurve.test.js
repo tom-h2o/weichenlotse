@@ -124,3 +124,12 @@ test('Anschluss verpasst, nichts gewählt: der weggefahrene Zug ist nicht „dei
 	assert.deepEqual(k.zuege.map((x) => x.zug), ['ICE 885']);
 	assert.deepEqual(k.umstiege, [{bahnhof: 'Hannover Hbf', von: z(25), bis: z(60), min: null, laeuft: true}]);
 });
+
+test('Kurve: eine Korrektur des Standorts ist ein Ereignis', () => {
+	const k = verspaetungsKurve({
+		lagen: [runde(0, 0), runde(10, 5)],
+		protokoll: [{zeit: z(4), art: 'korrigiert', daten: {art: 'zug', zug: 'RE 4', halt: 'Stuttgart Hbf'}}, {zeit: z(8), art: 'korrigiert', daten: {art: 'bahnhof', halt: 'Ulm Hbf'}}],
+		abschnitte,
+	});
+	assert.deepEqual(k.ereignisse.map((e) => e.text), ['Korrigiert: im RE 4 ab Stuttgart Hbf', 'Korrigiert: am Bahnhof Ulm Hbf']);
+});

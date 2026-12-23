@@ -12,7 +12,8 @@ const SCHNELL_MIN_PX = 24;
 // Erst ab so viel Weg steht fest, wohin der Finger will. Vorher bleibt die Geste beim Browser.
 const ENTSCHEIDEN_PX = 8;
 
-export default function Blatt({titelId, children}) {
+// auffrischen false: Die Seite darunter frischt nicht auf, solange das Blatt offen ist (siehe Auffrischen).
+export default function Blatt({titelId, auffrischen = true, children}) {
 	const router = useRouter();
 	const dialog = useRef(null);
 	const inhalt = useRef(null);
@@ -116,7 +117,7 @@ export default function Blatt({titelId, children}) {
 	}, []);
 
 	return (
-		<dialog ref={dialog} className="blatt" aria-labelledby={titelId}
+		<dialog ref={dialog} className="blatt" aria-labelledby={titelId} data-ohne-auffrischen={auffrischen ? undefined : ''}
 			onCancel={(e) => { e.preventDefault(); schliessen(); }}
 			// Der Browser kann das <dialog> auch ohne cancel schließen (Zurück-Geste unter Android ohne vorherigen Tipp).
 			// Dann ebenfalls zurück, sonst bliebe die Adresse beim Halt und das Blatt unsichtbar eingehängt.
