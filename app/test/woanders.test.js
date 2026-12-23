@@ -4,7 +4,7 @@ import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
 	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
-	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS, RICHTUNG_AB_KM} from '../lib/woanders.js';
+	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -547,19 +547,26 @@ test('haltEingabe: gekürzt, ohne Id kein Halt', () => {
 
 // ---------- Nach dem Review ----------
 
-test('inRichtung: zählt der erste Halt mindestens 5 km weiter, sonst der letzte (S-Bahn, kurze Abstände)', () => {
-	assert.equal(RICHTUNG_AB_KM, 5);
-	// Erster Halt 1 km weiter und knapp 1 km näher an Ulm, die Strecke führt dann aber weg (Schwabstraße, Vaihingen).
-	const HBF = '48.7848,9.1832', NAH = '48.7770,9.1900', SCHWAB = '48.7730,9.1620', VAIHINGEN = '48.7254,9.1074';
-	assert.ok(abstandKm(NAH, ULM) < abstandKm(HBF, ULM));
-	assert.ok(abstandKm(NAH, HBF) < RICHTUNG_AB_KM && abstandKm(VAIHINGEN, HBF) >= RICHTUNG_AB_KM);
+test('inRichtung: die nächste Annäherung ans Ziel nach dem Einstieg entscheidet', () => {
+	const HBF = '48.7848,9.1832', STADTMITTE = '48.7766,9.1717', FEUERSEE = '48.7735,9.1640', SCHWAB = '48.7730,9.1620',
+		UNI = '48.7458,9.1063', VAIHINGEN = '48.7254,9.1074', NAH = '48.7770,9.1900', NORDBF = '48.7990,9.1920', FEUERBACH = '48.8130,9.1690';
 	const k = {ort: HBF, planAb: z(0)};
+	const sbahn = lauf([HBF, 0], [STADTMITTE, 2], [FEUERSEE, 4], [SCHWAB, 5], [UNI, 10], [VAIHINGEN, 13]);
+	// Ziel 2 km entfernt an der Strecke: Der Zug kommt hin, auch wenn er danach weiterfährt.
+	assert.equal(inRichtung(k, sbahn, HBF, SCHWAB), true);
+	// Gegenrichtung zum nahen Ziel.
+	assert.equal(inRichtung(k, lauf([HBF, 0], [NORDBF, 3], [FEUERBACH, 6]), HBF, SCHWAB), false);
+	// Kurzer Sprung knapp 1 km näher an ein 70 km fernes Ziel, die Strecke führt aber weg: nicht in Richtung.
+	assert.ok(abstandKm(NAH, ULM) < abstandKm(HBF, ULM));
 	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2], [SCHWAB, 4], [VAIHINGEN, 12]), HBF, ULM), false);
-	// Kein Halt so weit: der letzte zählt.
-	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2]), HBF, ULM), true);
-	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2], [SCHWAB, 4]), HBF, ULM), false);
-	// Ein ferner Halt in Richtung Ziel nach einem nahen, der wegführt.
-	assert.equal(inRichtung(k, lauf([HBF, 0], [SCHWAB, 2], [ULM, 60]), HBF, FRIEDRICHSHAFEN), true);
+	// RE Stuttgart → Ulm mit Ziel Friedrichshafen.
+	assert.equal(inRichtung({ort: STUTTGART, planAb: z(0)}, lauf([STUTTGART, 0], [ULM, 60]), STUTTGART, FRIEDRICHSHAFEN), true);
+	// Erst über 5 km weg vom Ziel, dann an ihm vorbei.
+	assert.ok(abstandKm(VAIHINGEN, HBF) > 5 && abstandKm(VAIHINGEN, ULM) > abstandKm(HBF, ULM));
+	assert.equal(inRichtung(k, lauf([HBF, 0], [VAIHINGEN, 12], [STUTTGART, 30], [ULM, 90]), HBF, ULM), true);
+	// Ohne Ort an den folgenden Halten: true; endet der Zug am Einstieg: false.
+	assert.equal(inRichtung(k, lauf([HBF, 0], [undefined, 5]), HBF, ULM), true);
+	assert.equal(inRichtung(k, lauf([HBF, 0]), HBF, ULM), false);
 });
 
 test('imFenster: Abfahrt (Echtzeit vor Plan) zwischen seit und jetzt + 10 min', () => {
@@ -618,7 +625,22 @@ test('korrekturQuelle: ein Zeitbudget für alle Abrufe, danach wirft sie', async
 	assert.ok(Date.now() - start < 150, 'wartet nicht auf die langsame Quelle');
 	// Das Signal der Quelle trägt die Frist mit.
 	assert.ok(signale.every((s) => s instanceof AbortSignal));
-	// Nach Ablauf kein weiterer Abruf; die begonnene Suche zählt.
+	// Nach Ablauf beginnt kein Abruf mehr, auch keine Suche, und es wird nichts gezählt.
 	await assert.rejects(q.verbindungen('v', 1), QuelleFehler);
 	assert.equal(gezaehlt, 0);
+});
+
+test('korrekturQuelle: eine begonnene Suche, die die Frist abbricht, zählt aufs Tagesbudget', async () => {
+	const {messen} = messenFake();
+	let gezaehlt = 0;
+	const q = korrekturQuelle({
+		messen, suchenZaehlen: async (n) => { await new Promise((ja) => setTimeout(ja, 5)); gezaehlt += n; },
+		abfahrten: async () => [], zuglauf: async () => ({halte: []}), haltSuchen: async () => null,
+		verbindungen: async () => new Promise((ja) => setTimeout(() => ja([]), 300)),
+	}, H('E'), {fristMs: 40});
+	const start = Date.now();
+	await assert.rejects(q.verbindungen('v', 1), QuelleFehler);
+	assert.ok(Date.now() - start < 200);
+	assert.equal(gezaehlt, 1);
+	assert.equal(q.rest, KORREKTUR_ABRUFE_MAX - 1);
 });

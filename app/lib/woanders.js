@@ -8,8 +8,8 @@ export const FENSTER_VOR_MIN = 10;
 export const FENSTER_MAX_ZURUECK_MIN = 180;
 // So nah am Einstieg muss ein Halt des Zuglaufs liegen, damit seine Planabfahrt ihn ausweist.
 const EINSTIEG_NAH_KM = 1;
-// So weit vom Einstieg muss der Halt liegen, an dem sich die Richtung zeigt.
-export const RICHTUNG_AB_KM = 5;
+// Um so viel muss der Zug nach dem Einstieg näher ans Ziel kommen (höchstens; bei nahem Ziel die Hälfte des Abstands).
+const NAEHER_KM = 5;
 const ms = (t) => new Date(t).getTime();
 const abfahrt = (e) => ms(e.ab ?? e.planAb);
 
@@ -69,8 +69,10 @@ export function einstiegIm(lauf, kandidat, haltOrt, halt = null) {
 	return i;
 }
 
-// Fährt der Zug vom Einstieg Richtung Ziel? Der nächste Halt muss näher am Ziel liegen als der Einstieg.
-// lauf: Ergebnis von zuglauf. Ohne Koordinaten lässt sich das nicht sagen: true.
+// Fährt der Zug vom Einstieg Richtung Ziel? Einer seiner Halte nach dem Einstieg muss dem Ziel deutlich näher kommen als
+// der Einstieg: um 5 km, bei einem nahen Ziel um die Hälfte des Abstands. So zählt auch ein Zug, der erst einen Bogen
+// fährt oder am nahen Ziel vorbei weiterfährt, und ein kurzer Sprung in der Stadt täuscht nicht.
+// lauf: Ergebnis von zuglauf. Ohne Koordinaten lässt sich das nicht sagen: true. Endet der Zug am Einstieg: false.
 export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (!haltOrt || !zielOrt) return true;
 	const halte = lauf?.halte ?? [];
@@ -80,9 +82,9 @@ export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (!weiter.length) return false;
 	const mitOrt = weiter.filter((h) => h.ort);
 	if (!mitOrt.length) return true;
-	// Kurze Abstände (S-Bahn in der Stadt) sagen wenig: Es zählt der erste Halt mindestens 5 km weiter, sonst der letzte.
-	const naechster = mitOrt.find((h) => abstandKm(h.ort, haltOrt) >= RICHTUNG_AB_KM) ?? mitOrt.at(-1);
-	return abstandKm(naechster.ort, zielOrt) < abstandKm(haltOrt, zielOrt);
+	const d0 = abstandKm(haltOrt, zielOrt);
+	const dmin = Math.min(...mitOrt.map((h) => abstandKm(h.ort, zielOrt)));
+	return dmin < d0 - Math.min(NAEHER_KM, d0 / 2);
 }
 
 // Der neue Plan nach der Korrektur: die fertigen Abschnitte bis zur aktuellen Stelle, danach die neuen (Format von
