@@ -2,7 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, gebuchtLage} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
-import {gebuchtFortfuehren, suchPunkt, GNADENFRIST_MIN} from '../lib/gebucht.js';
+import {
+	gebuchtFortfuehren, suchPunkt, GNADENFRIST_MIN, SUCHEN_HOECHSTENS,
+	weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtAnkunft, gebuchtFertig, vergleich,
+} from '../lib/gebucht.js';
 
 // Gebucht: ICE 105 Stuttgart → Ulm (14:02–14:58), Umstieg 6 min, RE 4 Ulm → Biberach → Friedrichshafen (15:04–16:18).
 const T = (h, m) => new Date(Date.UTC(2027, 1, 3, h, m)).toISOString();
@@ -197,12 +200,12 @@ test('Auf der gebuchten Fahrt geblieben und gestrandet (abweichung -1 oder > bru
 	assert.equal(suchPunkt(null), null);
 });
 
-test('Gewechselt vor oder an der Bruchstelle: suchPunkt = {halt, ab}', () => {
-	const punkt = {halt: {id: U.id, name: U.name}, ab: T(15, 10)};
+test('Gewechselt vor oder an der Bruchstelle: suchPunkt = {index, halt, ab}', () => {
+	const punkt = {index: 1, halt: {id: U.id, name: U.name}, ab: T(15, 10)};
 	assert.deepEqual(suchPunkt(inUlm(12, um(15, 15))), punkt);
 	assert.deepEqual(suchPunkt(inStuttgart(12, um(15, 15))), punkt);
 	const re4 = laufRe4(3, {ziel: {ausfall: true, fehlt: true}});
-	assert.deepEqual(suchPunkt(inStuttgart(0, um(15, 50), {re4})), {halt: {id: B.id, name: B.name}, ab: T(15, 43)});
+	assert.deepEqual(suchPunkt(inStuttgart(0, um(15, 50), {re4})), {index: 1, halt: {id: B.id, name: B.name}, ab: T(15, 43)});
 });
 
 test('vorher.weiter und vorher.suchen bleiben erhalten', () => {
@@ -378,4 +381,206 @@ test('eine Abfahrt steht nur mit eigener Bestätigung fest: Ankunft des Anschlus
 	assert.equal(frist.umstiege[0].fest, true);
 	assert.equal(frist.umstiege[0].gehalten, false);
 	assert.equal(frist.bruch.offen, false);
+});
+
+// ---------- Weiterkommen ab der Bruchstelle, Ankunft und Vergleich ----------
+
+// Verbindungen ab Ulm, wie verbindungen() (lib/quellen.js) sie liefert: Halte als Name und ID.
+const Ld = {id: 'x_de:08425:1', name: 'Laupheim West'};
+const vAbschnitt = (zug, tripId, von, nach, planAb, planAn, versp = 0, mehr = {}) => ({
+	zug, tripId, fern: false, von: von.name, vonId: von.id, nach: nach.name, nachId: nach.id,
+	planAb, ab: plus(planAb, versp), planAn, an: plus(planAn, versp), ausfall: false, echtzeit: true, ...mehr,
+});
+// Fährt vor der Bruchstelle (15:10) ab, wäre sonst die früheste.
+const vZuFrueh = {abschnitte: [vAbschnitt('RE 4', 're4', U, F, T(15, 4), T(16, 18))]};
+const vDirekt = {abschnitte: [vAbschnitt('RE 5', 're5', U, F, T(15, 20), T(16, 30))]};
+// Mit Umstieg in Laupheim West (10 min), kommt früher an als der RE 5.
+const vUmstieg = {abschnitte: [vAbschnitt('RB 1', 'rb1', U, Ld, T(15, 30), T(15, 45)), vAbschnitt('RB 2', 'rb2', Ld, F, T(15, 55), T(16, 20))]};
+const vSpaet = {abschnitte: [vAbschnitt('RE 4', 're4b', U, F, T(16, 4), T(17, 19))]};
+const laufRb1 = (versp = 0, mehr = {}) => ({halte: [halt(U, null, T(15, 30), versp), halt(Ld, T(15, 45), null, versp)], ausfall: false, echtzeit: true, ...mehr});
+const laufRb2 = (versp = 0, mehr = {}) => ({halte: [halt(Ld, null, T(15, 55), versp), halt(F, T(16, 20), null, versp)], ausfall: false, echtzeit: true, ...mehr});
+
+const imZug = (z) => [z.zug, z.von.name, z.ab, z.nach.name, z.an];
+const punktUlm = {index: 1, halt: {id: U.id, name: U.name}, ab: T(15, 10)};
+const gewaehlt = () => weiterWaehlen([vSpaet, vDirekt, vZuFrueh, vUmstieg], punktUlm);
+
+test('weiterWaehlen nimmt die früheste Ankunft ab der Zeit', () => {
+	const w = gewaehlt();
+	assert.deepEqual(w.abschnitte.map(imZug), [['RB 1', 'Ulm Hbf', T(15, 30), 'Laupheim West', T(15, 45)], ['RB 2', 'Laupheim West', T(15, 55), 'Friedrichshafen Stadt', T(16, 20)]]);
+	assert.equal(w.ankunft, T(16, 20));
+	assert.deepEqual(w.fuer, {index: 1, halt: U.id, ab: T(15, 10)});
+	assert.deepEqual(w.abschnitte[0], {
+		zug: 'RB 1', tripId: 'rb1', von: {id: U.id, name: U.name}, nach: {id: Ld.id, name: Ld.name},
+		planAb: T(15, 30), ab: T(15, 30), planAn: T(15, 45), an: T(15, 45), quelleAb: 'transitous', quelleAn: 'transitous',
+		ausfall: false, haltFehlt: false, ersatz: null, fest: false, abFest: false,
+	});
+	assert.equal(w.unbestimmt, false);
+	assert.equal(w.angekommen, false);
+	// Ohne Echtzeit tragen die Zeiten „laut Fahrplan“.
+	const ohne = weiterWaehlen([{abschnitte: [vAbschnitt('RE 5', 're5', U, F, T(15, 20), T(16, 30), 0, {echtzeit: false})]}], punktUlm);
+	assert.deepEqual([ohne.abschnitte[0].quelleAb, ohne.abschnitte[0].quelleAn], ['fahrplan', 'fahrplan']);
+});
+
+test('weiterWaehlen ignoriert frühere Abfahrten, zählt aber die Verspätung', () => {
+	// Laut Fahrplan vor 15:10, mit +8 danach: noch erreichbar.
+	const spaeter = {abschnitte: [vAbschnitt('RE 4', 're4', U, F, T(15, 4), T(16, 18), 8)]};
+	assert.equal(weiterWaehlen([vDirekt, spaeter], punktUlm).abschnitte[0].ab, T(15, 12));
+	assert.equal(weiterWaehlen([vDirekt, vZuFrueh], punktUlm).abschnitte[0].zug, 'RE 5');
+	// Ein gemeldeter Ausfall wird nicht gewählt.
+	const aus = {abschnitte: [vAbschnitt('RB 1', 'rb1', U, Ld, T(15, 30), T(15, 45)), vAbschnitt('RB 2', 'rb2', Ld, F, T(15, 55), T(16, 20), 0, {ausfall: true})]};
+	assert.equal(weiterWaehlen([vDirekt, aus], punktUlm).abschnitte[0].zug, 'RE 5');
+});
+
+test('weiterWaehlen: leer → null', () => {
+	assert.equal(weiterWaehlen([], punktUlm), null);
+	assert.equal(weiterWaehlen(null, punktUlm), null);
+	assert.equal(weiterWaehlen([vZuFrueh, {abschnitte: []}], punktUlm), null);
+});
+
+test('weiterFortfuehren: Umstieg reißt → unbestimmt, feststehend wie bei der gebuchten Fahrt', () => {
+	// RB 1 kommt +12 (15:57), RB 2 fährt pünktlich 15:55.
+	const unterwegs = weiterFortfuehren(gewaehlt(), [laufRb1(12), laufRb2()], um(15, 50));
+	assert.equal(unterwegs.umstiege[0].stufe, 'nicht_erreichbar');
+	assert.equal(unterwegs.umstiege[0].fest, false);
+	assert.equal(unterwegs.unbestimmt, false);
+	const w = weiterFortfuehren(unterwegs, [laufRb1(12), laufRb2()], um(16, 0));
+	assert.deepEqual(w.umstiege[0], {bahnhof: {id: Ld.id, name: Ld.name}, planMin: 10, istMin: -2, stufe: 'nicht_erreichbar', gehalten: false, fest: true});
+	assert.equal(w.unbestimmt, true);
+	assert.equal(w.angekommen, false);
+	// Danach bleibt es dabei.
+	assert.equal(weiterFortfuehren(w, [laufRb1(), laufRb2()], um(16, 30)), w);
+});
+
+test('weiterFortfuehren: Ausfall → unbestimmt', () => {
+	const w = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2(0, {ausfall: true})], um(15, 20));
+	assert.equal(w.abschnitte[1].ausfall, true);
+	assert.equal(w.unbestimmt, true);
+	// Endet ein Zug unterwegs (Ausstieg fällt aus), ebenso.
+	const ziel = laufRb2();
+	ziel.halte[1] = {...ziel.halte[1], ausfall: true, fehlt: true};
+	assert.equal(weiterFortfuehren(gewaehlt(), [laufRb1(), ziel], um(16, 25)).unbestimmt, true);
+});
+
+test('weiterFortfuehren: angekommen, wenn die Ankunft des letzten Zugs und alle Umstiege feststehen', () => {
+	const unterwegs = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2(3)], um(16, 0));
+	assert.equal(unterwegs.ankunft, T(16, 23));
+	assert.equal(unterwegs.umstiege[0].gehalten, true);
+	assert.equal(unterwegs.angekommen, false);
+	const da = weiterFortfuehren(unterwegs, [laufRb1(), laufRb2(3)], um(16, 25));
+	assert.equal(da.angekommen, true);
+	assert.equal(da.unbestimmt, false);
+	assert.equal(da.ankunft, T(16, 23));
+	assert.equal(da.abschnitte[1].quelleAn, 'transitous');
+	assert.deepEqual(da.fuer, {index: 1, halt: U.id, ab: T(15, 10)});
+	// Ein Ergebnis bleibt, wie es ist.
+	assert.equal(weiterFortfuehren(da, [null, null], um(17, 0)), da);
+});
+
+test('weiterFortfuehren: ohne Zugläufe gilt das Bekannte, fest erst nach der Gnadenfrist', () => {
+	const w = weiterFortfuehren(gewaehlt(), [null, null], um(16, 25));
+	assert.equal(w.ankunft, T(16, 20));
+	assert.equal(w.angekommen, false);
+	assert.equal(w.umstiege[0].fest, false);
+	const spaet = weiterFortfuehren(w, [null, null], um(16, 20) + GNADENFRIST_MIN * 60000);
+	assert.equal(spaet.angekommen, true);
+	assert.equal(spaet.umstiege[0].gehalten, true);
+});
+
+// Die gebuchte Fahrt riss in Ulm (ab 15:10); man war in Ulm schon in den RE 5 gewechselt.
+const gerissen = () => inUlm(12, um(15, 15));
+const mitWeiter = (weiter, mehr = {}) => ({...gerissen(), weiter, suchen: 1, ...mehr});
+const angekommen = () => weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2()], um(16, 25));
+
+test('gebuchtAnkunft ohne Bruchstelle: Ankunft des letzten gebuchten Zugs, offen bis sie feststeht', () => {
+	assert.deepEqual(gebuchtAnkunft(ohneWechsel(0, um(16, 30))), {zeit: T(16, 18), quelle: 'transitous', unbestimmt: false, offen: false, eigenerWeg: false});
+	assert.deepEqual(gebuchtAnkunft(ohneWechsel(0, um(15, 30))), {zeit: T(16, 18), quelle: 'transitous', unbestimmt: false, offen: true, eigenerWeg: false});
+	// Nach einem Wechsel ebenso: Der gebuchte RE 4 kommt mit +7.
+	const e = inStuttgart(0, um(16, 30), {re4: laufRe4(7)});
+	assert.equal(e.bruch, null);
+	assert.deepEqual(gebuchtAnkunft(e), {zeit: T(16, 25), quelle: 'transitous', unbestimmt: false, offen: false, eigenerWeg: false});
+	assert.equal(gebuchtAnkunft(null), null);
+});
+
+test('gebuchtAnkunft mit Bruchstelle und Weiterkommen: dessen Ankunft', () => {
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(angekommen())), {zeit: T(16, 20), quelle: 'transitous', unbestimmt: false, offen: false, eigenerWeg: false});
+	const unterwegs = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2()], um(16, 0));
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(unterwegs)), {zeit: T(16, 20), quelle: 'transitous', unbestimmt: false, offen: true, eigenerWeg: false});
+	// Reißt das Weiterkommen, lässt sich die Ankunft nicht bestimmen.
+	const riss = weiterFortfuehren(gewaehlt(), [laufRb1(12), laufRb2()], um(16, 0));
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(riss)), {zeit: null, quelle: null, unbestimmt: true, offen: false, eigenerWeg: false});
+});
+
+test('gebuchtAnkunft mit Bruchstelle ohne Weiterkommen: unbestimmt nach der Suche, sonst offen', () => {
+	const leer = {zeit: null, quelle: null, unbestimmt: true, offen: false, eigenerWeg: false};
+	const kommt = {zeit: null, quelle: null, unbestimmt: false, offen: true, eigenerWeg: false};
+	assert.equal(SUCHEN_HOECHSTENS, 2);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {suchen: 2})), leer);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {suchen: 1, ohneSuche: true})), leer);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {suchen: 0, ohneSuche: true})), leer);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {suchen: 1})), kommt);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {suchen: 0})), kommt);
+});
+
+test('weiterGilt: nur zur festen Bruchstelle, für die es gesucht wurde', () => {
+	assert.equal(weiterGilt(mitWeiter(angekommen())), true);
+	assert.equal(weiterGilt(mitWeiter(null)), false);
+	// Gesucht für eine andere Zeit, einen anderen Halt oder eine andere Stelle: gilt nicht mehr, wird nicht gezählt.
+	for (const fuer of [{index: 1, halt: U.id, ab: T(15, 4)}, {index: 1, halt: B.id, ab: T(15, 10)}, {index: 0, halt: U.id, ab: T(15, 10)}]) {
+		const e = mitWeiter({...angekommen(), fuer});
+		assert.equal(weiterGilt(e), false);
+		assert.deepEqual(gebuchtAnkunft(e), {zeit: null, quelle: null, unbestimmt: false, offen: true, eigenerWeg: false});
+		assert.equal(vergleich(e, T(16, 40), false), null);
+	}
+	// Die Bruchstelle ist (wieder) offen oder verschwunden: Das Weiterkommen gilt nicht.
+	const offen = {...inUlm(12, um(14, 30)), weiter: angekommen(), suchen: 1};
+	assert.equal(weiterGilt(offen), false);
+	assert.equal(weiterGilt({...ohneWechsel(0, um(16, 30)), weiter: angekommen()}), false);
+});
+
+test('gebuchtAnkunft: Bruchstelle offen → offen; auf der gebuchten Fahrt gestrandet → eigener Weg', () => {
+	assert.deepEqual(gebuchtAnkunft(inUlm(12, um(14, 30))), {zeit: null, quelle: null, unbestimmt: false, offen: true, eigenerWeg: false});
+	// Ohne Wechsel an der Bruchstelle gestrandet: Der tatsächliche Weg ist die Antwort, es wird nicht gesucht.
+	assert.deepEqual(gebuchtAnkunft(ohneWechsel(12, um(15, 15))), {zeit: null, quelle: null, unbestimmt: false, offen: false, eigenerWeg: true});
+});
+
+test('gebuchtFertig: wenn die Ankunft feststeht oder die Obergrenze erreicht ist', () => {
+	const schluss = um(22, 18);
+	assert.equal(gebuchtFertig(ohneWechsel(0, um(15, 30)), um(15, 30), schluss), false);
+	assert.equal(gebuchtFertig(ohneWechsel(0, um(16, 30)), um(16, 30), schluss), true);
+	assert.equal(gebuchtFertig(mitWeiter(angekommen()), um(16, 25), schluss), true);
+	assert.equal(gebuchtFertig(mitWeiter(weiterFortfuehren(gewaehlt(), [laufRb1(12), laufRb2()], um(16, 0))), um(16, 0), schluss), true);
+	assert.equal(gebuchtFertig(mitWeiter(null, {suchen: 2}), um(15, 20), schluss), true);
+	assert.equal(gebuchtFertig(ohneWechsel(12, um(15, 15)), um(15, 15), schluss), true);
+	// Offen, aber die Obergrenze ist überschritten: fertig mit dem Bekannten.
+	const offen = mitWeiter(null, {suchen: 1});
+	assert.equal(gebuchtFertig(offen, um(20, 0), schluss), false);
+	assert.equal(gebuchtFertig(offen, schluss, schluss), false);
+	assert.equal(gebuchtFertig(offen, schluss + 1, schluss), true);
+});
+
+test('vergleich: nur nach Abweichung, mit beiden Ankünften; Differenz tatsächlich − gebucht', () => {
+	const e = mitWeiter(angekommen());
+	assert.deepEqual(vergleich(e, T(16, 40), false), {gebucht: T(16, 20), tatsaechlich: T(16, 40), diffMin: 20, angenommen: false});
+	assert.deepEqual(vergleich(e, T(16, 1), false), {gebucht: T(16, 20), tatsaechlich: T(16, 1), diffMin: -19, angenommen: false});
+	assert.deepEqual(vergleich(e, T(16, 20), true), {gebucht: T(16, 20), tatsaechlich: T(16, 20), diffMin: 0, angenommen: true});
+	// Ohne tatsächliche Ankunft, ohne feste gebuchte Ankunft oder unbestimmt: kein Vergleich.
+	assert.equal(vergleich(e, null, false), null);
+	assert.equal(vergleich(mitWeiter(weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2()], um(16, 0))), T(16, 40), false), null);
+	assert.equal(vergleich(mitWeiter(null, {suchen: 2}), T(16, 40), false), null);
+	// Ohne Bruchstelle, nach einem Wechsel: gegen die Ankunft des gebuchten RE 4.
+	assert.equal(vergleich(inStuttgart(0, um(16, 30), {re4: laufRe4(7)}), T(16, 0), false).diffMin, -25);
+	// Auf der gebuchten Fahrt geblieben: kein Vergleich.
+	assert.equal(vergleich(ohneWechsel(0, um(16, 30)), T(16, 18), false), null);
+	assert.equal(vergleich(ohneWechsel(12, um(15, 15)), T(17, 30), false), null);
+	assert.equal(vergleich(null, T(16, 40), false), null);
+});
+
+test('gebuchtAnkunft eines abgeschlossenen Eintrags (Obergrenze): nichts mehr offen, es gilt das Bekannte', () => {
+	// Weiterkommen noch unterwegs: dessen bekannte Ankunft.
+	const unterwegs = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2()], um(16, 0));
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(unterwegs, {fertig: true})), {zeit: T(16, 20), quelle: 'transitous', unbestimmt: false, offen: false, eigenerWeg: false});
+	// Ohne bekannte Zeit (Bruchstelle offen, keine Suche gekommen): unbestimmt.
+	const leer = {zeit: null, quelle: null, unbestimmt: true, offen: false, eigenerWeg: false};
+	assert.deepEqual(gebuchtAnkunft({...inUlm(12, um(14, 30)), fertig: true}), leer);
+	assert.deepEqual(gebuchtAnkunft(mitWeiter(null, {fertig: true})), leer);
 });

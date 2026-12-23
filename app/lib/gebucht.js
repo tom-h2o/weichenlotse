@@ -1,6 +1,6 @@
 // Die gebuchte Fahrt für den Rückblick: Die Runde führt sie bis zum Ende mit, mit ihren Zeiten, Umstiegen und der
 // Stelle, an der sie gerissen wäre (Bruchstelle). Rein: ohne Netz und Datenbank.
-import {abweichungVomGebuchten, umstiegLage} from './lage.js';
+import {abschnittLage, abweichungVomGebuchten, umstiegLage} from './lage.js';
 import {frageSchluessel} from './rueckfrage.js';
 import {minuten} from './zeit.js';
 
@@ -63,6 +63,19 @@ function zugFortfuehren(alt, neu, daten, jetzt) {
 	return {...z, fest, abFest};
 }
 
+// Ein Umstieg als Zeile, bewertet wie auf der Reiseseite (umstiegLage). Fest, wenn beide Seiten feststehen, nach denen
+// er beurteilt wird: die Ankunft davor und die Abfahrt danach. gehalten: nach der Antwort, sonst erst, wenn er feststeht.
+function umstiegZeile(p, n, jetzt, antwort = null) {
+	// Endet der Anschluss erst unterwegs, fährt er hier ab: Der Umstieg zählt nach seinem Puffer.
+	const u = umstiegLage(p, n.ersatz ? {...n, ausfall: false} : n, jetzt, 0, antwort);
+	const fest = p.fest && n.abFest;
+	return {
+		bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, p.planAn), istMin: u.pufferMin, stufe: u.stufeOhneTrend,
+		gehalten: antwort ? antwort === 'ja' : fest ? u.stufeOhneTrend !== 'nicht_erreichbar' : null,
+		fest,
+	};
+}
+
 // Der erste gebuchte Abschnitt, an dem die Fahrt nicht weitergegangen wäre. Offen, solange es nicht feststeht. Sie folgt
 // allein aus den Zeilen der Züge und Umstiege, damit beide immer dasselbe sagen.
 function bruchstelle(zuege, umstiege, jetzt) {
@@ -108,16 +121,7 @@ export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt})
 		const n = zuege[i + 1];
 		const a = zaehlt(i) ? antworten?.[frageSchluessel(n.zug, n.planAb)] : null;
 		const antwort = a === 'ja' || a === 'nein' ? a : null;
-		if (!antwort && umstiegWarFest(i)) return alt.umstiege[i];
-		// Endet der Anschluss erst unterwegs, fährt er hier ab: Der Umstieg zählt nach seinem Puffer.
-		const u = umstiegLage(p, n.ersatz ? {...n, ausfall: false} : n, jetzt, 0, antwort);
-		// Fest, wenn beide Seiten feststehen, nach denen er beurteilt wird: die Ankunft davor und die Abfahrt danach.
-		const fest = p.fest && n.abFest;
-		return {
-			bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, p.planAn), istMin: u.pufferMin, stufe: u.stufeOhneTrend,
-			gehalten: antwort ? antwort === 'ja' : fest ? u.stufeOhneTrend !== 'nicht_erreichbar' : null,
-			fest,
-		};
+		return !antwort && umstiegWarFest(i) ? alt.umstiege[i] : umstiegZeile(p, n, jetzt, antwort);
 	});
 	return {
 		zuege,
@@ -135,5 +139,116 @@ export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt})
 export function suchPunkt(eintrag) {
 	const b = eintrag?.bruch;
 	if (!b || b.offen || eintrag.abweichung < 0 || eintrag.abweichung > b.index) return null;
-	return {halt: b.bahnhof, ab: b.ab};
+	return {index: b.index, halt: b.bahnhof, ab: b.ab};
+}
+
+// ---------- Weiterkommen ab der Bruchstelle ----------
+
+// Je Reise höchstens eine Suche an der Bruchstelle plus eine Wiederholung, wenn die Quelle nicht antwortet.
+export const SUCHEN_HOECHSTENS = 2;
+const halt = (name, id) => ({id: id ?? null, name});
+const suchSchluessel = (punkt) => ({index: punkt.index, halt: punkt.halt?.id ?? punkt.halt?.name ?? null, ab: punkt.ab});
+
+// Die Verbindung, mit der man ab der Bruchstelle weitergekommen wäre: die früheste Ankunft unter den Verbindungen
+// (Format von verbindungen() in quellen.js), deren erster Zug nicht vor punkt.ab abfährt (mit Verspätung). Nach einer
+// Bruchstelle ist die Zugbindung aufgehoben: Das Ticket schränkt nicht ein. Gemeldete Ausfälle scheiden aus.
+// punkt: suchPunkt(eintrag); er steht in fuer, damit ein Weiterkommen für eine andere Bruchstelle nicht zählt.
+// Die Züge haben die Form der gebuchten (zugVon); ihre Umstiege bewertet erst weiterFortfuehren.
+export function weiterWaehlen(verbindungen, punkt) {
+	const ab = (a) => a.ab ?? a.planAb;
+	const an = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
+	const moeglich = (verbindungen ?? []).filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall)
+		&& ms(ab(v.abschnitte[0])) >= ms(punkt.ab));
+	const beste = moeglich.reduce((b, v) => !b || an(v) < an(b) ? v : b, null);
+	if (!beste) return null;
+	const abschnitte = beste.abschnitte.map((a) => {
+		const quelle = a.echtzeit ? 'transitous' : 'fahrplan';
+		return {
+			zug: a.zug, tripId: a.tripId ?? null, von: halt(a.von, a.vonId), nach: halt(a.nach, a.nachId),
+			planAb: a.planAb, ab: ab(a), planAn: a.planAn, an: a.an ?? a.planAn, quelleAb: quelle, quelleAn: quelle,
+			ausfall: false, haltFehlt: false, ersatz: null, fest: false, abFest: false,
+		};
+	});
+	return {fuer: suchSchluessel(punkt), abschnitte, umstiege: [], ankunft: abschnitte.at(-1).an, unbestimmt: false, angekommen: false};
+}
+
+// Führt das Weiterkommen eine Runde weiter, mit allen Zügen und Umstiegen, nach denselben Regeln wie die gebuchte
+// Fahrt (zugFortfuehren, umstiegZeile): Fest wird nur, was die Quelle dieser Runde als echt und vorbei bestätigt, sonst
+// nach der Gnadenfrist; was fest ist, bleibt. laeufe: Zuglauf je Abschnitt (zuglauf() in quellen.js) oder null.
+// unbestimmt: Ein Zug fällt laut Meldung aus (auch unterwegs oder ohne Halt am Ausstieg), oder ein Umstieg ist fest
+// gerissen. Dann gibt es keine weitere Suche: Eine Ankunft ließe sich nicht ehrlich bestimmen.
+// angekommen: Die Ankunft des letzten Zugs und alle Umstiege stehen fest. Danach bleibt das Weiterkommen, wie es ist.
+export function weiterFortfuehren(weiter, laeufe, jetzt) {
+	if (!weiter || weiter.unbestimmt || weiter.angekommen) return weiter;
+	const abschnitte = weiter.abschnitte.map((alt, i) => {
+		const neu = abschnittLage(alt, laeufe?.[i] ?? null, jetzt);
+		return zugFortfuehren(alt, zugVon(neu), Boolean(neu.gefunden), jetzt);
+	});
+	const umstiege = abschnitte.slice(0, -1).map((p, i) => weiter.umstiege?.[i]?.fest ? weiter.umstiege[i] : umstiegZeile(p, abschnitte[i + 1], jetzt));
+	const letzter = abschnitte.at(-1);
+	const unbestimmt = abschnitte.some((z) => z.ausfall || z.haltFehlt) || umstiege.some((u) => u.gehalten === false);
+	return {
+		...weiter, abschnitte, umstiege, ankunft: letzter.an, unbestimmt,
+		angekommen: !unbestimmt && letzter.fest && umstiege.every((u) => u.fest),
+	};
+}
+
+// Zählt das Weiterkommen des Eintrags? Nur an einer festen Bruchstelle, an der gesucht wird, und nur, wenn es für
+// genau diesen Suchpunkt gewählt wurde (gleiche Stelle, gleicher Halt, gleiche Zeit). Sonst gilt es als nicht da.
+export function weiterGilt(eintrag) {
+	const w = eintrag?.weiter, punkt = suchPunkt(eintrag);
+	if (!w?.fuer || !punkt) return false;
+	const s = suchSchluessel(punkt);
+	return w.fuer.index === s.index && w.fuer.halt === s.halt && w.fuer.ab === s.ab;
+}
+
+// ---------- Ankunft mit der gebuchten Fahrt und Vergleich ----------
+
+// Wann man mit der gebuchten Fahrt angekommen wäre: {zeit, quelle, unbestimmt, offen, eigenerWeg}.
+// - Ohne Bruchstelle: die Ankunft ihres letzten Zugs; offen, bis sie und alle Umstiege feststehen.
+// - Bruchstelle offen: offen.
+// - Bruchstelle fest, auf der gebuchten Fahrt geblieben (kein suchPunkt): eigenerWeg, der tatsächliche Weg ist die Antwort.
+// - Sonst die Ankunft des Weiterkommens (weiterGilt); unbestimmt, wenn es riss oder fiel aus. Ohne Weiterkommen:
+//   unbestimmt, wenn keine Suche mehr kommt (SUCHEN_HOECHSTENS erreicht, oder eintrag.ohneSuche: Tagesbudget aufgebraucht,
+//   Suche fand nichts), sonst offen.
+// Ist der Eintrag abgeschlossen (fertig, etwa nach der Obergrenze), ist nichts mehr offen: Es gilt das Bekannte, ohne
+// bekannte Zeit ist die Ankunft unbestimmt.
+export function gebuchtAnkunft(eintrag) {
+	if (!eintrag) return null;
+	const a = ankunftOhneAbschluss(eintrag);
+	if (!eintrag.fertig || !a.offen) return a;
+	return {...a, offen: false, unbestimmt: a.zeit == null};
+}
+
+function ankunftOhneAbschluss(eintrag) {
+	const leer = {zeit: null, quelle: null, unbestimmt: false, offen: false, eigenerWeg: false};
+	const b = eintrag.bruch;
+	if (!b) {
+		const letzter = eintrag.zuege.at(-1);
+		return {...leer, zeit: letzter.an, quelle: letzter.quelleAn, offen: !letzter.fest || eintrag.umstiege.some((u) => !u.fest)};
+	}
+	if (b.offen) return {...leer, offen: true};
+	if (!suchPunkt(eintrag)) return {...leer, eigenerWeg: true};
+	if (weiterGilt(eintrag)) {
+		const w = eintrag.weiter;
+		if (w.unbestimmt) return {...leer, unbestimmt: true};
+		return {...leer, zeit: w.ankunft, quelle: w.abschnitte.at(-1).quelleAn, offen: !w.angekommen};
+	}
+	const keineSucheMehr = Boolean(eintrag.ohneSuche) || (eintrag.suchen ?? 0) >= SUCHEN_HOECHSTENS;
+	return keineSucheMehr ? {...leer, unbestimmt: true} : {...leer, offen: true};
+}
+
+// Der Eintrag ist abgeschlossen, wenn die Ankunft mit der gebuchten Fahrt feststeht (angekommen, unbestimmt oder der
+// eigene Weg) oder die Obergrenze schluss (Zeitpunkt in ms) überschritten ist.
+export function gebuchtFertig(eintrag, jetzt, schluss) {
+	return jetzt > schluss || !(gebuchtAnkunft(eintrag)?.offen ?? false);
+}
+
+// Gebuchte gegen tatsächliche Ankunft: nur, wenn man von der gebuchten Fahrt abgewichen ist und beide Ankünfte
+// feststehen. diffMin = tatsächlich − gebucht (negativ: Durch das Umplanen war man früher da). angenommen: Die
+// tatsächliche Ankunft ist nur angenommen, nicht bestätigt.
+export function vergleich(eintrag, ankunft, angenommen) {
+	const g = gebuchtAnkunft(eintrag);
+	if (!g || eintrag.abweichung < 0 || !ankunft || g.offen || g.zeit == null) return null;
+	return {gebucht: g.zeit, tatsaechlich: ankunft, diffMin: minuten(ankunft, g.zeit), angenommen: Boolean(angenommen)};
 }

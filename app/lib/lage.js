@@ -40,8 +40,8 @@ const ms = (iso) => new Date(iso).getTime();
 // „Ich bin woanders“: Der Abschnitt beginnt dort, wo man laut eigener Korrektur ist. Zu ihm gibt es keinen Umstieg.
 const korrigiert = (reise, i) => Boolean(reise.abschnitte[i]?.korrektur);
 
-// Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf.
-function abschnittLage(a, lauf, jetzt, drin = false) {
+// Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf. Auch für das Weiterkommen im Rückblick (gebucht.js).
+export function abschnittLage(a, lauf, jetzt, drin = false) {
 	const halte = lauf?.halte ?? [];
 	const iAb = halte.findIndex((h) => gleicherHalt(h, a.von));
 	const iAn = halte.findIndex((h, i) => i > iAb && gleicherHalt(h, a.nach));
