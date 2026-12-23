@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
-import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN} from '../lib/woanders.js';
+import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
+	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
+	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -258,4 +260,286 @@ test('Korrektur am Bahnhof, dann „die nehme ich“ von dort: weiterhin kein Um
 	const l0 = berechne({reise: reise(), laeufe: laeufe(0), suchen: [{halt: H('C'), zeit: z(125), verbindungen: [{abschnitte: [leg('RB 8', 't8', false, 'C', 140, 'E', 170)]}]}], bahn: {}, verlauf: [], jetzt: t});
 	const rbC = [...l0.alternativen, ...l0.weitere].find((o) => o.abschnitte[0].zug === 'RB 8');
 	assert.ok(uebernehmen(reise(), l0, rbC).every((a) => !('korrektur' in a)));
+});
+
+// ---------- Task 3: Weiterfahrt, Fahrten suchen, Abrufe ----------
+
+// Eine Verbindung aus verbindungen(): Abschnitte [zug, tripId, fern, von, ab, nach, an].
+const vb = (...abschnitte) => ({abschnitte: abschnitte.map((a) => leg(...a))});
+const ankunftMin = (v) => (new Date(v.abschnitte.at(-1).an) - new Date(z(0))) / MIN;
+
+test('weiterAb: die früheste erlaubte Verbindung mit der Fahrt als erstem Zug', () => {
+	const schnellGesperrt = vb(['RE 4', 't4', false, 'A', 10, 'B', 40], ['ICE 9', 't9', true, 'B', 45, 'E', 90]);
+	const langsamErlaubt = vb(['RE 4', 't4', false, 'A', 10, 'B', 40], ['RB 3', 't3', false, 'B', 50, 'E', 130]);
+	const andereFahrt = vb(['RE 5', 't5', false, 'A', 12, 'E', 60]);
+	const erlaubt = (v) => !v.abschnitte.some((a) => a.fern);
+	assert.equal(weiterAb([schnellGesperrt, andereFahrt, langsamErlaubt], 't4', erlaubt), langsamErlaubt);
+	// Keine erlaubte: die schnellste überhaupt.
+	assert.equal(weiterAb([langsamErlaubt, schnellGesperrt], 't4', () => false), schnellGesperrt);
+	// Keine mit der Fahrt als erstem Zug.
+	assert.equal(weiterAb([andereFahrt], 't4', erlaubt), null);
+	assert.equal(weiterAb([], 't4', erlaubt), null);
+	// Mit ausgefallenem Abschnitt zählt sie nicht.
+	const ausfall = vb(['RE 4', 't4', false, 'A', 10, 'E', 50]);
+	ausfall.abschnitte[0].ausfall = true;
+	assert.equal(weiterAb([ausfall, langsamErlaubt], 't4', erlaubt), langsamErlaubt);
+});
+
+// Zuglauf A (Einstieg) – B – C – D – E, Ankunft je 30 min später.
+const laufAE = (mehr = {}) => ({tripId: 't4', zug: 'RE 4', fern: false, ...mehr,
+	halte: ['A', 'B', 'C', 'D', 'E'].map((k, i) => ({...H(k), planAn: z(i * 30), an: z(i * 30), planAb: z(i * 30 + 1), ab: z(i * 30 + 1), ausfall: false}))});
+
+test('ueberZuglauf: unter den nächsten Halten der mit der frühesten Ankunft am Ziel', async () => {
+	const gefragt = [];
+	const suchen = async (h, j) => {
+		gefragt.push(h.name);
+		if (h.name === 'Bahnhof B') return [vb(['ICE 9', 't9', true, 'B', 35, 'Z', 100])];
+		if (h.name === 'Bahnhof C') return [vb(['IC 2', 't2', true, 'C', 65, 'Z', 90]), vb(['RB 1', 'r1', false, 'C', 50, 'Z', 80])];
+		return [];
+	};
+	const r = await ueberZuglauf(laufAE(), 0, suchen);
+	assert.equal(UEBER_ZUGLAUF_MAX, 2);
+	assert.deepEqual(gefragt, ['Bahnhof B', 'Bahnhof C']);
+	// Ab C fährt der RB 1 vor der Ankunft des Zugs dort ab (an C: 60): Er zählt nicht.
+	assert.equal(r.bisIndex, 2);
+	assert.equal(ankunftMin(r.verbindung), 90);
+});
+
+test('ueberZuglauf: bleibt man in der Fahrt sitzen, zählt die Verbindung auch vor ihrer Ankunft', async () => {
+	const r = await ueberZuglauf(laufAE(), 0, async (h) => h.name === 'Bahnhof B'
+		? [vb(['RE 4', 't4', false, 'B', 31, 'D', 90], ['RB 1', 'r1', false, 'D', 95, 'Z', 120])] : []);
+	assert.equal(r.bisIndex, 1);
+	assert.equal(r.verbindung.abschnitte[0].tripId, 't4');
+});
+
+test('ueberZuglauf: ohne Ergebnis bis zum Endhalt, höchstens max Suchen, ohne Halt danach null', async () => {
+	let n = 0;
+	const leer = async () => { n += 1; return []; };
+	assert.deepEqual(await ueberZuglauf(laufAE(), 1, leer), {bisIndex: 4, verbindung: null});
+	assert.equal(n, 2);
+	n = 0;
+	assert.deepEqual(await ueberZuglauf(laufAE(), 0, leer, 1), {bisIndex: 4, verbindung: null});
+	assert.equal(n, 1);
+	// Ausgefallene Halte werden nicht abgesucht; der Endhalt ist der letzte, der nicht ausfällt.
+	const l = laufAE();
+	l.halte[1].ausfall = true;
+	l.halte[4].ausfall = true;
+	const gefragt = [];
+	assert.deepEqual(await ueberZuglauf(l, 0, async (h) => { gefragt.push(h.name); return []; }), {bisIndex: 3, verbindung: null});
+	assert.deepEqual(gefragt, ['Bahnhof C', 'Bahnhof D']);
+	assert.equal(await ueberZuglauf(laufAE(), 4, leer), null);
+	assert.equal(await ueberZuglauf(laufAE(), -1, leer), null);
+});
+
+test('einstiegIm: nach Ort und Planabfahrt, sonst nach dem Halt', () => {
+	const k = {ort: ULM, planAb: z(60)};
+	assert.equal(einstiegIm(lauf([STUTTGART, 0], [ULM, 60], [FRIEDRICHSHAFEN, 120]), k, ULM), 1);
+	// Ohne Koordinaten: über die Halt-Kennung.
+	assert.equal(einstiegIm(laufAE(), {planAb: z(99)}, null, H('C')), 2);
+	assert.equal(einstiegIm(laufAE(), {planAb: z(99)}, null, null), -1);
+});
+
+test('erlaubtFuer: dieselbe Ticketprüfung wie die Alternativen der Lage', () => {
+	const r = reise();
+	const l = lageUm(r, 125);
+	const fern = vb(['ICE 9', 't9', true, 'C', 130, 'E', 170]);
+	const nah = vb(['RE 7', 't7', false, 'C', 130, 'E', 175]);
+	// Sparpreis bis C, man ist in C: hinter dem Ticketziel, ein Fernzug ist ohne Ticket.
+	assert.deepEqual(erlaubtFuer(r, l)(fern), {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'});
+	assert.deepEqual(erlaubtFuer(r, l)(nah), {erlaubt: true, vermerk: null});
+	// Ticket bis zum Ziel, Zugbindung gilt.
+	const bisE = reise(false);
+	assert.equal(erlaubtFuer(bisE, lageUm(bisE, 30))(vb(['ICE 9', 't9', true, 'B', 70, 'E', 150])).erlaubt, false);
+	// Flexpreis: frei.
+	const flex = reise(false, 'flexpreis');
+	assert.equal(erlaubtFuer(flex, lageUm(flex, 30))(vb(['ICE 9', 't9', true, 'B', 70, 'E', 150])).erlaubt, true);
+});
+
+test('neuerAbschnitt: Format von uebernehmen, aus der Suche und aus einer Option', () => {
+	const erwartet = {zug: 'RE 7', fern: false, tripId: 't7', von: H('C'), nach: H('E'), planAb: z(130), planAn: z(175),
+		gleisAb: null, gleisAn: null, aufTicket: false, gewaehlt: true};
+	assert.deepEqual(neuerAbschnitt(leg('RE 7', 't7', false, 'C', 130, 'E', 175)), erwartet);
+	assert.deepEqual(neuerAbschnitt({zug: 'RE 7', fern: false, tripId: 't7', von: H('C'), nach: H('E'), planAb: z(130), ab: z(131), planAn: z(175), an: z(176)}), erwartet);
+});
+
+// Eine Quelle zum Zählen: Antworten je Art, jede Abfrage wird gemerkt.
+function quelle({eintraege = [], laeufe: laeufeJe = {}, halt = null, suchen = () => []} = {}) {
+	const abrufe = [];
+	return {
+		abrufe,
+		abfahrten: async (haltId, ab) => { abrufe.push(['abfahrten', haltId]); return eintraege; },
+		zuglauf: async (tripId) => { abrufe.push(['zuglauf', tripId]); return laeufeJe[tripId]; },
+		haltSuchen: async (name) => { abrufe.push(['haltSuchen', name]); return halt; },
+		verbindungen: async (vonId, zeit) => { abrufe.push(['verbindungen', vonId]); return suchen(vonId, zeit); },
+	};
+}
+const SZ = {id: 'x_de:08111:6115', name: 'Stuttgart Hbf'};
+const FN = {id: 'x_de:08435:7', name: 'Friedrichshafen Stadt'};
+const abfahrt = (tripId, ab, richtung, zug = 'RE 4') => ({zug, nummer: null, tripId, richtung, ab: z(ab), planAb: z(ab), ausfall: false, ort: STUTTGART});
+// Zuglauf über Stuttgart (Planabfahrt dort ab) zu den weiteren Orten.
+const laufUeber = (ab, ...weiter) => ({zug: 'RE 4', fern: false, ausfall: false,
+	halte: [{...SZ, ort: STUTTGART, planAb: z(ab), ab: z(ab)}, ...weiter.map(([name, ort], i) => ({id: null, name, ort, planAn: z(ab + 60 * (i + 1)), an: z(ab + 60 * (i + 1))}))]});
+const zurFN = (ab) => laufUeber(ab, ['Ulm Hbf', ULM], ['Friedrichshafen Stadt', FRIEDRICHSHAFEN]);
+const zurueck = (ab) => laufUeber(ab, ['Heilbronn Hbf', HEILBRONN]);
+
+test('fahrtenSuchen: RE 4 im Takt – nur die Fahrt im Fenster in Richtung Ziel', async () => {
+	const q = quelle({
+		// Vor 150 min Richtung Ziel (längst hinter Ulm), vor 20 min Richtung Ziel, vor 5 min in Gegenrichtung.
+		eintraege: [abfahrt('alt', -150, 'Friedrichshafen Stadt'), abfahrt('hin', -20, 'Friedrichshafen Stadt'), abfahrt('her', -5, 'Heilbronn Hbf')],
+		laeufe: {hin: zurFN(-20), her: zurueck(-5)},
+	});
+	const f = await fahrtenSuchen(q, {eingabe: 're4', halt: SZ, ziel: {...FN, ort: FRIEDRICHSHAFEN}, seit: jetzt - 90 * MIN, jetzt});
+	assert.deepEqual(f.map((k) => [k.tripId, k.geprueft]), [['hin', true]]);
+	assert.ok(f[0].lauf.halte.length);
+	assert.equal(ZUGLAEUFE_MAX, 2);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['abfahrten', 'zuglauf', 'zuglauf']);
+});
+
+test('fahrtenSuchen: gleiche Richtung teilt den Zuglauf, mehr als zwei werden nicht geholt', async () => {
+	const q = quelle({
+		eintraege: [abfahrt('a', -80, 'Friedrichshafen Stadt'), abfahrt('b', -20, 'Friedrichshafen Stadt'), abfahrt('c', -10, 'Heilbronn Hbf'),
+			abfahrt('d', -30, 'Ulm Hbf'), abfahrt('e', -85, 'Tübingen Hbf')],
+		laeufe: {b: zurFN(-20), c: zurueck(-10)},
+	});
+	const f = await fahrtenSuchen(q, {eingabe: 'RE 4', halt: SZ, ziel: {...FN, ort: FRIEDRICHSHAFEN}, seit: jetzt - 90 * MIN, jetzt});
+	// Geholt wird für die Fahrten nahe an jetzt: c (Gegenrichtung) und b. a fährt wie b (gleiche Richtung), d endet an einem
+	// späteren Halt von b. e lässt sich nicht mehr prüfen und bleibt zur Wahl.
+	assert.deepEqual(f.map((k) => [k.tripId, k.geprueft]), [['e', false], ['a', true], ['d', true], ['b', true]]);
+	assert.deepEqual(q.abrufe.filter((a) => a[0] === 'zuglauf').map((a) => a[1]), ['c', 'b']);
+	assert.ok(f.find((k) => k.tripId === 'b').lauf.halte.length);
+	assert.equal(f.find((k) => k.tripId === 'a').lauf, null);
+});
+
+test('fahrtenSuchen: Ort des Ziels aus dem Zuglauf, sonst einmal über den Namen', async () => {
+	const eintraege = [abfahrt('hin', -20, 'Friedrichshafen Stadt')];
+	// Das Ziel steht im Zuglauf: keine Suche nach dem Namen.
+	let q = quelle({eintraege, laeufe: {hin: zurFN(-20)}});
+	assert.equal((await fahrtenSuchen(q, {eingabe: 'RE 4', halt: SZ, ziel: FN, seit: jetzt - 90 * MIN, jetzt})).length, 1);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['abfahrten', 'zuglauf']);
+	// Nicht im Zuglauf: einmal haltSuchen. Die Gegenrichtung fällt dann heraus.
+	q = quelle({eintraege: [abfahrt('her', -5, 'Heilbronn Hbf')], laeufe: {her: zurueck(-5)}, halt: {...FN, ort: FRIEDRICHSHAFEN}});
+	assert.deepEqual(await fahrtenSuchen(q, {eingabe: 'RE 4', halt: SZ, ziel: FN, seit: jetzt - 90 * MIN, jetzt}), []);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['abfahrten', 'zuglauf', 'haltSuchen']);
+	// Kein Treffer an der Tafel: kein Zuglauf.
+	q = quelle({eintraege});
+	assert.deepEqual(await fahrtenSuchen(q, {eingabe: 'ICE 5', halt: SZ, ziel: FN, seit: jetzt - 90 * MIN, jetzt}), []);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['abfahrten']);
+});
+
+const fahrt = {zug: 'RE 4', tripId: 't4', planAb: z(1), ab: z(3), ort: null};
+const erlaubtAlle = () => ({erlaubt: true});
+
+test('weiterMitFahrt: die Suche ab dem Halt liefert die Fahrt als ersten Zug', async () => {
+	const q = quelle({suchen: () => [vb(['RE 4', 't4', false, 'A', 1, 'C', 60], ['RB 1', 'r1', false, 'C', 70, 'Z', 100])]});
+	const neue = await weiterMitFahrt(q, {fahrt, halt: H('A'), lauf: null, erlaubt: erlaubtAlle});
+	assert.deepEqual(neue.map((a) => [a.zug, a.von.name, a.nach.name]), [['RE 4', 'Bahnhof A', 'Bahnhof C'], ['RB 1', 'Bahnhof C', 'Bahnhof Z']]);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['verbindungen']);
+});
+
+test('weiterMitFahrt: sonst über den Zuglauf, bis zum Halt mit der frühesten Ankunft', async () => {
+	const q = quelle({laeufe: {t4: laufAE()}, suchen: (von) => von === H('A').id ? [vb(['ICE 9', 't9', true, 'A', 20, 'Z', 80])]
+		: von === H('B').id ? [vb(['RE 4', 't4', false, 'B', 31, 'C', 60], ['IC 2', 'i2', true, 'C', 65, 'Z', 95])]
+		: [vb(['RB 1', 'r1', false, 'C', 70, 'Z', 120])]});
+	const neue = await weiterMitFahrt(q, {fahrt, halt: H('A'), lauf: null, erlaubt: erlaubtAlle});
+	// Ab B bleibt man im RE 4 bis C: ein Abschnitt RE 4 von A bis C, dann der IC.
+	assert.deepEqual(neue.map((a) => [a.zug, a.von.name, a.nach.name, a.planAb, a.planAn]),
+		[['RE 4', 'Bahnhof A', 'Bahnhof C', z(1), z(60)], ['IC 2', 'Bahnhof C', 'Bahnhof Z', z(65), z(95)]]);
+	assert.deepEqual(q.abrufe.map((a) => a[0]), ['verbindungen', 'zuglauf', 'verbindungen', 'verbindungen']);
+	// Ohne Ergebnis: die Fahrt bis zu ihrem Endhalt.
+	const leer = quelle({laeufe: {t4: laufAE()}});
+	const bisEnde = await weiterMitFahrt(leer, {fahrt, halt: H('A'), lauf: laufAE(), erlaubt: erlaubtAlle});
+	assert.deepEqual(bisEnde.map((a) => [a.zug, a.tripId, a.von.name, a.nach.name, a.planAn]), [['RE 4', 't4', 'Bahnhof A', 'Bahnhof E', z(120)]]);
+	assert.deepEqual(leer.abrufe.map((a) => a[0]), ['verbindungen', 'verbindungen', 'verbindungen']);
+	// Einstieg nicht im Zuglauf: null, kein leerer Plan.
+	assert.equal(await weiterMitFahrt(quelle(), {fahrt: {...fahrt, planAb: z(99), ab: z(99)}, halt: H('Q'), lauf: laufAE(), erlaubt: erlaubtAlle}), null);
+});
+
+function messenFake(antworten = {}) {
+	const gemessen = [];
+	return {gemessen, messen: async (fn) => {
+		gemessen.push(fn);
+		try { return {ok: true, ms: 1, daten: await fn('signal')}; } catch (e) { return {ok: false, ms: 1, fehler: e.message, status: 503}; }
+	}};
+}
+
+test('korrekturQuelle: alles über messen, Suchen aufs Tagesbudget, Fehler werfen', async () => {
+	const {gemessen, messen} = messenFake();
+	let gezaehlt = 0;
+	const aufrufe = [];
+	const q = korrekturQuelle({
+		messen, suchenZaehlen: async (n) => { gezaehlt += n; },
+		abfahrten: async (h, ab, s) => { aufrufe.push(['abfahrten', h, ab, s]); return []; },
+		zuglauf: async (t, s) => { aufrufe.push(['zuglauf', t, s]); return {halte: []}; },
+		haltSuchen: async (n, s) => { aufrufe.push(['haltSuchen', n, s]); return null; },
+		verbindungen: async (von, nach, zeit, anzahl, s) => { aufrufe.push(['verbindungen', von, nach, zeit, anzahl, s]); throw new Error('HTTP 503'); },
+	}, H('E'));
+	assert.equal(q.rest, KORREKTUR_ABRUFE_MAX);
+	assert.equal(KORREKTUR_ABRUFE_MAX, 6);
+	await q.abfahrten('h', 5);
+	await q.zuglauf('t');
+	await q.haltSuchen('n');
+	await assert.rejects(q.verbindungen('v', 7), QuelleFehler);
+	assert.deepEqual(aufrufe, [['abfahrten', 'h', 5, 'signal'], ['zuglauf', 't', 'signal'], ['haltSuchen', 'n', 'signal'],
+		['verbindungen', 'v', H('E').id, 7, 6, 'signal']]);
+	assert.equal(gemessen.length, 4);
+	assert.equal(gezaehlt, 1);
+	assert.equal(q.rest, 2);
+	await q.zuglauf('t');
+	await q.zuglauf('t');
+	// Mehr als erlaubt: kein Abruf mehr.
+	await assert.rejects(q.zuglauf('t'), QuelleFehler);
+	assert.equal(gemessen.length, 6);
+});
+
+test('Abrufe je Korrektur: höchstens 6, auch im ungünstigsten Fall', async () => {
+	const {gemessen, messen} = messenFake();
+	const roh = quelle({
+		eintraege: [abfahrt('hin', -20, 'Friedrichshafen Stadt'), abfahrt('her', -5, 'Heilbronn Hbf')],
+		// Das Ziel steht in keinem Zuglauf, die Suche ab dem Einstieg kennt die Fahrt nicht.
+		laeufe: {hin: laufUeber(-20, ['Ulm Hbf', ULM], ['Ravensburg', '47.78,9.61']), her: zurueck(-5)},
+		halt: {...FN, ort: FRIEDRICHSHAFEN},
+	});
+	const q = korrekturQuelle({messen, suchenZaehlen: async () => {}, abfahrten: roh.abfahrten, zuglauf: roh.zuglauf, haltSuchen: roh.haltSuchen,
+		verbindungen: async (von) => roh.verbindungen(von)}, FN);
+	const f = await fahrtenSuchen(q, {eingabe: 'RE 4', halt: SZ, ziel: FN, seit: jetzt - 90 * MIN, jetzt});
+	assert.deepEqual(f.map((k) => k.tripId), ['hin']);
+	const neue = await weiterMitFahrt(q, {fahrt: f[0], halt: SZ, lauf: f[0].lauf, erlaubt: erlaubtAlle});
+	assert.deepEqual(neue.map((a) => [a.zug, a.nach.name]), [['RE 4', 'Ravensburg']]);
+	assert.equal(gemessen.length, 6);
+	assert.deepEqual(roh.abrufe.map((a) => a[0]), ['abfahrten', 'zuglauf', 'zuglauf', 'haltSuchen', 'verbindungen', 'verbindungen']);
+});
+
+test('korrekturAntwort: „ja“ nur, wenn die Korrektur genau den gefragten Zug nennt', () => {
+	const plan = [{zug: 'ICE 1', planAb: z(2), tripId: 't1'}, {zug: 'RE 2', planAb: z(135), tripId: 't2'}];
+	const frage = {schluessel: `RE 2@${z(135)}`, art: 'umstieg', zug: 'RE 2'};
+	assert.equal(korrekturAntwort(frage, {plan}, {zug: 'RE 2', planAb: z(135), tripId: 't2'}), 'ja');
+	// Gleiche Fahrt unter anderem Namen (Suche: Zugnummer in Klammern).
+	assert.equal(korrekturAntwort(frage, {plan}, {zug: 'RE2 (4711)', planAb: z(135), tripId: 't2'}), 'ja');
+	// Derselbe Zugname eine Stunde später: nein.
+	assert.equal(korrekturAntwort(frage, {plan}, {zug: 'RE 2', planAb: z(195), tripId: 't2b'}), 'nein');
+	assert.equal(korrekturAntwort(frage, {plan}, {zug: 'RE 7', planAb: z(140), tripId: 't7'}), 'nein');
+	// Frage nach der Weiterfahrt: deren Zug steht in der gemerkten Wahl.
+	const weiter = {schluessel: `IC 5@${z(150)}`, art: 'weiter', zug: 'IC 5'};
+	const fragen = {[weiter.schluessel]: {art: 'weiter', zug: 'IC 5', wahl: {abschnitte: [{zug: 'IC 5', tripId: 'i5'}]}}};
+	assert.equal(korrekturAntwort(weiter, {plan, fragen}, {zug: 'IC 5', planAb: z(151), tripId: 'i5'}), 'ja');
+	assert.equal(korrekturAntwort(weiter, {plan, fragen}, {zug: 'IC 6', planAb: z(150), tripId: 'i6'}), 'nein');
+	assert.equal(korrekturAntwort(null, {plan}, {zug: 'RE 2'}), null);
+});
+
+test('bahnhofVerbindungen: ohne Ausfall, Flix und schon Abgefahrenes; Kennung je Zugfolge', () => {
+	const ok = vb(['RE 7', 't7', false, 'C', 40, 'E', 90]);
+	const weg = vb(['RE 8', 't8', false, 'C', -10, 'E', 70]);
+	const flix = vb(['FLX 10', 'f1', true, 'C', 45, 'E', 80]);
+	const aus = vb(['RE 9', 't9', false, 'C', 50, 'E', 95]);
+	aus.abschnitte[0].ausfall = true;
+	assert.deepEqual(bahnhofVerbindungen([weg, ok, flix, aus, {abschnitte: []}], jetzt), [ok]);
+	assert.equal(verbindungKennung(vb(['RE 7', 't7', false, 'C', 40, 'D', 60], ['RB 1', 'r1', false, 'D', 65, 'E', 90])), `t7+r1@${z(40)}`);
+});
+
+test('haltEingabe: gekürzt, ohne Id kein Halt', () => {
+	assert.deepEqual(haltEingabe('  x_de:1:2 ', ' Ulm Hbf '), {id: 'x_de:1:2', name: 'Ulm Hbf'});
+	assert.equal(haltEingabe('', 'Ulm'), null);
+	assert.equal(haltEingabe(null, null), null);
+	assert.equal(haltEingabe('a'.repeat(500), 'b'.repeat(500)).id.length, 200);
+	assert.equal([...haltEingabe('x', 'ü'.repeat(500)).name].length, 80);
 });

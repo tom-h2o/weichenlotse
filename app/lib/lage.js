@@ -157,11 +157,26 @@ export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator n
 export const PRUEFEN_PUSH = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.';
 const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 
+// Wo das Ticket im Plan gilt, von der aktuellen Stelle aus. plan: der Plan aus planLage (oder einer Lage).
+export function ticketImPlan(reise, plan, iAktuell) {
+	const ticket = reise.ticket;
+	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, reise.zielHalt);
+	const iTicketEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
+	const hinterTicketziel = !ticketBisZiel && (iTicketEnde < 0
+		? plan.slice(iAktuell).every((p) => !p.aufTicket)
+		: iAktuell > iTicketEnde);
+	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
+	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
+	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
+	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
+	return {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart};
+}
+
 // Welche Züge einer Option das Ticket erlaubt.
 // vorTicketstart: Man ist noch auf dem angehängten Stück vor dem Ticket (eigener Fahrschein).
 // freiNachVerpassen: Bahnhof eines geschützten Anschlusses, der gefährdet oder nicht erreichbar ist. Was dort
 // erst mit aufgehobener Zugbindung erlaubt wäre, ist frei, sobald der Anschluss verpasst ist, vorher nicht (Q22).
-function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
+export function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
 	if (!freiNachVerpassen || !gleicherHalt(opt.ausstieg, freiNachVerpassen)) return ticketErlaubt(opt, rechte);
 	if (!ticketErlaubt(opt, rechte).erlaubt && ticketErlaubt(opt, {...rechte, ticketstand: 'aufgehoben'}).erlaubt) return {erlaubt: false, vermerk: FREI_NACH_VERPASSEN};
 	return ticketErlaubt(opt, rechte);
@@ -470,16 +485,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
 	const ticket = reise.ticket;
 	const zielHalt = reise.zielHalt;
-	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
-	const iTicketEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
+	const {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart} = ticketImPlan(reise, plan, iAktuell);
 	const ticketZug = plan[iTicketEnde] ?? null;
-	const hinterTicketziel = !ticketBisZiel && (iTicketEnde < 0
-		? plan.slice(iAktuell).every((p) => !p.aufTicket)
-		: iAktuell > iTicketEnde);
-	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
-	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
-	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
-	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
 	const ungeschuetzt = iTicketStart > 0 && ((iBruch >= 0 && iBruch < iTicketStart) || (planAusfall && iAktuell < iTicketStart));
 	const bruchVorTicketziel = !ungeschuetzt && ((iBruch >= 0 && (ticketBisZiel || iTicketEnde < 0 || iBruch < iTicketEnde))
 		|| (planAusfall && (ticketBisZiel || iTicketEnde < 0 || iAktuell <= iTicketEnde)));

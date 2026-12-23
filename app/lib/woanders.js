@@ -1,7 +1,7 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
-import {zugSchluessel} from './rueckfrage.js';
-import {abweichungVomGebuchten} from './lage.js';
+import {zugSchluessel, frageSchluessel} from './rueckfrage.js';
+import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL} from './lage.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
 export const FENSTER_VOR_MIN = 10;
@@ -44,21 +44,29 @@ export function kandidaten(eintraege, eingabe, {seit, jetzt}) {
 		.sort((a, b) => abfahrt(a) - abfahrt(b));
 }
 
+// Der Einstieg im Zuglauf: unter den Halten mit derselben Planabfahrt wie die Abfahrt der nächstgelegene. Liegt keiner
+// davon nah, der nächstgelegene überhaupt. Ohne Koordinaten der Halt mit derselben Planabfahrt, sonst der gleiche Halt
+// (halt). Nicht zu finden: -1.
+export function einstiegIm(lauf, kandidat, haltOrt, halt = null) {
+	const halte = lauf?.halte ?? [];
+	const weit = halte.map((h) => h.ort && haltOrt ? abstandKm(h.ort, haltOrt) : Infinity);
+	const naechste = (stellen) => stellen.reduce((best, j) => best < 0 || weit[j] < weit[best] ? j : best, -1);
+	const alle = [...halte.keys()];
+	let i = naechste(alle.filter((j) => halte[j].planAb && ms(halte[j].planAb) === ms(kandidat?.planAb)));
+	if (i < 0 || (halte[i].ort && weit[i] > EINSTIEG_NAH_KM)) {
+		i = naechste(alle);
+		if (!(weit[i] < Infinity)) i = halt ? halte.findIndex((h) => (halt.id && h.id === halt.id) || gleicherHalt(h, halt)) : -1;
+	}
+	return i;
+}
+
 // Fährt der Zug vom Einstieg Richtung Ziel? Der nächste Halt muss näher am Ziel liegen als der Einstieg.
 // lauf: Ergebnis von zuglauf. Ohne Koordinaten lässt sich das nicht sagen: true.
 export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (!haltOrt || !zielOrt) return true;
 	const halte = lauf?.halte ?? [];
-	// Der Einstieg im Zuglauf: unter den Halten mit derselben Planabfahrt der nächstgelegene. Liegt keiner davon nah,
-	// der nächstgelegene überhaupt.
-	const weit = halte.map((h) => h.ort ? abstandKm(h.ort, haltOrt) : Infinity);
-	const naechste = (stellen) => stellen.reduce((best, j) => best < 0 || weit[j] < weit[best] ? j : best, -1);
-	const alle = [...halte.keys()];
-	let i = naechste(alle.filter((j) => halte[j].planAb && ms(halte[j].planAb) === ms(kandidat.planAb)));
-	if (i < 0 || (halte[i].ort && weit[i] > EINSTIEG_NAH_KM)) {
-		i = naechste(alle);
-		if (!(weit[i] < Infinity)) return true;
-	}
+	const i = einstiegIm(lauf, kandidat, haltOrt);
+	if (i < 0) return true;
 	const weiter = halte.slice(i + 1);
 	if (!weiter.length) return false;
 	const naechster = weiter.find((h) => h.ort);
@@ -93,4 +101,174 @@ export function zurueckAnbieten(reise, lage) {
 	const d = abweichungVomGebuchten(reise.abschnitte, ursprung);
 	if (d < 0) return true;
 	return gleicherHalt(ursprung[Math.min(d, k)]?.von, reise.abschnitte[k].von);
+}
+
+// ---------- Weiterfahrt und Abrufe einer Korrektur ----------
+
+// Höchstens so viele Zugläufe zur Richtung, so viele Suchen an den Halten der Fahrt, so viele Abrufe je Korrektur:
+// 1 Abfahrten + 2 Zugläufe (+ 1 Ort des Ziels) + 1 Suche ab dem Einstieg + 2 Suchen an Halten der Fahrt.
+export const ZUGLAEUFE_MAX = 2;
+export const UEBER_ZUGLAUF_MAX = 2;
+export const KORREKTUR_ABRUFE_MAX = 6;
+const ankunft = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
+const frueher = (...zeiten) => Math.min(...zeiten.filter(Boolean).map(ms));
+
+// Ein Abschnitt im Format von uebernehmen: aus verbindungen() (von/vonId) oder aus einer Option der Lage (von als Halt).
+export function neuerAbschnitt(a) {
+	const halt = (h, id) => h && typeof h === 'object' ? {id: h.id ?? null, name: h.name} : {id: id ?? null, name: h};
+	return {
+		zug: a.zug, fern: Boolean(a.fern), tripId: a.tripId ?? null, von: halt(a.von, a.vonId), nach: halt(a.nach, a.nachId),
+		planAb: a.planAb, planAn: a.planAn, gleisAb: null, gleisAn: null, aufTicket: false, gewaehlt: true,
+	};
+}
+
+// Was das Ticket an einer Verbindung (Format von verbindungen()) erlaubt: dieselbe Prüfung, mit der berechne die
+// Alternativen markiert, mit dem Stand der Zugbindung dieser Lage. {erlaubt, vermerk}
+export function erlaubtFuer(reise, lage) {
+	const {hinterTicketziel, vorTicketstart} = ticketImPlan(reise, lage.plan, lage.aktuell);
+	const rechte = {ticket: reise.ticket, zielHalt: reise.zielHalt, hinterTicketziel, vorTicketstart, ticketstand: lage.ticket?.zustand ?? 'gilt'};
+	return (v) => erlaubnis({ausstieg: null, abschnitte: v.abschnitte.map(neuerAbschnitt)}, rechte);
+}
+
+// Die Weiterfahrt ab der Fahrt: unter den Verbindungen, deren erster Zug die Fahrt ist, die früheste, die das Ticket
+// erlaubt, sonst die früheste überhaupt. Ohne solche Verbindung null. erlaubt(v): Wahrheitswert oder {erlaubt}.
+export function weiterAb(verbindungen, tripId, erlaubt) {
+	const passend = (verbindungen ?? [])
+		.filter((v) => v.abschnitte?.[0]?.tripId === tripId && !v.abschnitte.some((a, i) => a.ausfall || (i > 0 && istFlix(a.zug))))
+		.sort((a, b) => ankunft(a) - ankunft(b));
+	const gilt = (v) => { const e = erlaubt(v); return typeof e === 'object' ? Boolean(e?.erlaubt) : Boolean(e); };
+	return passend.find(gilt) ?? passend[0] ?? null;
+}
+
+// Kennt die Suche ab dem Einstieg die Fahrt nicht als ersten Zug (sie wird überholt), fährt man mit ihr bis zu einem
+// ihrer nächsten Halte und sucht von dort. Es gilt der Halt, dessen Suche die früheste Ankunft am Ziel liefert; eine
+// Verbindung zählt, wenn sie nach der Ankunft der Fahrt dort abfährt oder in der Fahrt weitergeht. Höchstens max Suchen.
+// Ohne Ergebnis bis zum Endhalt: {bisIndex: letzter Halt, verbindung: null}. Ohne Halt nach dem Einstieg null.
+// lauf: Zuglauf mit tripId; suchenJeHalt(halt, index): Verbindungen ab dem Halt zum Ziel.
+export async function ueberZuglauf(lauf, abHaltIndex, suchenJeHalt, max = UEBER_ZUGLAUF_MAX) {
+	const halte = lauf?.halte ?? [];
+	if (abHaltIndex < 0) return null;
+	const danach = [...halte.keys()].filter((j) => j > abHaltIndex && !halte[j].ausfall);
+	if (!danach.length) return null;
+	const stellen = danach.slice(0, Math.max(0, max));
+	const ergebnisse = await Promise.all(stellen.map((j) => suchenJeHalt(halte[j], j)));
+	let beste = null;
+	stellen.forEach((j, n) => {
+		const h = halte[j];
+		const da = frueher(h.an, h.planAn) || frueher(h.ab, h.planAb);
+		for (const v of ergebnisse[n] ?? []) {
+			const erster = v.abschnitte?.[0];
+			if (!erster || v.abschnitte.some((a) => a.ausfall)) continue;
+			const imZug = Boolean(lauf.tripId) && erster.tripId === lauf.tripId;
+			if (!imZug && ms(erster.ab ?? erster.planAb) < da) continue;
+			if (!beste || ankunft(v) < ankunft(beste.verbindung)) beste = {bisIndex: j, verbindung: v};
+		}
+	});
+	return beste ?? {bisIndex: danach.at(-1), verbindung: null};
+}
+
+// Die neuen Abschnitte ab der gewählten Fahrt, für korrekturPlan. Erst die Suche ab dem Einstieg zur Abfahrt der Fahrt
+// (weiterAb), sonst über den Zuglauf (ueberZuglauf). fahrt: {zug, tripId, ab, planAb, ort}; halt: Einstieg {id, name};
+// lauf: Zuglauf der Fahrt, wenn schon geholt. Lässt sich nichts bauen (Einstieg nicht im Zuglauf): null.
+// quelle: korrekturQuelle oder gleichwertig; ein Fehler der Quelle wirft.
+export async function weiterMitFahrt(quelle, {fahrt, halt, lauf = null, erlaubt}) {
+	const v = weiterAb(await quelle.verbindungen(halt.id, frueher(fahrt.ab, fahrt.planAb)), fahrt.tripId, erlaubt);
+	if (v) return v.abschnitte.map(neuerAbschnitt);
+	const l = {...(lauf ?? await quelle.zuglauf(fahrt.tripId)), tripId: fahrt.tripId};
+	const i = einstiegIm(l, fahrt, fahrt.ort, halt);
+	const max = Math.min(UEBER_ZUGLAUF_MAX, quelle.rest ?? UEBER_ZUGLAUF_MAX);
+	const r = i < 0 ? null : await ueberZuglauf(l, i, (h) => quelle.verbindungen(h.id, frueher(h.an, h.planAn) || frueher(h.ab, h.planAb)), max);
+	if (!r) return null;
+	const [erster, ...rest] = r.verbindung?.abschnitte ?? [];
+	// Geht die Verbindung in der Fahrt weiter, ist das ein Abschnitt: bis zu deren Ausstieg.
+	const weiterImZug = erster?.tripId === fahrt.tripId;
+	const ein = l.halte[i], bis = l.halte[r.bisIndex];
+	const zug = neuerAbschnitt({zug: l.zug ?? fahrt.zug, fern: l.fern, tripId: fahrt.tripId, von: {id: ein.id, name: ein.name},
+		nach: weiterImZug ? {id: erster.nachId, name: erster.nach} : {id: bis.id, name: bis.name},
+		planAb: ein.planAb ?? fahrt.planAb, planAn: weiterImZug ? erster.planAn : bis.planAn ?? bis.planAb});
+	return [zug, ...(weiterImZug ? rest : r.verbindung?.abschnitte ?? []).map(neuerAbschnitt)];
+}
+
+// Die Fahrten zur Eingabe, die im Fenster am Halt abgefahren sind und in Richtung Ziel fahren, nach Abfahrt sortiert.
+// Die Richtung kommt aus dem Zuglauf, höchstens ZUGLAEUFE_MAX, zuerst für die Fahrten nahe an jetzt. Eine Fahrt mit
+// derselben Richtungsangabe wie eine geprüfte, oder deren Richtungsangabe ein späterer Halt einer geprüften ist, fährt
+// wie diese. Was sich so nicht prüfen lässt, bleibt zur Wahl (geprueft: false). Den Ort des Ziels liefert ziel.ort,
+// sonst ein Zuglauf, sonst einmal haltSuchen. Rückgabe: [{...Abfahrt, lauf (wenn geholt, sonst null), geprueft}].
+export async function fahrtenSuchen(quelle, {eingabe, halt, ziel, seit, jetzt}) {
+	const liste = kandidaten(await quelle.abfahrten(halt.id, seit), eingabe, {seit, jetzt})
+		.filter((k, n, alle) => alle.findIndex((x) => x.tripId === k.tripId) === n);
+	if (!liste.length) return [];
+	const geholt = [];
+	const wie = new Map();
+	const fahrtWie = (k) => geholt.find((g) => k.richtung && (k.richtung === g.k.richtung
+		|| (g.i >= 0 && g.lauf.halte.slice(g.i + 1).some((h) => gleicherHalt(h, {name: k.richtung})))));
+	for (const k of [...liste].sort((a, b) => Math.abs(abfahrt(a) - jetzt) - Math.abs(abfahrt(b) - jetzt))) {
+		const g = fahrtWie(k);
+		if (g) wie.set(k.tripId, g);
+		else if (geholt.length < ZUGLAEUFE_MAX) {
+			const lauf = await quelle.zuglauf(k.tripId);
+			geholt.push({k, lauf, i: einstiegIm(lauf, k, k.ort, halt)});
+		}
+	}
+	let zielOrt = ziel?.ort ?? geholt.flatMap((g) => g.lauf?.halte ?? []).find((h) => h.ort && gleicherHalt(h, ziel))?.ort ?? null;
+	if (!zielOrt && geholt.length && ziel?.name) zielOrt = (await quelle.haltSuchen(ziel.name))?.ort ?? null;
+	for (const g of geholt) g.richtig = inRichtung(g.k, g.lauf, g.k.ort, zielOrt);
+	return liste.flatMap((k) => {
+		const eigen = geholt.find((g) => g.k === k);
+		const g = eigen ?? wie.get(k.tripId);
+		if (g && !g.richtig) return [];
+		return [{...k, lauf: eigen?.lauf ?? null, geprueft: Boolean(g)}];
+	});
+}
+
+// Fehler der Quelle während einer Korrektur: Die Aktion sagt das, der Plan bleibt.
+export class QuelleFehler extends Error {}
+
+// Die Abrufe einer Korrektur: jeder über messen, jede Verbindungssuche zählt aufs Tagesbudget, höchstens max.
+// Antwortet die Quelle nicht, oder wären es mehr, wirft der Abruf QuelleFehler. q: die Funktionen aus quellen.js und
+// speicher.js; ziel: Zielhalt der Reise. rest: wie viele Abrufe noch gehen.
+export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel, max = KORREKTUR_ABRUFE_MAX) {
+	let rest = max;
+	const holen = async (fn, suche = false) => {
+		if (rest <= 0) throw new QuelleFehler('Zu viele Abrufe für eine Korrektur');
+		rest -= 1;
+		const r = await messen(fn);
+		if (suche) await suchenZaehlen(1);
+		if (!r.ok) throw new QuelleFehler(r.fehler ?? 'Quelle antwortet nicht');
+		return r.daten;
+	};
+	return {
+		get rest() { return rest; },
+		abfahrten: (haltId, ab) => holen((signal) => abfahrten(haltId, ab, signal)),
+		zuglauf: (tripId) => holen((signal) => zuglauf(tripId, signal)),
+		haltSuchen: (name) => holen((signal) => haltSuchen(name, signal)),
+		verbindungen: (vonId, zeit) => holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true),
+	};
+}
+
+// Die Antwort auf die offene Rückfrage, die eine Korrektur gibt: „ja“, wenn ihr erster Zug genau der gefragte ist
+// (gleiche Fahrt, oder gleicher Name und gleiche Planabfahrt), sonst „nein“. Ohne Frage null.
+// frage: lage.frage; plan: lage.plan; fragen: reise.zustand.fragen; erster: der korrigierte Abschnitt des neuen Plans.
+export function korrekturAntwort(frage, {plan, fragen} = {}, erster) {
+	if (!frage?.schluessel || !erster) return null;
+	const imPlan = (plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === frage.schluessel);
+	const gefragt = fragen && Object.hasOwn(fragen, frage.schluessel) ? fragen[frage.schluessel] : null;
+	const fahrt = imPlan?.tripId ?? gefragt?.wahl?.abschnitte?.[0]?.tripId ?? null;
+	const gleich = (fahrt && erster.tripId === fahrt) || frageSchluessel(erster.zug, erster.planAb) === frage.schluessel;
+	return gleich ? 'ja' : 'nein';
+}
+
+// Die Verbindungen „Am Bahnhof“, wie die Seite sie zeigt und die Aktion sie wiederfindet: ohne Ausfall, ohne Flixtrain,
+// nicht schon abgefahren (Echtzeit vor Plan).
+export const bahnhofVerbindungen = (verbindungen, jetzt) => (verbindungen ?? [])
+	.filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall || istFlix(a.zug)))
+	.filter((v) => ms(v.abschnitte[0].ab ?? v.abschnitte[0].planAb) >= jetzt);
+// Woran die Aktion die angetippte Verbindung wiedererkennt: die Zugfolge und die Planabfahrt.
+export const verbindungKennung = (v) => `${v.abschnitte.map((a) => a.tripId).join('+')}@${v.abschnitte[0]?.planAb}`;
+
+// Ein Halt aus dem Formular oder einer Adresse: Id und Name gekürzt, nie roh weiterverwendet. Ohne Id null.
+const kuerzen = (roh, n) => [...String(roh ?? '').toWellFormed().trim()].slice(0, n).join('');
+export function haltEingabe(id, name) {
+	const h = {id: kuerzen(id, 200), name: kuerzen(name, 80)};
+	return h.id ? h : null;
 }

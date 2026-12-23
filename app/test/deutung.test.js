@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
+	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersWahlZeile, woandersVerlauf} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -923,4 +924,33 @@ test('quelleAmHalt: an jedem Halt', () => {
 test('zwischenhalteText: Einzahl und Mehrzahl, mit und ohne Richtung', () => {
 	assert.equal(zwischenhalteText(1, null), '1 Zwischenhalt');
 	assert.equal(zwischenhalteText(3, 'Köln'), '3 Zwischenhalte, Richtung Köln');
+});
+
+test('Ich bin woanders: Knopf und Blatt', () => {
+	assert.equal(WOANDERS_KNOPF, 'Ich bin woanders');
+	assert.deepEqual(woandersTexte, {titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
+		eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen'});
+	assert.equal(woandersFehler, 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.');
+});
+
+test('woandersKeinZug: Eingabe gekürzt wie beim Rückfrage-Feld', () => {
+	assert.equal(woandersKeinZug('RE 4', 'Stuttgart', 'Friedrichshafen'), 'RE 4 ist ab Stuttgart nicht in Richtung Friedrichshafen gefahren.');
+	assert.equal(woandersKeinZug('  RE 4 ', {name: 'Stuttgart Hbf'}, {name: 'Friedrichshafen Stadt'}), 'RE 4 ist ab Stuttgart Hbf nicht in Richtung Friedrichshafen Stadt gefahren.');
+	assert.equal(woandersKeinZug('ABCDEFGHIJKLMNOPQRSTUVWXY', 'Ulm', 'Lindau'), 'ABCDEFGHIJKLMNOPQRST… ist ab Ulm nicht in Richtung Lindau gefahren.');
+	assert.equal(woandersKeinZug('RE 4', null, 'Lindau'), 'RE 4 ist nicht in Richtung Lindau gefahren.');
+	// Das Rückfrage-Feld kürzt unverändert.
+	assert.equal(ZUG_FEHLT_TEXT('ABCDEFGHIJKLMNOPQRSTUVWXY', null), 'ABCDEFGHIJKLMNOPQRST… fährt in keiner gefundenen Verbindung. Wähle unten.');
+});
+
+test('woandersWahlZeile: Zug, Richtung, Einstieg und Abfahrt (Echtzeit vor Plan)', () => {
+	const k = {zug: 'RE 4', richtung: 'Friedrichshafen', ab: z(34), planAb: z(30)};
+	assert.equal(woandersWahlZeile(k, 'Stuttgart'), `RE 4 → Friedrichshafen · ab Stuttgart ${uhr(z(34))}`);
+	assert.equal(woandersWahlZeile({...k, ab: null}, {name: 'Stuttgart'}), `RE 4 → Friedrichshafen · ab Stuttgart ${uhr(z(30))}`);
+	assert.equal(woandersWahlZeile({...k, richtung: null}, null), `RE 4 · ab ${uhr(z(34))}`);
+});
+
+test('woandersVerlauf: Eintrag im Verlauf nach einer Korrektur', () => {
+	assert.equal(woandersVerlauf({art: 'zug', zug: 'RE 4', halt: 'Stuttgart'}), 'Korrigiert: im RE 4 ab Stuttgart');
+	assert.equal(woandersVerlauf({art: 'bahnhof', halt: 'Ulm'}), 'Korrigiert: am Bahnhof Ulm');
+	assert.equal(woandersVerlauf({}), 'Korrigiert');
 });

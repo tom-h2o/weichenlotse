@@ -10,7 +10,7 @@ import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {spaeterText} from '../../../teile.js';
-import {anzeigeWechsel, versatz} from '../../../../lib/deutung.js';
+import {anzeigeWechsel, versatz, woandersVerlauf} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
@@ -23,6 +23,7 @@ const ART = {
 	handschalter: (d) => d.an ? 'Von Hand eingetragen: laut Bahn aufgehoben' : 'Handschalter zurückgenommen',
 	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
+	korrigiert: (d) => woandersVerlauf(d),
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
 	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
 	'ohne-ankunft': () => 'Beobachtung beendet, ohne Ankunft laut Daten',

@@ -103,12 +103,47 @@ export function frageAnsicht(frage) {
 	};
 }
 
-// Der eingetippte Zug fährt in keiner Verbindung ab dem Bahnhof der Frage. Die Eingabe getrimmt, höchstens 20 Zeichen.
+// Eine eingetippte Zugangabe im Satz: getrimmt, höchstens 20 Zeichen.
 const ZUG_KURZ = 20;
-export function ZUG_FEHLT_TEXT(eingabe, bahnhof) {
+function zugKurz(eingabe) {
 	const zeichen = [...String(eingabe ?? '').trim()];
-	const kurz = zeichen.length > ZUG_KURZ ? `${zeichen.slice(0, ZUG_KURZ).join('')}…` : zeichen.join('');
+	return zeichen.length > ZUG_KURZ ? `${zeichen.slice(0, ZUG_KURZ).join('')}…` : zeichen.join('');
+}
+
+// Der eingetippte Zug fährt in keiner Verbindung ab dem Bahnhof der Frage.
+export function ZUG_FEHLT_TEXT(eingabe, bahnhof) {
+	const kurz = zugKurz(eingabe);
 	return bahnhof ? `${kurz} fährt in keiner gefundenen Verbindung ab ${bahnhof}. Wähle unten.` : `${kurz} fährt in keiner gefundenen Verbindung. Wähle unten.`;
+}
+
+// „Ich bin woanders“: Knopf auf der Reiseseite, das Blatt, und was nach einer Korrektur dasteht.
+export const WOANDERS_KNOPF = 'Ich bin woanders';
+export const woandersTexte = {
+	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
+	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
+};
+export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
+const haltname = (halt) => halt?.name ?? halt ?? null;
+
+// Keine passende Fahrt: Der Zug ist ab dem Bahnhof nicht in Richtung Ziel gefahren. Die Eingabe gekürzt wie oben.
+export function woandersKeinZug(eingabe, halt, ziel) {
+	const ab = haltname(halt) ? ` ab ${haltname(halt)}` : '';
+	const richtung = haltname(ziel) ? ` in Richtung ${haltname(ziel)}` : '';
+	return `${zugKurz(eingabe)} ist${ab} nicht${richtung} gefahren.`;
+}
+
+// Eine Zeile der Auswahl, wenn mehrere Fahrten passen. k: Abfahrt aus fahrtenSuchen; die Zeit mit Echtzeit.
+export function woandersWahlZeile(k, halt) {
+	const richtung = k.richtung ? ` → ${k.richtung}` : '';
+	const ab = haltname(halt) ? `ab ${haltname(halt)} ` : 'ab ';
+	return `${k.zug}${richtung} · ${ab}${uhr(k.ab ?? k.planAb)}`;
+}
+
+// Der Eintrag im Verlauf (Protokoll 'korrigiert'): {art: 'zug', zug, halt} oder {art: 'bahnhof', halt}.
+export function woandersVerlauf(d) {
+	if (d?.art === 'zug' && d.zug && d.halt) return `Korrigiert: im ${d.zug} ab ${d.halt}`;
+	if (d?.art === 'bahnhof' && d.halt) return `Korrigiert: am Bahnhof ${d.halt}`;
+	return 'Korrigiert';
 }
 
 // Der Satz über den Alternativen nach einem eingetippten Zug ohne Treffer (Suchparameter zug). Der Bahnhof ist der,
