@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
-	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersWahlZeile, woandersVerlauf} from '../lib/deutung.js';
+	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersWahlZeile, woandersVerlauf,
+	woandersSeite, woandersVerbindungZeilen} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -938,6 +939,9 @@ test('woandersKeinZug: Eingabe gekürzt wie beim Rückfrage-Feld', () => {
 	assert.equal(woandersKeinZug('  RE 4 ', {name: 'Stuttgart Hbf'}, {name: 'Friedrichshafen Stadt'}), 'RE 4 ist ab Stuttgart Hbf nicht in Richtung Friedrichshafen Stadt gefahren.');
 	assert.equal(woandersKeinZug('ABCDEFGHIJKLMNOPQRSTUVWXY', 'Ulm', 'Lindau'), 'ABCDEFGHIJKLMNOPQRST… ist ab Ulm nicht in Richtung Lindau gefahren.');
 	assert.equal(woandersKeinZug('RE 4', null, 'Lindau'), 'RE 4 ist nicht in Richtung Lindau gefahren.');
+	// Ohne Zugnamen (Auswahl, Zuglauf ohne Namen): „Der Zug“.
+	assert.equal(woandersKeinZug(null, 'Ulm', 'Lindau'), 'Der Zug ist ab Ulm nicht in Richtung Lindau gefahren.');
+	assert.equal(woandersKeinZug('  ', 'Ulm', 'Lindau'), 'Der Zug ist ab Ulm nicht in Richtung Lindau gefahren.');
 	// Das Rückfrage-Feld kürzt unverändert.
 	assert.equal(ZUG_FEHLT_TEXT('ABCDEFGHIJKLMNOPQRSTUVWXY', null), 'ABCDEFGHIJKLMNOPQRST… fährt in keiner gefundenen Verbindung. Wähle unten.');
 });
@@ -953,4 +957,32 @@ test('woandersVerlauf: Eintrag im Verlauf nach einer Korrektur', () => {
 	assert.equal(woandersVerlauf({art: 'zug', zug: 'RE 4', halt: 'Stuttgart'}), 'Korrigiert: im RE 4 ab Stuttgart');
 	assert.equal(woandersVerlauf({art: 'bahnhof', halt: 'Ulm'}), 'Korrigiert: am Bahnhof Ulm');
 	assert.equal(woandersVerlauf({}), 'Korrigiert');
+});
+
+test('Ich bin woanders: Texte der Seite', () => {
+	assert.deepEqual(woandersSeite, {
+		ungeprueft: 'Richtung nicht geprüft', wahlTitel: 'Welche Fahrt?', zeigen: 'Verbindungen zeigen',
+		ohneHalt: 'Wähle den Bahnhof aus den Vorschlägen.', stattdessen: 'Stattdessen „Am Bahnhof“ wählen',
+		keineVerbindung: 'Von dort keine passende Verbindung gefunden.', keinBahnhof: 'Keinen Bahnhof mit diesem Namen gefunden.',
+		sucht: 'Sucht …', wirdUebernommen: 'Wird übernommen …', nichtBeobachtet: 'Diese Reise wird gerade nicht beobachtet.',
+	});
+});
+
+test('woandersVerbindungZeilen: Ankunft, Abweichung zum Plan, Umstiege, erlaubt oder gesperrt', () => {
+	const v = {abschnitte: [
+		{zug: 'RE 4', planAb: z(10), ab: z(12), planAn: z(60), an: z(62)},
+		{zug: 'RB 92', planAb: z(70), ab: null, planAn: z(100), an: z(104)},
+	]};
+	const lage = {ankunft: {plan: z(90)}};
+	assert.deepEqual(woandersVerbindungZeilen(v, {erlaubt: true, vermerk: null}, lage, 'Lindau'), {
+		an: `an Lindau ${uhr(z(104))}`, versatzMin: 14, umstiege: '1 Umstieg', grund: null, pille: null,
+		knopf: {text: 'Die nehme ich', zweit: false},
+	});
+	const gesperrt = woandersVerbindungZeilen({abschnitte: [{...v.abschnitte[0], an: null}]}, {erlaubt: false, vermerk: 'Zugbindung gilt'}, null, 'Ulm');
+	assert.deepEqual(gesperrt, {
+		an: `an Ulm ${uhr(z(60))}`, versatzMin: null, umstiege: 'ohne Umstieg', grund: 'Mit diesem Ticket nicht erlaubt: Zugbindung gilt',
+		pille: {text: 'nicht erlaubt', farbe: 'unbekannt'}, knopf: {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
+	});
+	assert.equal(woandersVerbindungZeilen({abschnitte: [...v.abschnitte, v.abschnitte[1]]}, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').umstiege, '2 Umstiege');
+	assert.equal(woandersVerbindungZeilen(v, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').grund, 'nur Nahverkehr');
 });

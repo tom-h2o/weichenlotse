@@ -1,6 +1,6 @@
 'use server';
 // Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
-import {redirect} from 'next/navigation';
+import {redirect, RedirectType} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
@@ -174,6 +174,11 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 // die Korrektur live, was sie braucht (höchstens KORREKTUR_ABRUFE_MAX Abrufe). Antwortet die Quelle nicht, oder lässt
 // sich kein Plan bauen, ändert sich nichts: Es geht zurück zum Blatt mit fehler, kein oder wahl.
 
+// Weiter nach einer Korrektur oder zurück zum Blatt: ersetzt den Eintrag im Verlauf. Im Blatt schließt „Zurück“
+// (Schließen, Wischen) es so, statt den vorigen Stand des Blatts zu zeigen, und nach einer Übernahme öffnet es das Blatt
+// nicht wieder.
+const weiter = (adresse) => redirect(adresse, RedirectType.replace);
+
 // Das Blatt mit den Angaben für den Satz oder die Auswahl. Alles schon gekürzt.
 function woandersAdresse(id, {zug = null, halt = null}, zustand) {
 	const p = new URLSearchParams();
@@ -239,6 +244,8 @@ async function korrigieren(id, reise, lage, neue, vermerk) {
 		await vermerken(id, 'antwort', {schluessel: lage.frage.schluessel, zug: lage.frage.zug, antwort, korrigiert: true});
 	}
 	await neuRechnen(id);
+	// Aus dem Blatt heraus bliebe sonst die Reise darunter auf dem Stand von vor der Korrektur.
+	revalidatePath(`/reise/${id}`);
 	return true;
 }
 
@@ -248,10 +255,10 @@ export async function woandersZugAktion(id, formular) {
 	const person = await korrekturReise(id);
 	const eingabe = zugEingabe(formular?.get?.('zug'));
 	const halt = haltEingabe(formular?.get?.('halt'), formular?.get?.('haltName'));
-	if (!eingabe || !halt) redirect(woandersAdresse(id, {zug: eingabe, halt}, null));
+	if (!eingabe || !halt) weiter(woandersAdresse(id, {zug: eingabe, halt}, null));
 	const frisch = await frischeLage(id, person);
-	if (frisch?.ende) redirect(`/reise/${id}`);
-	if (!frisch) redirect(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
+	if (frisch?.ende) weiter(`/reise/${id}`);
+	if (!frisch) weiter(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
 	const {reise, lage} = frisch;
 	const jetzt = Date.now();
 
@@ -269,9 +276,9 @@ export async function woandersZugAktion(id, formular) {
 			if (fahrten.length > 1 || !fahrten[0].geprueft) return 'wahl';
 			return mitFahrt(quelle, reise, lage, fahrten[0], halt, fahrten[0].lauf);
 		});
-	if (typeof ergebnis === 'string') redirect(woandersAdresse(id, {zug: eingabe, halt}, ergebnis));
-	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
-	redirect(`/reise/${id}`);
+	if (typeof ergebnis === 'string') weiter(woandersAdresse(id, {zug: eingabe, halt}, ergebnis));
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) weiter(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
+	weiter(`/reise/${id}`);
 }
 
 // Eine Fahrt aus der Auswahl. formular (als Formularaktion): haltName.
@@ -279,10 +286,10 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
 	const fahrtId = String(tripId ?? '').slice(0, 300);
-	if (!halt || !fahrtId) redirect(woandersAdresse(id, {halt}, null));
+	if (!halt || !fahrtId) weiter(woandersAdresse(id, {halt}, null));
 	const frisch = await frischeLage(id, person);
-	if (frisch?.ende) redirect(`/reise/${id}`);
-	if (!frisch) redirect(woandersAdresse(id, {halt}, 'fehler'));
+	if (frisch?.ende) weiter(`/reise/${id}`);
+	if (!frisch) weiter(woandersAdresse(id, {halt}, 'fehler'));
 	const {reise, lage} = frisch;
 
 	// Der Zugname aus dem Zuglauf, für den Satz, wenn sich kein Plan bauen lässt.
@@ -297,9 +304,9 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 		if (!fahrt) return 'kein';
 		return mitFahrt(quelle, reise, lage, fahrt, halt, lauf);
 	});
-	if (typeof ergebnis === 'string') redirect(woandersAdresse(id, {zug, halt}, ergebnis));
-	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(woandersAdresse(id, {zug, halt}, 'fehler'));
-	redirect(`/reise/${id}`);
+	if (typeof ergebnis === 'string') weiter(woandersAdresse(id, {zug, halt}, ergebnis));
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) weiter(woandersAdresse(id, {zug, halt}, 'fehler'));
+	weiter(`/reise/${id}`);
 }
 
 // „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofVerbindungen).
@@ -310,13 +317,13 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
 	const n = Number(optionIndex);
 	const kennung = formular?.get?.('kennung') ? String(formular.get('kennung')).slice(0, 1000) : null;
-	if (!halt || !Number.isInteger(n) || n < 0) redirect(woandersAdresse(id, {}, null));
+	if (!halt || !Number.isInteger(n) || n < 0) weiter(woandersAdresse(id, {}, null));
 	const liste = `/reise/${id}/woanders?${new URLSearchParams({bahnhof: halt.id, ...(halt.name ? {name: halt.name} : {})})}`;
 	// Ohne Kennung lässt sich nicht prüfen, welche Verbindung angetippt wurde: nichts übernehmen.
-	if (!kennung) redirect(`${liste}&fehler=1`);
+	if (!kennung) weiter(`${liste}&fehler=1`);
 	const frisch = await frischeLage(id, person);
-	if (frisch?.ende) redirect(`/reise/${id}`);
-	if (!frisch) redirect(`${liste}&fehler=1`);
+	if (frisch?.ende) weiter(`/reise/${id}`);
+	if (!frisch) weiter(`${liste}&fehler=1`);
 	const {reise, lage} = frisch;
 
 	const ergebnis = await live(async () => {
@@ -327,10 +334,10 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 		if (!v) return 'weg';
 		return {neue: v.abschnitte.map(neuerAbschnitt), vermerk: {art: 'bahnhof', halt: v.abschnitte[0].von}};
 	});
-	if (ergebnis === 'fehler') redirect(`${liste}&fehler=1`);
-	if (typeof ergebnis === 'string') redirect(liste);
-	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(`${liste}&fehler=1`);
-	redirect(`/reise/${id}`);
+	if (ergebnis === 'fehler') weiter(`${liste}&fehler=1`);
+	if (typeof ergebnis === 'string') weiter(liste);
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) weiter(`${liste}&fehler=1`);
+	weiter(`/reise/${id}`);
 }
 
 // „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.

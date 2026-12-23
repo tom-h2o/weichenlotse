@@ -1,8 +1,12 @@
 'use client';
 // Bahnhof eintippen, aus Vorschlägen wählen. Die Wahl landet in versteckten Feldern des Formulars.
+// id: für das Label, wenn mehrere Felder auf einer Seite stehen. felder: Namen der Formularfelder; null lässt eins weg.
 import {useEffect, useState} from 'react';
 
-export function HaltFeld({name = '', halt = '', ort = '', beschriftung}) {
+const FELDER = {text: 'text', halt: 'halt', name: 'name', ort: 'ort'};
+
+export function HaltFeld({name = '', halt = '', ort = '', beschriftung, id = 'halt-text', felder}) {
+	const f = {...FELDER, ...felder};
 	const [text, setText] = useState(name);
 	const [wahl, setWahl] = useState(halt ? {id: halt, name, ort} : null);
 	const [treffer, setTreffer] = useState([]);
@@ -23,12 +27,12 @@ export function HaltFeld({name = '', halt = '', ort = '', beschriftung}) {
 	const waehlen = (t) => { setWahl(t); setText(t.name); setTreffer([]); };
 	return (
 		<div className="haltfeld">
-			<label htmlFor="halt-text" className="leise">{beschriftung}</label>
-			<input id="halt-text" name="text" autoComplete="off" value={text} placeholder="Bahnhof"
+			<label htmlFor={id} className="leise">{beschriftung}</label>
+			<input id={id} name={f.text ?? undefined} autoComplete="off" value={text} placeholder="Bahnhof"
 				onChange={(e) => { setText(e.target.value); if (wahl && e.target.value !== wahl.name) setWahl(null); }} />
-			<input type="hidden" name="halt" value={wahl?.id ?? ''} />
-			<input type="hidden" name="name" value={wahl?.name ?? ''} />
-			<input type="hidden" name="ort" value={wahl?.ort ?? ''} />
+			{f.halt && <input type="hidden" name={f.halt} value={wahl?.id ?? ''} />}
+			{f.name && <input type="hidden" name={f.name} value={wahl?.name ?? ''} />}
+			{f.ort && <input type="hidden" name={f.ort} value={wahl?.ort ?? ''} />}
 			{treffer.length > 0 && (
 				<ul className="vorschlaege" aria-label="Vorschläge">
 					{treffer.map((t) => <li key={t.id}><button type="button" onClick={() => waehlen(t)}>{t.name}</button></li>)}

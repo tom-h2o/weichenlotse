@@ -588,6 +588,21 @@ dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .liste > a .leise { display: block; font-size: .85rem; }
 .liste > a > svg:last-child { margin-left: auto; flex: none; width: 18px; color: var(--leise); }
 
+/* Ich bin woanders: leiser Knopf unten auf der Reise, im Blatt zwei Formulare, die Auswahl und die Verbindungen */
+.woanders-knopf { margin: .4rem 0 0; }
+.woanders-knopf .textknopf { justify-content: center; align-items: center; margin-top: 0; text-decoration: none; font-weight: 600; }
+.woanders-form { display: grid; gap: .9rem; }
+.woanders-form input[type=text], .woanders-form input:not([type]) { min-height: 48px; }
+.woanders-wahl { display: grid; gap: .6rem; margin: .65rem 0; }
+.woanders-wahl button { flex-direction: column; align-items: flex-start; gap: .1rem; border-radius: 16px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.woanders-wahl button .leise { font-weight: 500; font-size: .85rem; }
+.woanders-verbindung { display: grid; gap: .25rem; }
+.woanders-verbindung .zeile { align-items: center; }
+.woanders-verbindung .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.woanders-verbindung.gesperrt strong { color: var(--leise); font-weight: 600; }
+.woanders-verbindung button { margin-top: .6rem; }
+.karte > .textknopf { margin-top: .2rem; justify-content: flex-start; padding-inline: 0; text-decoration: none; }
+
 /* Neu berechnen: Stand links, Knopf rechts */
 .neu-rechnen { margin: .65rem .3rem; }
 .neu-rechnen .zeile { align-items: center; }

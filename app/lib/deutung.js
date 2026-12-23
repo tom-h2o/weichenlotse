@@ -123,13 +123,37 @@ export const woandersTexte = {
 	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
 };
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
+// Weitere Texte der Seite: Auswahl, Suche am Bahnhof, Wartetexte der Knöpfe.
+export const woandersSeite = {
+	ungeprueft: 'Richtung nicht geprüft', wahlTitel: 'Welche Fahrt?', zeigen: 'Verbindungen zeigen',
+	ohneHalt: 'Wähle den Bahnhof aus den Vorschlägen.', stattdessen: 'Stattdessen „Am Bahnhof“ wählen',
+	keineVerbindung: 'Von dort keine passende Verbindung gefunden.', keinBahnhof: 'Keinen Bahnhof mit diesem Namen gefunden.',
+	sucht: 'Sucht …', wirdUebernommen: 'Wird übernommen …', nichtBeobachtet: 'Diese Reise wird gerade nicht beobachtet.',
+};
 const haltname = (halt) => halt?.name ?? halt ?? null;
 
-// Keine passende Fahrt: Der Zug ist ab dem Bahnhof nicht in Richtung Ziel gefahren. Die Eingabe gekürzt wie oben.
+// Eine Verbindung „Am Bahnhof“ (Format von verbindungen()): Ankunft am Ziel (Echtzeit vor Plan), Abweichung zur
+// geplanten Ankunft der Lage, Umstiege, und wie bei den Alternativen erlaubt oder gesperrt. e: {erlaubt, vermerk}.
+export function woandersVerbindungZeilen(v, e, lage, ziel) {
+	const letzter = v.abschnitte.at(-1);
+	const ankunft = letzter.an ?? letzter.planAn;
+	const umstiege = v.abschnitte.length - 1;
+	return {
+		an: `an ${ziel} ${uhr(ankunft)}`,
+		versatzMin: lage?.ankunft?.plan ? minuten(ankunft, lage.ankunft.plan) : null,
+		umstiege: umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`,
+		grund: e.erlaubt ? e.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${e.vermerk}`,
+		pille: e.erlaubt ? null : {text: 'nicht erlaubt', farbe: 'unbekannt'},
+		knopf: e.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
+	};
+}
+
+// Keine passende Fahrt: Der Zug ist ab dem Bahnhof nicht in Richtung Ziel gefahren. Die Eingabe gekürzt wie oben;
+// ohne Eingabe (Auswahl, Zuglauf ohne Namen) „Der Zug“.
 export function woandersKeinZug(eingabe, halt, ziel) {
 	const ab = haltname(halt) ? ` ab ${haltname(halt)}` : '';
 	const richtung = haltname(ziel) ? ` in Richtung ${haltname(ziel)}` : '';
-	return `${zugKurz(eingabe)} ist${ab} nicht${richtung} gefahren.`;
+	return `${zugKurz(eingabe) || 'Der Zug'} ist${ab} nicht${richtung} gefahren.`;
 }
 
 // Eine Zeile der Auswahl, wenn mehrere Fahrten passen. k: Abfahrt aus fahrtenSuchen; die Zeit mit Echtzeit.
