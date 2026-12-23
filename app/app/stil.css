@@ -707,7 +707,7 @@ body:has(.sg) footer { display: none; }
 /* Die Spalte der Bühne folgt der Breite, nicht dem längsten Text (sonst ragen die Szenen bei großer Schrift hinaus). */
 .sg-bild { grid-template-columns: minmax(0, 1fr); }
 .sg-sz {
-	width: 100%; overflow-wrap: break-word;
+	width: 100%; overflow-wrap: break-word; hyphens: auto;
 	--sg-feder: cubic-bezier(.2, .9, .25, 1.15); --sg-ruhe: cubic-bezier(.2, .8, .2, 1);
 	--sg-weg: cubic-bezier(.4, 0, 1, 1); --sg-zeichnen: cubic-bezier(.45, 0, .2, 1);
 }
@@ -720,11 +720,15 @@ body:has(.sg) footer { display: none; }
 	box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
 	opacity: 0; animation: sg-tipp .8s var(--sg-ruhe) var(--ein) both;
 }
-/* Bildwechsel an einer Stelle: alle Bilder in einer Zelle, das letzte ist das Endbild. Die Arten (sg-pille, sg-blende)
+/* Bildwechsel an einer Stelle: alle Bilder in einer Zelle, das letzte ist das Endbild. Das alte geht ganz hinaus (.28s,
+   WEG in szenen.js), erst danach kommt das neue: Nie stehen zwei Werte übereinander. Die Arten (sg-pille, sg-blende)
    ändern nur Name, Dauer und Verzug; höchstens zwei Klassen je Regel, damit ruhig und Pause unten gewinnen. */
 .sg-wechsel { display: inline-grid; align-items: center; }
-.sg-wechsel > * { grid-area: 1 / 1; opacity: 0; animation: sg-hinein-kurz .45s var(--sg-feder) var(--ein) both, sg-hinaus .28s var(--sg-weg) var(--aus) forwards; }
-.sg-wechsel > .zuletzt { opacity: 1; animation: sg-hinein-kurz .45s var(--sg-feder) var(--ein) both; }
+.sg-wechsel > * { grid-area: 1 / 1; opacity: 0; animation: sg-rollt-ein .45s var(--sg-feder) var(--ein) both, sg-rollt-aus .28s var(--sg-weg) var(--aus) forwards; }
+.sg-wechsel > .zuletzt { opacity: 1; animation: sg-rollt-ein .45s var(--sg-feder) var(--ein) both; }
+/* Zahlen rollen um eine volle Zeile, die Zelle schneidet ab (clip-path ändert weder Maß noch Grundlinie). */
+.sg-zahl { clip-path: inset(0); }
+.sg-zahl-rechts { justify-items: end; }
 .sg-pille > * { animation-name: sg-plopp, sg-schrumpft; }
 .sg-pille > .zuletzt { animation-name: sg-plopp; }
 /* Überblenden: Das alte Bild bleibt, bis das neue ganz da ist. */
@@ -732,7 +736,7 @@ body:has(.sg) footer { display: none; }
 .sg-blende > .zuletzt { animation-name: sg-ein; animation-duration: .6s; }
 .sg-rechts { justify-items: end; }
 /* Große Schrift: Pillen und Zeilen brechen um, die große Zahl wird höchstens so breit, wie der Bildschirm erlaubt. */
-.sg-sz .ampel { white-space: normal; overflow-wrap: anywhere; }
+.sg-sz .ampel { flex-shrink: 0; max-width: 100%; white-space: normal; hyphens: auto; overflow-wrap: break-word; }
 .sg-sz .umstieg, .sg-sz .kopfzeile, .sg-mini-umstieg { flex-wrap: wrap; }
 .sg-sz .zeit { font-size: min(3.6rem, 16vw); }
 .sg-sz .rechnung { min-width: min(9rem, 100%); }
@@ -781,8 +785,10 @@ body:has(.sg) footer { display: none; }
 /* Ablauf: Teilen, Share-Sheet, Weichenlotse, „Neue Reise“, „Reise anlegen“, die Reise. Am Ende bleibt nur die Reise. */
 .sg-navi { opacity: 0; animation: sg-aus .3s var(--sg-weg) var(--aus) both; }
 .sg-dunkel { opacity: 0; animation: sg-ein .3s ease var(--ein) both, sg-aus .35s ease var(--aus) forwards; }
-.sg-neu { opacity: 0; animation: sg-app .5s var(--sg-ruhe) var(--ein) both, sg-nach-links .4s var(--sg-weg) var(--aus) forwards; }
-.sg-reise { animation: sg-von-rechts .55s var(--sg-ruhe) var(--ein) both; }
+.sg-neu { opacity: 0; animation: sg-app .5s var(--sg-ruhe) var(--ein) both, sg-nach-links .5s var(--sg-ruhe) var(--aus) forwards; }
+/* Push wie in iOS: Die neue Ansicht kommt deckend von rechts (bis dahin liegt sie rechts außerhalb, der Schirm schneidet
+   ab); die alte rückt ein Stück nach links und verschwindet erst, wenn die neue sie ganz verdeckt. */
+.sg-reise { animation: sg-von-rechts .5s var(--sg-ruhe) var(--ein) both; }
 
 /* 2 Unterwegs: die Reiseseite. Der Strich der Empfehlung wächst, der Live-Punkt pulsiert (Ring per transform). */
 .empfehlung.sg-empfehlung { position: relative; border-left-color: transparent; }
@@ -816,8 +822,8 @@ body:has(.sg) footer { display: none; }
 @keyframes sg-ein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sg-aus { from { opacity: 1; } to { opacity: 0; } }
 @keyframes sg-hinein { from { opacity: 0; transform: translateY(.7rem); } to { opacity: 1; transform: none; } }
-@keyframes sg-hinein-kurz { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
-@keyframes sg-hinaus { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-.5em); } }
+@keyframes sg-rollt-ein { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+@keyframes sg-rollt-aus { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-100%); } }
 @keyframes sg-plopp { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes sg-schrumpft { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.85); } }
 @keyframes sg-druck { 0%, 100% { transform: none; } 45% { transform: scale(.94); } }
@@ -825,8 +831,8 @@ body:has(.sg) footer { display: none; }
 @keyframes sg-hoch { from { transform: translateY(110%); } to { transform: none; } }
 @keyframes sg-runter { from { transform: none; } to { transform: translateY(110%); } }
 @keyframes sg-app { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
-@keyframes sg-nach-links { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-30%); } }
-@keyframes sg-von-rechts { from { opacity: 0; transform: translateX(40%); } to { opacity: 1; transform: none; } }
+@keyframes sg-nach-links { from { opacity: 1; transform: none; } 99% { opacity: 1; transform: translateX(-30%); } to { opacity: 0; transform: translateX(-30%); } }
+@keyframes sg-von-rechts { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sg-wachsen { from { transform: scaleY(0); } to { transform: none; } }
 @keyframes sg-puls { from { opacity: .55; transform: none; } to { opacity: 0; transform: scale(2.8); } }
 @keyframes sg-von-oben { from { opacity: 0; transform: translateY(-70%) scale(.96); } to { opacity: 1; transform: none; } }

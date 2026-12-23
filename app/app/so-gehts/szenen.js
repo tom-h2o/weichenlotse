@@ -24,6 +24,7 @@
 // CSS-Variablen --ein (kommt) und --aus (geht), die Bewegung selbst steht in stil.css (sg-*). Ohne Animation (ruhig,
 // „Bewegung reduzieren“) gelten die Grundregeln: Sie sind das Endbild. Elemente, die am Ende fehlen (Share-Sheet,
 // Tipp-Ringe), sind darum im Grundzustand unsichtbar, und ihre Keyframes nennen Anfang und Ende ausdrücklich.
+import {useEffect, useRef, useState} from 'react';
 import {Logo} from '../logo.js';
 import {wertSkala, vz} from '../kurve.js';
 import {ERKLAERUNG_TEXTE} from '../../lib/erklaerung/texte.js';
@@ -39,13 +40,18 @@ const QUELLE_KLASSE = {Bahn: 'db', Transitous: 'transitous', geschätzt: 'gescha
 // Ein Finger tippt: Ring über der Mitte des Ziels (das Ziel ist position: relative).
 const Tipp = ({ein}) => <span className="sg-tipp" style={bei(ein)} />;
 
-// Bildwechsel an einer Stelle: Alle Bilder liegen in derselben Zelle, Bild i ist ab zeiten[i] zu sehen, bis das nächste
-// kommt. Ohne Animation steht das letzte. art: zahl (rollt nach oben), pille (springt auf), blende (überblendet).
-function Wechsel({zeiten, art = 'zahl', className = '', children}) {
-	const bilder = [children].flat();
+// Bildwechsel an einer Stelle: Alle Bilder liegen in derselben Zelle, Wert i gilt ab zeiten[i], bis der nächste kommt.
+// Ohne Animation steht das letzte. Gleiche Werte hintereinander sind ein Bild und bewegen sich nicht.
+// art: zahl (das alte Bild rollt ganz nach oben hinaus, erst dann rollt das neue von unten herein; die Zelle schneidet
+// ab), pille (die alte schrumpft weg, dann springt die neue auf), blende (Flächen überblenden).
+const WEG = {zahl: 280, pille: 280, blende: 0};
+function Wechsel({zeiten, werte, zeige = (w) => w, art = 'zahl', className = ''}) {
+	const bilder = werte.map((w, i) => ({w, t: zeiten[i], k: JSON.stringify(w) ?? ''})).filter((b, i, a) => i === 0 || b.k !== a[i - 1].k);
 	return (
-		<span className={`sg-wechsel sg-${art} ${className}`}>
-			{bilder.map((b, i) => <span key={i} className={i === bilder.length - 1 ? 'zuletzt' : undefined} style={bei(zeiten[i], zeiten[i + 1])}>{b}</span>)}
+		<span className={`sg-wechsel sg-${art}${className ? ` ${className}` : ''}`}>
+			{bilder.map((b, i) => (
+				<span key={i} className={i === bilder.length - 1 ? 'zuletzt' : undefined} style={bei(i ? b.t + WEG[art] : b.t, bilder[i + 1]?.t)}>{zeige(b.w)}</span>
+			))}
 		</span>
 	);
 }
@@ -73,7 +79,7 @@ function Anlegen({daten, aktiv, ruhig}) {
 			<div className="sg-geraet">
 				<div className="sg-schirm">
 					{/* Die Verbindung, stilisiert wie in einer Fahrplan-App: ohne Logo und Markenfarben. */}
-					<div className="sg-ebene sg-navi sg-geht" style={bei(0, A.blattWeg)}>
+					<div className="sg-ebene sg-navi" style={bei(0, A.blattWeg)}>
 						<div className="sg-leiste">
 							<span className="sg-zurueck">‹</span>
 							<span className="sg-teilen sg-druck" style={bei(A.teilen + A.druck)}><TeilenSymbol />{N.teilen}<Tipp ein={A.teilen} /></span>
@@ -90,7 +96,7 @@ function Anlegen({daten, aktiv, ruhig}) {
 							))}
 						</div>
 					</div>
-					<div className="sg-ebene sg-dunkel sg-kommt-geht" style={bei(A.blatt, A.blattWeg)} />
+					<div className="sg-ebene sg-dunkel" style={bei(A.blatt, A.blattWeg)} />
 					<div className="sg-ebene sg-blatt-ebene">
 						<div className="sg-blatt" style={bei(A.blatt, A.blattWeg)}>
 							<i className="sg-griff" />
@@ -101,7 +107,7 @@ function Anlegen({daten, aktiv, ruhig}) {
 						</div>
 					</div>
 					{/* Safari öffnet Weichenlotse mit dem geteilten Text: „Neue Reise“. */}
-					<div className="sg-ebene sg-neu sg-app" style={bei(A.neu, A.reise)}>
+					<div className="sg-ebene sg-neu" style={bei(A.neu, A.reise)}>
 						<div className="sg-leiste"><strong>{B.neueReise}</strong></div>
 						<div className="sg-feld">
 							<strong>{route}</strong>
@@ -110,7 +116,7 @@ function Anlegen({daten, aktiv, ruhig}) {
 						<span className="sg-knopf sg-druck" style={bei(A.anlegen + A.druck)}>{N.anlegen}<Tipp ein={A.anlegen} /></span>
 					</div>
 					{/* Die angelegte Reise: Zug für Zug. */}
-					<div className="sg-ebene sg-reise sg-schiebt" style={bei(A.reise)}>
+					<div className="sg-ebene sg-reise" style={bei(A.reise)}>
 						<div className="sg-leiste"><strong>{route}</strong></div>
 						<div className="sg-mini">
 							{reihe.map((r, i) => r.zug ? (
@@ -137,17 +143,24 @@ function Anlegen({daten, aktiv, ruhig}) {
 
 const Quelle = ({q}) => q ? <span className={`quelle ${QUELLE_KLASSE[q] ?? ''}`}>{q}</span> : null;
 
+// Abweichung wie in app/teile.js; welche (Ab- oder Ankunft, mit Echtzeit) entscheidet seite() in lib/erklaerung/szenen.js.
+const Abweichung = ({min}) => min == null ? null
+	: min === 0 ? <span>{B.puenktlich}</span> : <span className={min > 0 ? 'spaet' : 'frueh'}>{min > 0 ? `+${min}` : min} {B.min}</span>;
+
 function Zug({z}) {
-	const puenktlich = z.ab === z.planAb;
 	return (
 		<div className="zug">
 			<span className="name">{z.zug}</span>
-			<span className="zeiten">{puenktlich ? <span>{B.puenktlich}</span> : null} <Quelle q={z.quelleAb} /></span>
+			<span className="zeiten"><Abweichung min={z.abweichung} /> <Quelle q={z.quelle} /></span>
 			<span className="halt">{B.ab} {z.ab} {z.von}</span>
 			<span className="halt">{B.an} {z.an} {z.nach}</span>
 		</div>
 	);
 }
+
+// Tendenz wie auf der Ankunftskarte, mit Pfeil wie in der Reiseseite (steigt ↑, sinkt ↓).
+const PFEIL = {wächst: ['steigt', '↑'], schrumpft: ['sinkt', '↓']};
+const Tendenz = ({t}) => PFEIL[t] ? <>{B.tendenz[t]} <span className={`pfeil ${PFEIL[t][0]}`}>{PFEIL[t][1]}</span></> : null;
 
 // pille: die Ampel rechts, als eigenes Element (die Szenen lassen sie aufspringen oder wechseln).
 const Umstieg = ({zeile, bahnhof, pille}) => (
@@ -176,12 +189,18 @@ function Unterwegs({daten, aktiv, ruhig}) {
 					<small>{B.ankunft(ziel)}</small>
 					<span className="plakette live sg-live"><i className="sg-puls" />{B.live}</span>
 				</div>
-				{s.ankunft.versatzMin === 0 && <div className="rechnung"><div className="frueh">{B.puenktlich}</div></div>}
+				{s.planZeile && (
+					<div className="rechnung">
+						{s.planZeile.geplant && <div className="leise">{s.planZeile.geplant}</div>}
+						{s.planZeile.abweichung && <div className={s.planZeile.abweichung.art === 'spaet' ? 'spaet' : 'frueh'}>{s.planZeile.abweichung.text}</div>}
+					</div>
+				)}
 				<div className="zeit">{s.ankunft.erwartet}</div>
 				<div className="stufe">
 					<span className={`ampel ${s.pille.farbe} sg-plopp`} style={bei(U.pille)}>{s.pille.wort}</span>
 					{s.pille.zusatz && <span className="leise">{s.pille.zusatz}</span>}
 				</div>
+				{s.tendenz && <div className="leise"><Tendenz t={s.tendenz} /></div>}
 			</div>
 			<div className="sg-h2 sg-hinein" style={bei(U.plan)}>{B.plan}</div>
 			<div className="karte sg-hinein" style={bei(U.plan)}>
@@ -204,28 +223,39 @@ function Unterwegs({daten, aktiv, ruhig}) {
 const VERSPAETUNG = {karten: 250, stufen: [1800, 3300, 4800], zeichnen: 650, puffer: 150, ampel: 300, push: 5900};
 
 // Die Kurve an einem Halt (wie app/haltkurve.js), ohne Fadenkreuz: Je Runde gibt ein Deckel, der per scaleX schrumpft,
-// das nächste Stück frei. Raster und Achsen liegen über den Deckeln und stehen von Anfang an.
-const KURVE = {breite: 320, hoehe: 132, links: 30, rechts: 36, oben: 10, unten: 22, punkt: 3.5};
+// das nächste Stück frei. Raster und Achsen liegen über den Deckeln und stehen von Anfang an. Wie app/kurve.js misst sie
+// ihre Breite: Eine Einheit im SVG ist ein Pixel, die Beschriftung bleibt so groß wie in der App, auch auf schmalen
+// Schirmen (die Messung ist kein Zeitgeber; sie stellt nur das Raster neu, die Bewegung bleibt in CSS).
+const KURVE = {hoehe: 132, links: 30, rechts: 36, oben: 10, unten: 22, punkt: 3.5};
 const uhrMin = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 // Verspätung als große Zahl: +3, −2, 0 (ohne ±, das in der Kurve steht).
 const minuten = (v) => v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';
 
-function Kurvenbild({kurve, schwelle, zeiten, zeichnen}) {
+function Kurvenbild({kurve, zeiten, zeichnen}) {
 	const K = KURVE;
+	const huelle = useRef(null);
+	const [breite, setBreite] = useState(320);
+	useEffect(() => {
+		const el = huelle.current;
+		if (!el) return;
+		const ro = new ResizeObserver(([e]) => setBreite(Math.max(160, Math.round(e.contentRect.width))));
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
 	const t0 = uhrMin(kurve[0].zeit), t1 = uhrMin(kurve.at(-1).zeit);
 	const werte = kurve.map((p) => p.versp);
-	const {unten, oben, striche} = wertSkala(Math.min(...werte), Math.max(...werte, schwelle, 10));
-	const x = (zeit) => K.links + ((uhrMin(zeit) - t0) / (t1 - t0)) * (K.breite - K.links - K.rechts);
+	const {unten, oben, striche} = wertSkala(Math.min(...werte), Math.max(...werte, 10));
+	const x = (zeit) => K.links + ((uhrMin(zeit) - t0) / (t1 - t0)) * (breite - K.links - K.rechts);
 	const y = (w) => K.oben + (1 - (w - unten) / (oben - unten)) * (K.hoehe - K.oben - K.unten);
 	const prozent = (v, ganz) => `${(v / ganz * 100).toFixed(2)}%`;
 	const punkte = kurve.map((p) => [x(p.zeit), y(p.versp)]);
 	const linie = punkte.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join('');
 	const letzter = punkte.at(-1);
 	// Deckel i liegt über dem Stück bis Punkt i (samt Punkt); der letzte reicht bis zum Rand (Endbeschriftung).
-	const kante = (i) => i >= punkte.length - 1 ? K.breite : punkte[i][0] + K.punkt + 2;
-	const svg = (kinder) => <svg viewBox={`0 0 ${K.breite} ${K.hoehe}`}>{kinder}</svg>;
+	const kante = (i) => i >= punkte.length - 1 ? breite : punkte[i][0] + K.punkt + 2;
+	const svg = (kinder) => <svg viewBox={`0 0 ${breite} ${K.hoehe}`}>{kinder}</svg>;
 	return (
-		<div className="kurve sg-kurve">
+		<div className="kurve sg-kurve" ref={huelle}>
 			<div className="kurve-flaeche">
 				{svg(<>
 					<path d={linie} className="kurve-linie ziel" />
@@ -233,22 +263,20 @@ function Kurvenbild({kurve, schwelle, zeiten, zeichnen}) {
 					<text x={letzter[0] + 8} y={letzter[1]} className="kurve-ende" dominantBaseline="middle">{vz(werte.at(-1))}</text>
 				</>)}
 				{punkte.slice(1).map((_, i) => (
-					<i key={i} className="sg-deckel" style={{left: prozent(kante(i), K.breite), right: prozent(K.breite - kante(i + 1), K.breite),
+					<i key={i} className="sg-deckel" style={{left: prozent(kante(i), breite), right: prozent(breite - kante(i + 1), breite),
 						bottom: prozent(K.unten, K.hoehe), ...bei(zeiten[i] - zeichnen)}} />
 				))}
 				{punkte.slice(1).map(([px, py], i) => (
-					<i key={i} className="sg-ping" style={{left: prozent(px, K.breite), top: prozent(py, K.hoehe), ...bei(zeiten[i])}} />
+					<i key={i} className="sg-ping" style={{left: prozent(px, breite), top: prozent(py, K.hoehe), ...bei(zeiten[i])}} />
 				))}
 				<div className="sg-kurve-raster">
 					{svg(<>
 						{striche.map((w) => (
 							<g key={w}>
-								<line x1={K.links} x2={K.breite - K.rechts} y1={y(w)} y2={y(w)} className={w === 0 ? 'kurve-null' : 'kurve-raster'} />
+								<line x1={K.links} x2={breite - K.rechts} y1={y(w)} y2={y(w)} className={w === 0 ? 'kurve-null' : 'kurve-raster'} />
 								<text x={K.links - 6} y={y(w)} className="kurve-achse" textAnchor="end" dominantBaseline="middle">{w > 0 ? `+${w}` : w < 0 ? `−${-w}` : '0'}</text>
 							</g>
 						))}
-						<line x1={K.links} x2={K.breite - K.rechts} y1={y(schwelle)} y2={y(schwelle)} className="kurve-schwelle" />
-						<text x={K.links + 4} y={y(schwelle) - 5} className="kurve-achse kurve-halo">{B.puffer(schwelle)}</text>
 						{kurve.map((p) => <text key={p.zeit} x={x(p.zeit)} y={K.hoehe - 6} className="kurve-achse" textAnchor="middle">{p.zeit}</text>)}
 					</>)}
 				</div>
@@ -264,8 +292,9 @@ function Verspaetung({daten, aktiv, ruhig}) {
 	const halt = start.seite.zuege[0].nach;
 	// Zeitpunkte je Runde, für jedes Element um seinen Versatz verschoben; Runde 0 steht mit den Karten da.
 	const zu = (versatz = 0) => [V.karten, ...V.stufen.map((t) => t + versatz)];
-	// Die Fläche der Karte wechselt nur, wenn die Ampel wechselt.
-	const flaechen = alle.map((s, i) => ({farbe: s.seite.kopf.farbe, t: zu(V.ampel)[i]})).filter((f, i, a) => i === 0 || f.farbe !== a[i - 1].farbe);
+	const pille = (p) => (
+		<span className="sg-stufe"><span className={`ampel ${p.farbe}`}>{p.wort}</span>{p.zusatz && <span className="leise">{p.zusatz}</span>}</span>
+	);
 	return (
 		<div className={wurzel('sg-verspaetung', aktiv, ruhig)}>
 			<div className="sg-push glas" style={bei(V.push)}>
@@ -277,27 +306,29 @@ function Verspaetung({daten, aktiv, ruhig}) {
 				</div>
 			</div>
 			<div className="karte ankunft sg-ampelkarte sg-hinein" style={bei(V.karten)}>
-				<Wechsel art="blende" className="sg-flaechen" zeiten={flaechen.map((f) => f.t)}>{flaechen.map((f) => <i key={f.farbe} className={`ankunft ${f.farbe}`} />)}</Wechsel>
+				{/* Die Fläche der Karte wechselt nur, wenn die Ampel wechselt. */}
+				<Wechsel art="blende" className="sg-flaechen" zeiten={zu(V.ampel)} werte={alle.map((s) => s.seite.kopf.farbe)} zeige={(f) => <i className={`ankunft ${f}`} />} />
 				<div className="zeile kopfzeile">
 					<small>{start.zug} · {halt}</small>
-					<small><Wechsel zeiten={zu(-V.zeichnen)}>{alle.map((s) => s.stand)}</Wechsel></small>
+					<small><Wechsel zeiten={zu(-V.zeichnen)} werte={alle.map((s) => s.stand)} /></small>
 				</div>
+				{/* Nur die Zahl rollt; „min“ und die Quelle stehen daneben still (die Quelle wechselt nur, wenn sie sich ändert). */}
 				<div className="zeit sg-versp">
-					<Wechsel zeiten={zu()}>{alle.map((s, i) => <span key={i}>{minuten(s.versp)}<span className="sg-einheit">{B.min}</span> <Quelle q={s.quelle} /></span>)}</Wechsel>
+					<Wechsel className="sg-zahl-rechts" zeiten={zu()} werte={alle.map((s) => minuten(s.versp))} />
+					<span className="sg-einheit">{B.min}</span> <Wechsel zeiten={zu()} werte={alle.map((s) => s.quelle)} zeige={(q) => <Quelle q={q} />} />
 				</div>
 				<div className="stufe">
-					<Wechsel art="pille" zeiten={zu(V.ampel)}>{alle.map((s, i) => (
-						<span key={i} className="sg-stufe"><span className={`ampel ${s.seite.pille.farbe}`}>{s.seite.pille.wort}</span>{s.seite.pille.zusatz && <span className="leise">{s.seite.pille.zusatz}</span>}</span>
-					))}</Wechsel>
+					<Wechsel art="pille" zeiten={zu(V.ampel)} werte={alle.map((s) => s.seite.pille)} zeige={pille} />
 				</div>
 				<div className="leise">
-					<Wechsel zeiten={zu()}>{alle.map((s, i) => B.tendenz[s.tendenz] ? <span key={i}>{B.tendenz[s.tendenz]} <span className="pfeil steigt">↑</span></span> : '\u00a0')}</Wechsel>
+					<Wechsel zeiten={zu()} werte={alle.map((s) => s.tendenz)} zeige={(t) => t ? <Tendenz t={t} /> : '\u00a0'} />
 				</div>
 			</div>
 			<div className="karte sg-hinein" style={bei(V.karten + 120)}>
-				<Kurvenbild kurve={kurve} schwelle={start.puffer} zeiten={V.stufen} zeichnen={V.zeichnen} />
-				<Umstieg zeile={{text: <Wechsel zeiten={zu(V.puffer)}>{alle.map((s) => s.umstieg.text)}</Wechsel>}} bahnhof={halt}
-					pille={<Wechsel art="pille" className="sg-rechts" zeiten={zu(V.ampel)}>{alle.map((s, i) => <span key={i} className={`ampel ${s.umstieg.farbe}`}>{s.umstieg.wort}</span>)}</Wechsel>} />
+				<Kurvenbild kurve={kurve} zeiten={V.stufen} zeichnen={V.zeichnen} />
+				<Umstieg zeile={{text: <Wechsel zeiten={zu(V.puffer)} werte={alle.map((s) => s.umstieg.text)} />}} bahnhof={halt}
+					pille={<Wechsel art="pille" className="sg-rechts" zeiten={zu(V.ampel)} werte={alle.map((s) => ({farbe: s.umstieg.farbe, wort: s.umstieg.wort}))}
+						zeige={(u) => <span className={`ampel ${u.farbe}`}>{u.wort}</span>} />} />
 			</div>
 		</div>
 	);

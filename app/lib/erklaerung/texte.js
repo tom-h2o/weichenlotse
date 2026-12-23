@@ -31,8 +31,7 @@ export const ERKLAERUNG_TEXTE = {
 		an: 'an',
 		umstieg: 'Umstieg',
 		min: 'min',
-		tendenz: {wächst: 'Verspätung steigt', sinkt: 'Verspätung sinkt'},
-		puffer: (min) => `${min} min Puffer`,
+		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
 	},
 	// Der Schalter der Reiseseite (app/schalter.js, Bitte aus app/reise/[id]/page.js), dort im JSX.
 	schalter: {

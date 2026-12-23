@@ -49,6 +49,10 @@ test('Unterwegs: Puffer 12, Stufe sicher, kopf/empfehlung wie die App', () => {
 	assert.equal(s.seite.empfehlung, 'Um 14:02 in ICE 105 einsteigen.');
 	assert.equal(s.seite.ankunft.erwartet, '16:24');
 	assert.equal(s.seite.ticket.zeile, 'Zugbindung gilt');
+	// Rechnung, Tendenz und „pünktlich“ je Zug entscheidet deutung.js wie auf der Reiseseite, nicht das Bild.
+	assert.deepEqual(s.seite.planZeile, {geplant: null, abweichung: {text: 'pünktlich', art: 'puenktlich'}});
+	assert.equal(s.seite.tendenz, null);
+	assert.deepEqual(s.seite.zuege.map((z) => [z.abweichung, z.quelle]), [[0, 'Bahn'], [0, 'Bahn']]);
 });
 
 test('Verspätung: +3/+9/+17 → Puffer 9/3/−5, Stufen knapp/gefaehrdet/nicht_erreichbar', () => {
@@ -64,6 +68,11 @@ test('Verspätung: +3/+9/+17 → Puffer 9/3/−5, Stufen knapp/gefaehrdet/nicht_
 	]);
 	assert.deepEqual(s.stufen.map((x) => x.quelle), ['Bahn', 'Bahn', 'Bahn']);
 	assert.deepEqual(s.stufen.map((x) => x.tendenz), ['wächst', 'wächst', 'wächst']);
+	// Die Tendenz in der Sprache der App (wächst/schrumpft), und das Bild hat für jede einen Text.
+	assert.equal(s.start.tendenz, null);
+	assert.deepEqual(Object.keys(ERKLAERUNG_TEXTE.bild.tendenz), ['wächst', 'schrumpft']);
+	// Keine Puffer-Linie in der Kurve: Die echte Haltkurve kennt keine.
+	assert.equal(ERKLAERUNG_TEXTE.bild.puffer, undefined);
 	assert.deepEqual(s.stufen.map((x) => x.umstieg.text), ['9 min', '3 min', '−5 min']);
 	assert.deepEqual(s.kurve.map((p) => [p.zeit, p.versp]), [['13:25', 0], ['13:35', 3], ['13:45', 9], ['13:55', 17]]);
 	// Das Bild beginnt beim Stand von „Unterwegs“: dieselbe Runde, gleiche Form wie die Stufen.

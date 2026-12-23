@@ -5,7 +5,7 @@
 import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage} from '../lage.js';
 import {
 	kopf, kopfKurz, empfehlung, ticketAnsicht, ticketZustand, alternativeZeilen, umstiegZeile, frageAnsicht, antwortZeile,
-	gebuchtAnsicht, standZeile, QUELLEN, WOANDERS_KNOPF,
+	gebuchtAnsicht, standZeile, ankunftsKarte, QUELLEN, WOANDERS_KNOPF,
 } from '../deutung.js';
 import {fragenMerken, antwortFolge} from '../rueckfrage.js';
 import {gebuchtFortfuehren, suchPunkt, weiterWaehlen, weiterFortfuehren, vergleich} from '../gebucht.js';
@@ -34,9 +34,11 @@ function runde(reise, {zuglaeufe, versp, jetzt, verlauf = []}) {
 }
 const verlaufVon = (lagen) => lagen.map((lage) => ({zeit: lage.zeit, lage}));
 
-// Die Reiseseite einer Lage, so weit die Szenen sie zeigen.
+// Die Reiseseite einer Lage, so weit die Szenen sie zeigen. Was die Seite entscheidet (Rechnung über der großen Zeit,
+// Tendenz, „pünktlich“ je Zug), steht hier schon fertig, wie app/reise/[id]/page.js es zeigt.
 function seite(lage) {
 	const e = empfehlung(lage);
+	const karte = ankunftsKarte(lage);
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
@@ -44,15 +46,29 @@ function seite(lage) {
 		zusatz: e.zusatz,
 		ampel: lage.ankunft.ampel,
 		ankunft: {geplant: uhr(lage.ankunft.plan), erwartet: uhr(lage.ankunft.erwartet), versatzMin: lage.ankunft.abweichungMin},
+		planZeile: karte.planZeile,
+		tendenz: karte.tendenz,
 		zuege: lage.plan.map((p) => ({
 			zug: p.zug, von: p.von.name, nach: p.nach.name,
 			planAb: uhr(p.planAb), ab: uhr(p.ab), planAn: uhr(p.planAn), an: uhr(p.an),
 			quelleAb: QUELLEN[p.quelleAb], quelleAn: QUELLEN[p.quelleAn], status: p.status,
+			...abweichung(p),
 		})),
 		umstiege: lage.plan.slice(0, -1).map((p, i) => p.umstieg ? umstiegZeile(lage, i) : null),
 		ticket: ticketVon(lage),
 	};
 }
+// Die Abweichung je Zug wie Zug in der Reiseseite: vor der Abfahrt an der Abfahrt, sonst an der Ankunft; ohne Echtzeit
+// keine (die Seite sagt dann „ohne Echtzeit“), die Quelle nur, solange der Zug nicht angekommen ist.
+function abweichung(p) {
+	const bekannt = Boolean(p.echtzeit || p.status === 'fertig' || p.ausfall);
+	return {
+		abweichung: bekannt ? (p.status === 'kommt' ? p.verspAb : p.verspAn) ?? null : null,
+		quelle: bekannt && p.status !== 'fertig' && !p.ausfall ? QUELLEN[p.quelle] ?? null : null,
+	};
+}
+// Die Tendenz in der Sprache der App: nur wächst oder schrumpft, sonst nichts.
+const tendenzVon = (r) => r === 'wächst' || r === 'schrumpft' ? r : null;
 const ticketVon = (lage) => {
 	const a = ticketAnsicht(lage);
 	return {zustand: ticketZustand(lage.ticket), zeile: a.zeile, voll: a.voll, grund: lage.ticket.grund};
@@ -105,7 +121,7 @@ export function szenen() {
 		return {
 			zeit: uhr(lage.zeit), stand: standZeile(lage.zeit, new Date(lage.zeit).getTime()).text,
 			zug: lage.plan[0].zug, versp: lage.zugVersp, puffer: u.pufferMin, stufe: u.stufe, ampel: u.ampel,
-			kopf: kopf(lage), quelle: QUELLEN[lage.plan[0].quelleAn], tendenz: lage.zugTendenz, umstieg: umstiegZeile(lage, 0), seite: seite(lage),
+			kopf: kopf(lage), quelle: QUELLEN[lage.plan[0].quelleAn], tendenz: tendenzVon(lage.zugTendenz), umstieg: umstiegZeile(lage, 0), seite: seite(lage),
 		};
 	};
 	const verspaetung = {
