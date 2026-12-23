@@ -155,6 +155,7 @@ const suchSchluessel = (punkt) => ({index: punkt.index, halt: punkt.halt?.id ?? 
 // punkt: suchPunkt(eintrag); er steht in fuer, damit ein Weiterkommen für eine andere Bruchstelle nicht zählt.
 // Die Züge haben die Form der gebuchten (zugVon); ihre Umstiege bewertet erst weiterFortfuehren.
 export function weiterWaehlen(verbindungen, punkt) {
+	if (!punkt?.ab) return null;
 	const ab = (a) => a.ab ?? a.planAb;
 	const an = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
 	const moeglich = (verbindungen ?? []).filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall)
@@ -175,8 +176,8 @@ export function weiterWaehlen(verbindungen, punkt) {
 // Führt das Weiterkommen eine Runde weiter, mit allen Zügen und Umstiegen, nach denselben Regeln wie die gebuchte
 // Fahrt (zugFortfuehren, umstiegZeile): Fest wird nur, was die Quelle dieser Runde als echt und vorbei bestätigt, sonst
 // nach der Gnadenfrist; was fest ist, bleibt. laeufe: Zuglauf je Abschnitt (zuglauf() in quellen.js) oder null.
-// unbestimmt: Ein Zug fällt laut Meldung aus (auch unterwegs oder ohne Halt am Ausstieg), oder ein Umstieg ist fest
-// gerissen. Dann gibt es keine weitere Suche: Eine Ankunft ließe sich nicht ehrlich bestimmen.
+// unbestimmt: Ein Zug fällt fest aus (auch unterwegs oder ohne Halt am Ausstieg), oder ein Umstieg ist fest gerissen.
+// Ein nur angekündigter Ausfall zählt noch nicht: Fährt der Zug doch, geht es weiter (wie eine offene Bruchstelle). Dann gibt es keine weitere Suche: Eine Ankunft ließe sich nicht ehrlich bestimmen.
 // angekommen: Die Ankunft des letzten Zugs und alle Umstiege stehen fest. Danach bleibt das Weiterkommen, wie es ist.
 export function weiterFortfuehren(weiter, laeufe, jetzt) {
 	if (!weiter || weiter.unbestimmt || weiter.angekommen) return weiter;
@@ -186,7 +187,7 @@ export function weiterFortfuehren(weiter, laeufe, jetzt) {
 	});
 	const umstiege = abschnitte.slice(0, -1).map((p, i) => weiter.umstiege?.[i]?.fest ? weiter.umstiege[i] : umstiegZeile(p, abschnitte[i + 1], jetzt));
 	const letzter = abschnitte.at(-1);
-	const unbestimmt = abschnitte.some((z) => z.ausfall || z.haltFehlt) || umstiege.some((u) => u.gehalten === false);
+	const unbestimmt = abschnitte.some((z) => (z.ausfall || z.haltFehlt) && z.fest) || umstiege.some((u) => u.gehalten === false);
 	return {
 		...weiter, abschnitte, umstiege, ankunft: letzter.an, unbestimmt,
 		angekommen: !unbestimmt && letzter.fest && umstiege.every((u) => u.fest),

@@ -435,6 +435,9 @@ test('weiterWaehlen: leer → null', () => {
 	assert.equal(weiterWaehlen([], punktUlm), null);
 	assert.equal(weiterWaehlen(null, punktUlm), null);
 	assert.equal(weiterWaehlen([vZuFrueh, {abschnitte: []}], punktUlm), null);
+	// Ohne Zeit am Suchpunkt: keine Wahl.
+	assert.equal(weiterWaehlen([vDirekt], {...punktUlm, ab: null}), null);
+	assert.equal(weiterWaehlen([vDirekt], null), null);
 });
 
 test('weiterFortfuehren: Umstieg reißt → unbestimmt, feststehend wie bei der gebuchten Fahrt', () => {
@@ -451,10 +454,23 @@ test('weiterFortfuehren: Umstieg reißt → unbestimmt, feststehend wie bei der 
 	assert.equal(weiterFortfuehren(w, [laufRb1(), laufRb2()], um(16, 30)), w);
 });
 
-test('weiterFortfuehren: Ausfall → unbestimmt', () => {
-	const w = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2(0, {ausfall: true})], um(15, 20));
-	assert.equal(w.abschnitte[1].ausfall, true);
+test('weiterFortfuehren: Ausfall → unbestimmt, sobald er feststeht', () => {
+	// Angekündigt vor der Abfahrt (RB 2 um 15:55): noch nicht unbestimmt.
+	const angekuendigt = weiterFortfuehren(gewaehlt(), [laufRb1(), laufRb2(0, {ausfall: true})], um(15, 20));
+	assert.equal(angekuendigt.abschnitte[1].ausfall, true);
+	assert.equal(angekuendigt.abschnitte[1].fest, false);
+	assert.equal(angekuendigt.unbestimmt, false);
+	// Nach der Abfahrtszeit weiter gemeldet: fest ausgefallen, unbestimmt.
+	const w = weiterFortfuehren(angekuendigt, [laufRb1(), laufRb2(0, {ausfall: true})], um(16, 0));
+	assert.equal(w.abschnitte[1].fest, true);
 	assert.equal(w.unbestimmt, true);
+	// Fährt der Zug doch, erholt sich das Weiterkommen und kommt an.
+	const doch = weiterFortfuehren(angekuendigt, [laufRb1(), laufRb2()], um(15, 40));
+	assert.equal(doch.abschnitte[1].ausfall, false);
+	assert.equal(doch.unbestimmt, false);
+	const da = weiterFortfuehren(doch, [laufRb1(), laufRb2()], um(16, 25));
+	assert.equal(da.angekommen, true);
+	assert.equal(da.ankunft, T(16, 20));
 	// Endet ein Zug unterwegs (Ausstieg fällt aus), ebenso.
 	const ziel = laufRb2();
 	ziel.halte[1] = {...ziel.halte[1], ausfall: true, fehlt: true};
