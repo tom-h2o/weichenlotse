@@ -32,20 +32,18 @@ export const ERKLAERUNG_TEXTE = {
 		umstieg: 'Umstieg',
 		min: 'min',
 		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
-		// Alternativen und Ticket (app/reise/[id]/page.js): Gruppen, Weg einer Karte, Ticket mit aufgehobener Zugbindung.
+		// Alternativen und Ticket (app/reise/[id]/page.js): Überschrift einer Gruppe (im Bild an jeder Karte), Weg einer
+		// Karte, Ticket mit aufgehobener Zugbindung.
 		aussteigen: (halt) => `Aussteigen in ${halt}`,
 		dann: ', dann ',
 		fernzuegeFrei: 'Fernzüge frei',
 		// Neben dem Zugnamen im aktuellen Plan, solange man darin sitzt.
 		unterwegs: 'unterwegs',
 	},
-	// Der Schalter der Reiseseite (app/schalter.js, Bitte aus app/reise/[id]/page.js), dort im JSX.
+	// Der Schalter der Reiseseite (app/schalter.js), dort im JSX.
 	schalter: {
 		titel: 'Bahn hat Zugbindung aufgehoben',
-		bitte: 'Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt.',
 	},
-	// Die Zahl, die in Szene 6 hochzählt; min aus dem Vergleich (diffMin < 0: früher).
-	frueher: (min) => `${min} min früher`,
 	abschluss: {
 		kurzbefehl: {text: 'Kurzbefehl einrichten', href: '/kurzbefehl'},
 		reisen: {text: 'Zu den Reisen', href: '/'},

@@ -177,7 +177,7 @@ const Tendenz = ({t}) => PFEIL[t] ? <>{B.tendenz[t]} <span className={`pfeil ${P
 // unter dem Bahnhof, als Element, wenn eine Szene sie erscheinen lässt.
 const Umstieg = ({zeile, bahnhof, pille, notiz = zeile.notiz}) => (
 	<div className="umstieg">
-		<span className="umstieg-text"><strong>{B.umstieg}</strong> · {zeile.text}<span className="leise">{bahnhof}</span>{notiz && <span className="leise">{notiz}</span>}</span>
+		<span className="umstieg-text"><strong>{B.umstieg}</strong> · {zeile.text}<span className="leise">{bahnhof}</span>{notiz && (typeof notiz === 'string' ? <span className="leise">{notiz}</span> : notiz)}</span>
 		{pille}
 	</div>
 );
@@ -392,7 +392,7 @@ const Pillen = ({pillen, schloss = null}) => (
 	<span className="sg-pillen">{schloss}{pillen.map((x) => <span key={x.text} className={`ampel ${x.farbe}`}>{x.text}</span>)}</span>
 );
 
-// Die Abfahrten einer Alternative wie in ihrer Karte: Nicht erlaubte nennen den Ausstieg davor.
+// Die Abfahrten einer Alternative wie in ihrer Karte, mit dem Ausstieg davor (wo man umsteigt).
 const Weg = ({k}) => (
 	<div className="weg">
 		{k.ausstieg && `${k.ausstieg}: `}
@@ -438,8 +438,8 @@ function AltKarte({vor, nach, A}) {
 
 // Die Alternativen tauschen ihre Plätze per transform (FLIP): Gezeichnet wird die Ordnung nach dem Schalter; jeder Block
 // beginnt um --weg verschoben an seinem Platz von vorher. Die Höhen misst die Liste selbst (wie das Kurvenbild seine
-// Breite), die Bewegung bleibt in CSS. Ein Block ist eine Karte; die Reihenfolge kommt aus den Gruppen der Reiseseite
-// (deren Überschriften lässt das Bild weg, damit die Szene auf einen Bildschirm passt: Was gesperrt ist, sagt die Karte).
+// Breite), die Bewegung bleibt in CSS. Ein Block ist eine Karte; die Reihenfolge ist die der Reiseseite (deren
+// Gruppenüberschriften lässt das Bild weg, damit die Szene auf einen Bildschirm passt: Ausstieg und Sperre sagt die Karte).
 function useFlip(reihe) {
 	const liste = useRef(null);
 	const [weg, setWeg] = useState({});
@@ -470,9 +470,9 @@ function useFlip(reihe) {
 function Alternativen({daten, aktiv, ruhig}) {
 	const {vorher, nachher, schalter: S} = daten;
 	const A = ALTERNATIVEN;
-	const reiheVorher = vorher.gruppen.flatMap((g) => g.ids);
+	const reiheVorher = vorher.reihe;
 	const [liste, weg] = useFlip(reiheVorher);
-	const ids = nachher.gruppen.flatMap((g) => g.ids);
+	const ids = nachher.reihe;
 	return (
 		<div className={wurzel('sg-alternativen', aktiv, ruhig)}>
 			{/* Die Ticketkarte zeigt nach dem Schalter den neuen Stand: erst geht die alte, dann kommt die neue (unten bündig). */}
@@ -500,9 +500,14 @@ function Alternativen({daten, aktiv, ruhig}) {
 
 // ---------- 5 Rückfrage ----------
 
-// weg/frage: Die Empfehlung geht, die Frage gleitet an ihrer Stelle hoch; tipp/haken: „Ja, drin“; plan: Der Plan folgt
-// der Antwort (der IC ist angekommen, dann der Umstieg, dann „unterwegs“ am RE 4), je abstand später.
-const RUECKFRAGE = {karten: 250, plan: 450, weg: 1900, frage: 2150, tipp: 3700, druck: 280, haken: 4000, folgt: 4700, abstand: 300};
+// weg: Die Empfehlung geht; platz: Der Plan rückt nach unten (er stand bis dahin dicht unter der Empfehlung, beide um
+// die halbe Lücke zur Mitte gerückt), und die Frage gleitet in den Platz hoch (frage). umschalten: Der Plan zeigt den
+// Stand, zu dem die App fragt (IC angekommen, RE 4 unterwegs, Umstieg offen), je Zeile abstand später. tipp/haken:
+// „Ja, drin“; antwort: Dann ändert sich nur der Umstieg (Ampel und Notiz).
+const RUECKFRAGE = {
+	karten: 250, plan: 450, weg: 1900, platz: 2150, frage: 2350, umschalten: 2900, abstand: 150,
+	tipp: 4000, druck: 280, haken: 4300, antwort: 4900,
+};
 
 const Haken = ({ein}) => (
 	<svg className="sg-haken" viewBox="0 0 24 24" style={bei(ein)}><path d="M6 12.5l4 4L18 8" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -510,15 +515,34 @@ const Haken = ({ein}) => (
 // Was ein Zug in der Zeile zeigt (ohne „unterwegs“, das eigens erscheint).
 const zugBild = ({unterwegs, status, ...z}) => z;
 
+// Wie weit der Plan anfangs höher steht: Das Fach ist so hoch wie die Frage, die Empfehlung davor steht oben darin.
+// Gemessen wie in useFlip, bewegt wird per transform in CSS.
+function useLuecke() {
+	const fach = useRef(null), erstes = useRef(null);
+	const [luecke, setLuecke] = useState(0);
+	useLayoutEffect(() => {
+		const f = fach.current, e = erstes.current;
+		if (!f || !e) return;
+		const messen = () => setLuecke(Math.max(0, f.offsetHeight - e.offsetHeight));
+		messen();
+		const ro = new ResizeObserver(messen);
+		ro.observe(f);
+		return () => ro.disconnect();
+	}, []);
+	return [fach, erstes, luecke];
+}
+
 function Rueckfrage({daten, aktiv, ruhig}) {
-	const {vorher, nachher, frage, knoepfe} = daten;
+	const {vorher, beiFrage, nachher, frage, knoepfe} = daten;
 	const R = RUECKFRAGE;
-	const folgt = (k) => R.folgt + k * R.abstand;
+	const [fach, erstes, luecke] = useLuecke();
 	return (
 		<div className={wurzel('sg-rueckfrage', aktiv, ruhig)}>
 			{/* Oben steht, was zu tun ist; dort erscheint die Frage, wie in der Reiseseite. Das Fach ist so hoch wie die Frage. */}
-			<div className="sg-fach">
-				<div className="empfehlung sg-geht" style={bei(R.karten, R.weg)}><p className="empfehlung-text">{vorher.empfehlung}</p></div>
+			<div className="sg-fach" ref={fach}>
+				<div ref={erstes} style={{transform: `translateY(${luecke / 2}px)`}}>
+					<div className="empfehlung sg-geht" style={bei(R.karten, R.weg)}><p className="empfehlung-text">{vorher.empfehlung}</p></div>
+				</div>
 				<div className="sg-frage" style={bei(R.frage)}>
 					<div className="empfehlung karte frage">
 						<p className="empfehlung-text">{frage.text}</p>
@@ -531,24 +555,27 @@ function Rueckfrage({daten, aktiv, ruhig}) {
 					<p className="woanders-knopf sg-leiser" style={bei(R.haken)}><span className="textknopf">{knoepfe.anders}</span></p>
 				</div>
 			</div>
-			<div className="sg-h2 sg-hinein" style={bei(R.plan)}>{B.plan}</div>
-			<div className="karte sg-hinein" style={bei(R.plan)}>
-				{nachher.zuege.map((n, i) => {
-					const v = vorher.zuege[i];
-					const gleich = JSON.stringify(zugBild(v)) === JSON.stringify(zugBild(n));
-					const u = [vorher.umstiege[i], nachher.umstiege[i]];
-					return (
-						<div key={i}>
-							{gleich
-								? <Zug z={n} zusatz={n.unterwegs && <span className={`leise${v.unterwegs ? '' : ' sg-erscheint'}`} style={v.unterwegs ? undefined : bei(folgt(2))}>{B.unterwegs}</span>} />
-								: <Wechsel als="div" art="folge" zeiten={[0, folgt(0)]} werte={[v, n]} zeige={(z) => <Zug z={z} />} />}
-							{u[1] && <Umstieg zeile={u[1]} bahnhof={n.nach}
-								notiz={u[1].notiz && (u[0].notiz === u[1].notiz ? u[1].notiz : <span className="sg-erscheint" style={bei(folgt(1) + 250)}>{u[1].notiz}</span>)}
-								pille={<Wechsel art="pille" className="sg-rechts" zeiten={[0, folgt(1)]} werte={u.map((x) => ({farbe: x.farbe, wort: x.wort}))}
-									zeige={(x) => <span className={`ampel ${x.farbe}`}>{x.wort}</span>} />} />}
-						</div>
-					);
-				})}
+			<div className="sg-rutscht" style={{'--weg': `${-luecke / 2}px`, ...bei(R.platz)}}>
+				<div className="sg-h2 sg-hinein" style={bei(R.plan)}>{B.plan}</div>
+				<div className="karte sg-hinein" style={bei(R.plan)}>
+					{beiFrage.zuege.map((f, i) => {
+						const v = vorher.zuege[i], t = R.umschalten + i * R.abstand;
+						const gleich = JSON.stringify(zugBild(v)) === JSON.stringify(zugBild(f));
+						const u = [vorher.umstiege[i], beiFrage.umstiege[i], nachher.umstiege[i]];
+						const zeiten = [0, t + R.abstand, R.antwort];
+						return (
+							<div key={i}>
+								{gleich
+									? <Zug z={f} zusatz={f.unterwegs && <span className={`leise${v.unterwegs ? '' : ' sg-erscheint'}`} style={v.unterwegs ? undefined : bei(t)}>{B.unterwegs}</span>} />
+									: <Wechsel als="div" art="folge" zeiten={[0, t]} werte={[v, f]} zeige={(z) => <Zug z={z} />} />}
+								{u[1] && <Umstieg zeile={u[1]} bahnhof={f.nach}
+									notiz={<span className="leise"><Wechsel art="folge" zeiten={zeiten} werte={u.map((x) => x.notiz ?? '')} /></span>}
+									pille={<Wechsel art="pille" className="sg-rechts" zeiten={zeiten} werte={u.map((x) => ({farbe: x.farbe, wort: x.wort}))}
+										zeige={(x) => <span className={`ampel ${x.farbe}`}>{x.wort}</span>} />} />}
+							</div>
+						);
+					})}
+				</div>
 			</div>
 		</div>
 	);

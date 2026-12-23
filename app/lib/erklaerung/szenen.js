@@ -5,7 +5,7 @@
 import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage, nachAusstieg} from '../lage.js';
 import {
 	kopf, kopfKurz, empfehlung, ticketAnsicht, ticketZustand, alternativeZeilen, umstiegZeile, frageAnsicht, antwortZeile,
-	gebuchtAnsicht, standZeile, ankunftsKarte, planAnzeige, nachErlaubnis, QUELLEN, WOANDERS_KNOPF, GESPERRT_TITEL,
+	gebuchtAnsicht, standZeile, ankunftsKarte, planAnzeige, nachErlaubnis, QUELLEN, WOANDERS_KNOPF,
 	GEBUCHT_TITEL, GEBUCHT_WORTE,
 } from '../deutung.js';
 import {fragenMerken, antwortFolge} from '../rueckfrage.js';
@@ -79,29 +79,27 @@ const ticketVon = (lage) => {
 	return {zustand: ticketZustand(lage.ticket), zeile: a.zeile, voll: a.voll, grund: lage.ticket.grund, an: Boolean(lage.ticket.handschalter)};
 };
 
-// Eine Alternative als Karte. beste: oben in der Liste der App und erlaubt. ausstieg: nur bei nicht erlaubten (die
-// stehen in keiner Gruppe); weg: die Abfahrten wie in der Karte der Reiseseite, die Quelle nur an der ersten.
+// Eine Alternative als Karte. beste: oben in der Liste der App und erlaubt. ausstieg: wo man in sie umsteigt; nicht
+// erlaubte nennen es in der Reiseseite selbst, erlaubte stehen unter der Überschrift ihrer Gruppe mit demselben Text
+// (das Bild zeigt keine Überschriften, also nennt jede Karte ihn). weg: die Abfahrten wie in der Karte der Reiseseite,
+// die Quelle nur an der ersten.
 function karte(o, lage, i) {
 	const z = alternativeZeilen(o, lage);
 	return {
 		id: o.id, zuege: o.abschnitte.map((a) => a.zug).join(', '), ab: `${o.ausstieg.name} ${uhr(o.abschnitte[0].ab)}`,
 		erlaubt: o.erlaubt, beste: i === 0 && o.erlaubt, stufe: o.stufe,
 		pillen: z.pillen, grund: z.grund, knopf: z.knopf, an: z.an, versatzMin: z.versatzMin, details: z.details, eigen: z.eigen,
-		ausstieg: z.ausstieg,
+		ausstieg: z.ausstieg ?? ERKLAERUNG_TEXTE.bild.aussteigen(o.ausstieg.name),
 		weg: o.abschnitte.map((a, k) => ({zug: a.zug, ab: uhr(a.ab), planAb: uhr(a.planAb), quelle: k === 0 && a.quelleAb === 'bahn' ? QUELLEN.db : null})),
 	};
 }
 const karten = (lage) => lage.alternativen.map((o, i) => karte(o, lage, i));
-// Die Überschriften der Liste wie in der Reiseseite: erlaubte nach Ausstieg, darunter die nicht erlaubten.
-function gruppen(lage) {
+// Die Reihenfolge der Liste wie in der Reiseseite: erlaubte nach Ausstieg gruppiert, darunter die nicht erlaubten.
+function reihe(lage) {
 	const {erlaubt, gesperrt} = nachErlaubnis(lage.alternativen);
-	const ids = (liste) => liste.map((o) => o.id);
-	return [
-		...nachAusstieg(erlaubt).map((g) => ({titel: ERKLAERUNG_TEXTE.bild.aussteigen(g.ausstieg.name), ids: ids(g.optionen)})),
-		...(gesperrt.length ? [{titel: GESPERRT_TITEL, ids: ids(gesperrt)}] : []),
-	];
+	return [...nachAusstieg(erlaubt).flatMap((g) => g.optionen), ...gesperrt].map((o) => o.id);
 }
-const liste = (lage) => ({ticket: ticketVon(lage), alternativen: karten(lage), gruppen: gruppen(lage)});
+const liste = (lage) => ({ticket: ticketVon(lage), alternativen: karten(lage), reihe: reihe(lage)});
 
 // Führt die gebuchte Fahrt eine Runde weiter, wie gebuchtMitfuehren in runde.js: mit dem Weiterkommen ab der
 // Bruchstelle, gesucht in den festen Verbindungen ab dort.
@@ -176,7 +174,6 @@ export function szenen() {
 		vorher: liste(lageVorher),
 		nachher: liste(lageNachher),
 		schalter: ERKLAERUNG_TEXTE.schalter,
-		gewaehlt: seite(lageGewaehlt),
 	};
 	alternativen.beste = alternativen.nachher.alternativen.find((k) => k.beste);
 
@@ -192,6 +189,7 @@ export function szenen() {
 	const lageAntwort = icRunde(ZEITEN.rueckfrage, IC_VERSP_ULM, zustandAntwort);
 	const rueckfrage = {
 		vorher: seite(lageImIc),
+		beiFrage: seite(lageFrage),
 		frage: {text: lageFrage.frage.text, kontext: ansicht.kontext},
 		knoepfe: {ja: ansicht.ja, nein: ansicht.nein, anders: WOANDERS_KNOPF},
 		antwort: antwortZeile(zustandAntwort, lageAntwort).text,
@@ -217,11 +215,7 @@ export function szenen() {
 	const v = vergleich(eintrag, ankunft, false);
 	const rueckblick = {
 		gebucht: gebuchtAnsicht({eintrag, reise: reiseEnde, ankunft, protokoll: []}),
-		tatsaechlich: {
-			zuege: lageEnde.plan.map((p) => ({zug: p.zug, von: p.von.name, ab: uhr(p.ab), nach: p.nach.name, an: uhr(p.an)})),
-			ankunft: uhr(ankunft),
-		},
-		vergleich: {gebucht: uhr(v.gebucht), tatsaechlich: uhr(v.tatsaechlich), diffMin: v.diffMin, text: v.diffMin < 0 ? ERKLAERUNG_TEXTE.frueher(-v.diffMin) : null},
+		vergleich: {gebucht: uhr(v.gebucht), tatsaechlich: uhr(v.tatsaechlich), diffMin: v.diffMin},
 		worte: {titel: GEBUCHT_TITEL, ...GEBUCHT_WORTE},
 	};
 	rueckblick.zaehler = zaehler(rueckblick.gebucht.ergebnis.zeilen.find((z) => z.differenzMin != null)?.text);

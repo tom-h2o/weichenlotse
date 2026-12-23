@@ -445,13 +445,21 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
 /* Rückblick: Die gebuchte Fahrt. Planzeiten leise, tatsächliche deutlich, die Bruchstelle rot, Umstiege als kleine Zeilen. */
-.gf-zug { padding: .35rem 0; }
+.gf-zug { padding: .35rem 0; container-type: inline-size; }
 .gebuchte-fahrt > div:first-child > .gf-zug { padding-top: 0; }
 .gf-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .55rem; }
 .gf-strecke { color: var(--leise); font-size: .9rem; overflow-wrap: anywhere; }
 .gf-zeiten { display: grid; grid-template-columns: minmax(4.8rem, auto) 1fr; gap: .1rem .75rem; margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
 .gf-zeiten dt { color: var(--leise); font-size: .85rem; align-self: baseline; }
 .gf-zeiten dd { margin: 0; min-width: 0; }
+/* „laut Fahrplan“ hängt ohne Leerzeichen an der Zeit; als eigener Kasten darf es bei großer Schrift in die nächste Zeile. */
+.gf-zeiten .quelle { display: inline-block; max-width: 100%; line-height: normal; }
+/* Große Schrift, schmale Karte: Ist neben der Bezeichnung kein Platz für die Zeiten, stehen sie darunter (sonst würde
+   die Spalte der Zeiten zu einem Zeichen breit). */
+@container (max-width: 12rem) {
+	.gf-zeiten { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+	.gf-zeiten dd + dt { margin-top: .25rem; }
+}
 .gf-plan { color: var(--leise); font-size: .9rem; }
 .gf-ist { font-weight: 600; }
 .gf-leise { color: var(--leise); font-size: .85rem; margin-top: .25rem; overflow-wrap: anywhere; }
@@ -461,12 +469,18 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .gf-min { font-variant-numeric: tabular-nums; }
 .gf-teil { border-top: 1px solid var(--linie); margin-top: .75rem; padding-top: .75rem; }
 .gebuchte-fahrt .gf-teil h3 { margin: 0 0 .4rem; }
+/* Große Schrift: Ein Wort, das breiter ist als die Karte (Überschrift, Bahnhof im Satz), bricht statt herauszulaufen. */
+.gebuchte-fahrt { overflow-wrap: break-word; }
 .gf-teil h3 + div > .gf-zug { padding-top: 0; }
-/* Bezeichnung und Wert bleiben nebeneinander; eng wird, bricht die Bezeichnung um. */
-.gf-ergebnis .zeile { flex-wrap: nowrap; padding: .15rem 0; }
-.gf-ergebnis .zeile > span:first-child { min-width: 0; color: var(--leise); font-size: .9rem; }
-/* Der Wert: Uhrzeit und Abweichung in einer Zeile, Herkunft oder „(angenommen)“ klein darunter. */
-.gf-wert { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Bezeichnung und Wert stehen nebeneinander; wird es eng, bricht die Bezeichnung um. Hat sie keine 7rem mehr (große
+   Schrift), rückt der Wert rechtsbündig darunter, statt sie zu einer Buchstabensäule zu drücken. */
+.gf-ergebnis .zeile { padding: .15rem 0; }
+.gf-ergebnis .zeile > span:first-child { flex: 1 1 7rem; min-width: 0; color: var(--leise); font-size: .9rem; }
+/* Der Wert: Uhrzeit und Abweichung in einer Zeile (bricht nur um, wenn sie allein nicht passt), Herkunft oder
+   „(angenommen)“ klein darunter. */
+.gf-wert { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.gf-wert > span:first-child { text-align: right; }
+.gf-wert > span:first-child > * { white-space: nowrap; }
 .gf-zusatz { color: var(--leise); font-size: .85rem; }
 .gf-zusatz .quelle { margin-left: 0; }
 .gf-wert .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
@@ -703,9 +717,6 @@ body:has(.sg) footer { display: none; }
 	.sg-abschluss-zeichen .logo { animation: sg-plopp .55s cubic-bezier(.2, .9, .25, 1.15) .05s both; }
 	.sg-abschluss > a, .sg-abschluss > button { animation: sg-hinein .5s cubic-bezier(.2, .8, .2, 1) var(--ein) backwards; }
 }
-.sg-platzhalter { display: grid; gap: .6rem; max-width: 20rem; text-align: center; }
-.sg-platzhalter strong { font-size: 1.75rem; letter-spacing: -.025em; line-height: 1.15; }
-.sg-platzhalter span { color: var(--leise); }
 @keyframes sg-ein { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
 	.sg, .sg-szene, .sg-abschluss { transition: none; animation: none; }
@@ -852,6 +863,8 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-legt-um .sg-knauf { animation: sg-knauf .4s var(--sg-feder) var(--ein) both; }
 /* Die Liste: Blöcke ohne Außenabstand (flow-root), damit ihre Höhen sich lückenlos addieren; der steigende liegt oben. */
 .sg-alt-liste { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Die Blöcke sind flow-root, ihre Ränder fallen nicht zusammen: halb so viel je Seite ergibt den Abstand der Liste. */
+.sg-block > .sg-hinein > .karte { margin-block: .35rem; }
 .sg-block { display: flow-root; animation: sg-flip .7s var(--sg-ruhe) var(--ein) both; }
 .sg-block.sg-steigt { position: relative; z-index: 1; }
 .sg-sz .klappe .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
@@ -875,10 +888,12 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-nehmen .knopf { position: relative; }
 
 /* 5 Rückfrage: Im Fach oben geht die Empfehlung, die Frage gleitet an ihrer Stelle hoch (das Fach ist so hoch wie sie,
-   die Empfehlung steht unten bündig darin). „Ja, drin“ bekommt einen Haken, die anderen Antworten treten zurück. */
-.sg-fach { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
+   die Empfehlung steht oben darin, bis dahin um die halbe Lücke zur Mitte gerückt). „Ja, drin“ bekommt einen Haken, die anderen Antworten treten zurück. */
+.sg-fach { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .sg-fach > * { grid-area: 1 / 1; min-width: 0; }
 .sg-geht { opacity: 0; animation: sg-hinein .55s var(--sg-ruhe) var(--ein) both, sg-aus .25s var(--sg-weg) var(--aus) forwards; }
+/* Der Plan steht anfangs dicht unter der Empfehlung (--weg, gemessen) und rückt nach unten, wenn die Frage kommt. */
+.sg-rutscht { position: relative; z-index: 0; animation: sg-flip .6s var(--sg-ruhe) var(--ein) both; }
 .sg-frage { position: relative; z-index: 1; animation: sg-blatt .65s var(--sg-feder) var(--ein) both; }
 .sg-frage .antworten { margin-top: .75rem; }
 .sg-frage .antworten .knopf { position: relative; min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: break-word; }
@@ -895,12 +910,6 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .sg-bruch-ring { position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--unw); opacity: 0; pointer-events: none; animation: sg-ring .8s ease-out var(--puls) both; }
 .sg-gleitet { animation: sg-gleitet .6s var(--sg-ruhe) var(--ein) both; }
 .sg-gf-titel { font-size: .95rem; font-weight: 650; margin: 0 0 .4rem; }
-/* Ergebnis wie auf der Rückblick-Seite; bei großer Schrift rückt der Wert unter die Bezeichnung, statt sie zu einer
-   Buchstabensäule zu drücken. */
-.sg-sz .gf-ergebnis .zeile { flex-wrap: wrap; column-gap: .6rem; }
-.sg-sz .gf-ergebnis .zeile > span:first-child { flex: 1 1 7rem; }
-.sg-sz .gf-wert { margin-left: auto; flex-shrink: 1; min-width: 0; white-space: normal; }
-.sg-sz .gf-wert > span:first-child { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 .3rem; }
 .sg-zaehler { display: inline-block; height: 1.45em; overflow: hidden; vertical-align: top; }
 .sg-zaehler-band { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; transform: translateY(-83.333%); animation: sg-zaehlen 1s step-end var(--ein) both; }
 .sg-zaehler-band > span { height: 1.45em; line-height: 1.45em; }

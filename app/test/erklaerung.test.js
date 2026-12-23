@@ -5,7 +5,7 @@ import {szenen} from '../lib/erklaerung/szenen.js';
 import {beispielReise} from '../lib/erklaerung/beispiel.js';
 import {ERKLAERUNG_TEXTE} from '../lib/erklaerung/texte.js';
 import {ablauf, anfang, fortschritt, DAUER_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
-import {GEBUCHT_TITEL, GEBUCHT_WORTE, GESPERRT_TITEL} from '../lib/deutung.js';
+import {GEBUCHT_TITEL, GEBUCHT_WORTE} from '../lib/deutung.js';
 
 const alle = szenen();
 const szene = (id) => alle.find((s) => s.id === id);
@@ -102,7 +102,7 @@ test('Ticket: bei nicht erreichbarem Anschluss „womöglich aufgehoben … prü
 });
 
 test('Alternativen: IC ab Stuttgart vorher gesperrt, nach dem Schalter erlaubt und beste Wahl (erreicht RE 4 15:10); Regionalzug immer erlaubt', () => {
-	const {vorher, nachher, beste, gewaehlt} = szene('alternativen');
+	const {vorher, nachher, beste} = szene('alternativen');
 	const karte = (liste, zug) => liste.find((k) => k.zuege.startsWith(zug));
 	const icVorher = karte(vorher.alternativen, 'IC 2263');
 	assert.equal(icVorher.erlaubt, false);
@@ -126,11 +126,6 @@ test('Alternativen: IC ab Stuttgart vorher gesperrt, nach dem Schalter erlaubt u
 		assert.equal(re.beste, false);
 	}
 	assert.equal(vorher.alternativen.filter((k) => k.beste).length, 0);
-	// „Die nehme ich“: Der Plan folgt dem IC.
-	assert.deepEqual(gewaehlt.zuege.map((z) => `${z.zug} ${z.ab}–${z.an}`), ['IC 2263 14:05–14:59', 'RE 4 15:10–16:24']);
-	assert.deepEqual(gewaehlt.kopf, {text: 'Anschluss sicher', farbe: 'sicher'});
-	assert.equal(gewaehlt.empfehlung, 'Um 14:05 in IC 2263 einsteigen.');
-	assert.equal(gewaehlt.ankunft.erwartet, '16:24');
 	assert.deepEqual(szene('alternativen').schalter, ERKLAERUNG_TEXTE.schalter);
 });
 
@@ -159,22 +154,22 @@ test('Rückblick: gebuchte Fahrt bricht in Ulm, weiter RE 4 16:10→17:24, tats�
 	assert.deepEqual(g.ergebnis.zeilen.map((z) => z.text), [
 		'Mit der gebuchten Fahrt: 17:24 (+60 min)', 'Tatsächlich angekommen: 16:24 (±0 min)', 'Durch das Umplanen 60 min früher',
 	]);
-	assert.deepEqual(s.tatsaechlich.zuege.map((z) => `${z.zug} ${z.von} ${z.ab} → ${z.nach} ${z.an}`),
-		['IC 2263 Stuttgart Hbf 14:05 → Ulm Hbf 15:08', 'RE 4 Ulm Hbf 15:10 → Friedrichshafen Stadt 16:24']);
-	assert.equal(s.tatsaechlich.ankunft, '16:24');
-	assert.deepEqual(s.vergleich, {gebucht: '17:24', tatsaechlich: '16:24', diffMin: -60, text: '60 min früher'});
+	assert.deepEqual(s.vergleich, {gebucht: '17:24', tatsaechlich: '16:24', diffMin: -60});
+	assert.equal('tatsaechlich' in s, false);
 });
 
-test('Alternativen: Gruppen wie die Liste der Reiseseite, Weg je Karte, Schalter vorher aus und nachher an', () => {
+test('Alternativen: Reihenfolge wie die Liste der Reiseseite, Ausstieg und Weg je Karte, Schalter vorher aus und nachher an', () => {
 	const {vorher, nachher} = szene('alternativen');
 	const ic = 'beispiel-ic2263+beispiel-re4-1510@Stuttgart Hbf', re = 'beispiel-re4-1610@Ulm Hbf';
 	// Erlaubte nach Ausstieg, darunter die nicht erlaubten (nachErlaubnis, nachAusstieg): Der IC rückt nach oben.
-	assert.deepEqual(vorher.gruppen, [{titel: 'Aussteigen in Ulm Hbf', ids: [re]}, {titel: GESPERRT_TITEL, ids: [ic]}]);
-	assert.deepEqual(nachher.gruppen, [{titel: 'Aussteigen in Stuttgart Hbf', ids: [ic]}, {titel: 'Aussteigen in Ulm Hbf', ids: [re]}]);
+	assert.deepEqual(vorher.reihe, [re, ic]);
+	assert.deepEqual(nachher.reihe, [ic, re]);
 	const karte = (liste, id) => liste.find((k) => k.id === id);
-	// Nicht erlaubte nennen ihren Ausstieg selbst, erlaubte stehen unter seiner Überschrift.
+	// Nicht erlaubte nennen ihren Ausstieg in der Reiseseite selbst (alternativeZeilen), erlaubte stehen unter einer
+	// Überschrift mit demselben Text; das Bild zeigt ihn an jeder Karte.
 	assert.equal(karte(vorher.alternativen, ic).ausstieg, 'Aussteigen in Stuttgart Hbf');
-	assert.equal(karte(nachher.alternativen, ic).ausstieg, null);
+	assert.equal(karte(nachher.alternativen, ic).ausstieg, 'Aussteigen in Stuttgart Hbf');
+	assert.equal(karte(nachher.alternativen, re).ausstieg, 'Aussteigen in Ulm Hbf');
 	assert.deepEqual(karte(nachher.alternativen, ic).weg, [
 		{zug: 'IC 2263', ab: '14:05', planAb: '14:05', quelle: null}, {zug: 'RE 4', ab: '15:10', planAb: '15:10', quelle: null},
 	]);
@@ -186,7 +181,13 @@ test('Alternativen: Gruppen wie die Liste der Reiseseite, Weg je Karte, Schalter
 test('Rückfrage: unterwegs und angekommen je Zug wie im aktuellen Plan der Reiseseite', () => {
 	const s = szene('rueckfrage');
 	assert.deepEqual(s.vorher.zuege.map((z) => [z.zug, z.unterwegs, z.fertig]), [['IC 2263', true, false], ['RE 4', false, false]]);
-	assert.deepEqual(s.nachher.zuege.map((z) => [z.zug, z.unterwegs, z.fertig]), [['IC 2263', false, true], ['RE 4', true, false]]);
+	// Wenn die App fragt, ist der IC angekommen und der RE 4 unterwegs; die Antwort ändert nur den Umstieg.
+	for (const stand of [s.beiFrage, s.nachher]) {
+		assert.deepEqual(stand.zuege.map((z) => [z.zug, z.unterwegs, z.fertig]), [['IC 2263', false, true], ['RE 4', true, false]]);
+	}
+	assert.deepEqual(s.nachher.zuege, s.beiFrage.zuege);
+	assert.deepEqual(s.beiFrage.umstiege[0], {text: '2 min', wort: 'offen', farbe: 'unbekannt', notiz: 'Rückfrage oben'});
+	assert.equal(s.beiFrage.empfehlung, s.frage.text);
 	// Der IC kommt mit +9 an: 15:08 statt 14:59.
 	assert.deepEqual([s.vorher.zuege[0].planAn, s.vorher.zuege[0].an, s.vorher.zuege[0].abweichung], ['14:59', '15:08', 9]);
 	assert.equal(s.vorher.empfehlung, 'In Ulm Hbf zügig zum RE 4. 2 min zum Umsteigen.');
@@ -235,11 +236,9 @@ test('Untertitel und Texte wörtlich', () => {
 	assert.equal(t.steuerung.schliessen, 'Schließen');
 	assert.equal(t.steuerung.pause, 'Pause');
 	assert.equal(t.steuerung.schritt(3), 'Schritt 3 von 6');
-	assert.equal(t.frueher(60), '60 min früher');
 	// Der Schalter steht in der App im JSX: Die Erklärung muss dieselben Worte zeigen.
 	const app = (pfad) => readFileSync(new URL(`../app/${pfad}`, import.meta.url), 'utf8');
 	assert.ok(app('schalter.js').includes(`<strong>${t.schalter.titel}</strong>`));
-	assert.ok(app('reise/[id]/page.js').includes(`bitte="${t.schalter.bitte}"`));
 	// Weitere Worte der Reiseseite, die dort im JSX stehen.
 	const seite = app('reise/[id]/page.js');
 	assert.equal(t.bild.aussteigen('Ulm Hbf'), 'Aussteigen in Ulm Hbf');
