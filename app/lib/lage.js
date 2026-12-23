@@ -87,8 +87,8 @@ function abschnittLage(a, lauf, jetzt, drin = false) {
 	};
 }
 
-// Der Umstieg zwischen zwei Abschnitten des Plans.
-function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
+// Der Umstieg zwischen zwei Abschnitten des Plans. Auch für die gebuchte Fahrt im Rückblick (gebucht.js).
+export function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) {
 	const puffer = minuten(naechster.ab, dieser.an);
 	// Der Anschluss ist abgefahren, bevor der eigene Zug ankam.
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);

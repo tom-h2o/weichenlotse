@@ -1,0 +1,101 @@
+// Die gebuchte Fahrt für den Rückblick: Die Runde führt sie bis zum Ende mit, mit ihren Zeiten, Umstiegen und der
+// Stelle, an der sie gerissen wäre (Bruchstelle). Rein: ohne Netz und Datenbank.
+import {abweichungVomGebuchten, umstiegLage} from './lage.js';
+import {frageSchluessel} from './rueckfrage.js';
+import {minuten} from './zeit.js';
+
+const ms = (t) => new Date(t).getTime();
+const ort = (h) => h ? {id: h.id ?? null, name: h.name} : null;
+const echt = (quelle) => Boolean(quelle) && quelle !== 'fahrplan';
+
+// Ein Zug der gebuchten Fahrt, aus einem Eintrag von lage.plan bzw. lage.gebucht.zuege. Endet der Zug unterwegs (sein
+// Ausstieg fällt aus, der Einstieg nicht), steigt man wie bei „hält nicht“ am letzten Halt davor aus, den er bediente.
+function zugVon(p) {
+	const h = p.halte ?? [];
+	const unterwegs = p.ausfall && !p.haltFehlt && h.length > 1 && !h[0].ausfall && h.at(-1).ausfall
+		? h.slice(1, -1).filter((x) => !x.ausfall).at(-1) : null;
+	return {
+		zug: p.zug, tripId: p.tripId ?? null, von: p.von, nach: p.nach,
+		planAb: p.planAb, ab: p.ab ?? p.planAb, planAn: p.planAn, an: p.an ?? p.planAn,
+		quelleAb: p.quelleAb ?? 'fahrplan', quelleAn: p.quelleAn ?? 'fahrplan',
+		ausfall: Boolean(p.ausfall), haltFehlt: Boolean(p.haltFehlt),
+		ersatz: p.ersatz ?? (unterwegs ? {id: unterwegs.id ?? null, name: unterwegs.name, an: unterwegs.an} : null),
+	};
+}
+
+// Eine Zeit, die schon vorbei war und aus echten Daten stammte, bleibt, auch wenn die Quelle später nur noch den
+// Fahrplan kennt (Transitous verliert die Echtzeit Stunden später oft).
+function behalten(alt, neu, jetzt) {
+	if (!alt || alt.zug !== neu.zug || alt.planAb !== neu.planAb) return neu;
+	const z = {...neu};
+	if (!echt(neu.quelleAb) && echt(alt.quelleAb) && ms(alt.ab) <= jetzt) Object.assign(z, {ab: alt.ab, quelleAb: alt.quelleAb});
+	if (!echt(neu.quelleAn) && echt(alt.quelleAn) && ms(alt.an) <= jetzt) Object.assign(z, {an: alt.an, quelleAn: alt.quelleAn});
+	return z;
+}
+
+// Der erste gebuchte Abschnitt, an dem die Fahrt nicht weitergegangen wäre. Offen, solange es nicht feststeht.
+function bruchstelle(zuege, umstiege, jetzt) {
+	for (let i = 0; i < zuege.length; i++) {
+		const p = zuege[i];
+		if (p.ausfall || p.haltFehlt) {
+			// Fuhr der Zug, steigt man am letzten bedienten Halt aus. Fuhr er nie, steht man am Einstieg: ab seiner Abfahrt,
+			// frühestens aber ab der Ankunft des Zugs davor.
+			const davor = i > 0 ? zuege[i - 1].an : null;
+			const bei = p.ersatz ?? {...p.von, an: davor && ms(davor) > ms(p.ab) ? davor : p.ab};
+			return {index: i, art: 'ausfall', bahnhof: ort(bei), ab: bei.an, offen: ms(bei.an) > jetzt};
+		}
+		const u = umstiege[i];
+		// Fällt der Anschluss aus, ist das sein Ausfall, nicht der Umstieg: im nächsten Durchlauf.
+		if (u && u.reisst && !u.wegenAusfall) return {index: i + 1, art: 'umstieg', bahnhof: ort(u.bahnhof), ab: p.an, offen: !u.feststehend};
+	}
+	return null;
+}
+
+// Führt den Eintrag der gebuchten Fahrt eine Runde weiter. Ohne Wechsel ist der Plan der Runde die gebuchte Fahrt
+// (lage.plan), nach einem Wechsel zählt lage.gebucht. Ohne beides: die gebuchten Züge laut Fahrplan.
+// antworten: {frageSchluessel: 'ja' | 'nein' | 'anders'} – „anders“ („Anderer Zug …“) steht in zustand.antworten als
+// „nein“ und muss vom Aufrufer aus dem Protokoll (Vermerk „antwort“ mit anders) kommen. Antworten zählen nur für
+// Umstiege vor dem ersten Wechsel: „ja“ hält, „nein“ reißt, „anders“ lässt die Daten entscheiden.
+// Ein Umstieg steht fest, wenn der ankommende Zug angekommen und der abfahrende abgefahren ist; ein Ausfall, wenn die
+// Zeit an der Bruchstelle vorbei ist. Eine feste Bruchstelle bleibt; eine offene verschwindet, wenn die Daten besser werden.
+export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt}) {
+	if (vorher?.fertig) return vorher;
+	const ursprung = reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte;
+	const abweichung = reise.planUrsprung?.length ? abweichungVomGebuchten(reise.abschnitte, reise.planUrsprung) : -1;
+	const quelle = abweichung < 0 ? lage?.plan : lage?.gebucht?.zuege;
+	const roh = quelle?.length === ursprung.length ? quelle : ursprung;
+	const zuege = roh.map((p, i) => behalten(vorher?.zuege?.[i], zugVon(p), jetzt));
+
+	const zaehlt = (i) => abweichung < 0 || i < abweichung;
+	const umstiege = zuege.slice(0, -1).map((p, i) => {
+		const n = zuege[i + 1];
+		const a = zaehlt(i) ? antworten?.[frageSchluessel(n.zug, n.planAb)] : null;
+		const antwort = a === 'ja' || a === 'nein' ? a : null;
+		const u = umstiegLage(p, n, jetzt, 0, antwort);
+		const reisst = u.stufeOhneTrend === 'nicht_erreichbar';
+		const feststehend = ms(p.an) <= jetzt && ms(n.ab) <= jetzt;
+		return {
+			bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, p.planAn), istMin: u.pufferMin, stufe: u.stufeOhneTrend,
+			gehalten: antwort ? antwort === 'ja' : feststehend ? !reisst : null,
+			reisst, wegenAusfall: u.ausfall, feststehend,
+		};
+	});
+	const fest = vorher?.bruch && !vorher.bruch.offen ? vorher.bruch : null;
+	return {
+		zuege,
+		umstiege: umstiege.map(({reisst, wegenAusfall, feststehend, ...u}) => u),
+		abweichung,
+		bruch: fest ?? bruchstelle(zuege, umstiege, jetzt),
+		weiter: vorher?.weiter ?? null,
+		suchen: vorher?.suchen ?? 0,
+		fertig: false,
+	};
+}
+
+// Wo und ab wann die nächste Verbindung gesucht wird: an einer festen Bruchstelle, wenn man die gebuchte Fahrt vor ihr
+// verlassen hat oder an ihr gewechselt ist. Ist man auf ihr geblieben und gestrandet, ist der eigene Weg die Antwort.
+export function suchPunkt(eintrag) {
+	const b = eintrag?.bruch;
+	if (!b || b.offen || eintrag.abweichung < 0 || eintrag.abweichung > b.index) return null;
+	return {halt: b.bahnhof, ab: b.ab};
+}
