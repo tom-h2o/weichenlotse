@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT} from '../lib/deutung.js';
+import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -788,6 +788,7 @@ test('frageAnsicht: nach einem Umstieg mit Grund und zwei Antworten', () => {
 		text: 'Sitzt du im RE 2?',
 		kontext: `RE 2 ist um ${uhr(z(135))} abgefahren, der Umstieg war unsicher. Mit deiner Antwort rechnet die App weiter.`,
 		ja: 'Ja, drin', nein: 'Nein, noch in Bahnhof C', anders: 'Anderer Zug …',
+		feld: 'z. B. RE 4', feldLabel: 'Anderer Zug', uebernehmen: 'Übernehmen',
 	});
 });
 
@@ -805,6 +806,20 @@ test('frageAnsicht: Bahnhof als Name oder Objekt, ohne Bahnhof nur „Nein“', 
 	const mitBahnhof = (bahnhof) => frageAnsicht({art: 'umstieg', zug: 'RE 2', bahnhof}).nein;
 	assert.equal(mitBahnhof({name: 'Bahnhof C'}), 'Nein, noch in Bahnhof C');
 	assert.equal(mitBahnhof(null), 'Nein');
+});
+
+test('ZUG_FEHLT_TEXT: Eingabe getrimmt und auf 20 Zeichen gekürzt, mit oder ohne Bahnhof', () => {
+	assert.equal(ZUG_FEHLT_TEXT('RE 7', 'Kassel-Wilhelmshöhe'), 'RE 7 fährt in keiner gefundenen Verbindung ab Kassel-Wilhelmshöhe. Wähle unten.');
+	assert.equal(ZUG_FEHLT_TEXT('  RE 7 ', null), 'RE 7 fährt in keiner gefundenen Verbindung. Wähle unten.');
+	assert.equal(ZUG_FEHLT_TEXT('ABCDEFGHIJKLMNOPQRSTUVWXY', 'Bahnhof C'), 'ABCDEFGHIJKLMNOPQRST… fährt in keiner gefundenen Verbindung ab Bahnhof C. Wähle unten.');
+	assert.equal(ZUG_FEHLT_TEXT('ABCDEFGHIJKLMNOPQRST', 'Bahnhof C'), 'ABCDEFGHIJKLMNOPQRST fährt in keiner gefundenen Verbindung ab Bahnhof C. Wähle unten.');
+});
+
+test('zugFehltZeile: nur mit nicht leerer Eingabe, Bahnhof aus dem verpassten Anschluss', () => {
+	const lage = {verpasst: {bahnhof: 'Bahnhof C'}};
+	assert.equal(zugFehltZeile(lage, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung ab Bahnhof C. Wähle unten.');
+	assert.equal(zugFehltZeile({verpasst: null}, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung. Wähle unten.');
+	for (const z of [undefined, null, '', '   ', ['RE 7', 'RE 8']]) assert.equal(zugFehltZeile(lage, z), null, String(z));
 });
 
 const lageAntwort = (status = 'läuft', mehr = {}) => ({zeit: z(150), plan: [{zug: 'R 0', status: 'fertig'}, {zug: 'RE 2', status, ab: z(135)}], ...mehr});

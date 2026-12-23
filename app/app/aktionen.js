@@ -15,7 +15,7 @@ import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
-import {antwortFolge, optionInLage, aenderbar, antwortFenster} from '../lib/rueckfrage.js';
+import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -106,6 +106,7 @@ export async function nehmenAktion(id, optionId) {
 // Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
 export async function antwortAktion(id, schluessel, formular) {
 	// Eine Seite von vor dem Deploy sendet die Antwort noch als Text. Geprüft wird beides in antwortFolge.
+	// Der Text bleibt auch so: zugEintippenAktion ruft diese Aktion mit 'ja' auf, wenn der gefragte Zug eingetippt wurde.
 	const antwort = typeof formular === 'string' ? formular : formular?.get('antwort');
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
@@ -124,6 +125,39 @@ export async function antwortAktion(id, schluessel, formular) {
 	}
 	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
+}
+
+// Anderer Zug, eingetippt: gilt wie „Anderer Zug …“ als „Nein“. Nach dem Neurechnen wird der Zug unter den
+// Verbindungen ab dem Bahnhof der Frage gesucht; ein Treffer wird übernommen wie mit „Die nehme ich“, auch ein
+// nicht erlaubter. Sonst geht es zu den Alternativen, mit der Eingabe für den Satz darüber. Die Eingabe wird
+// nicht gespeichert. Ist sie der gefragte Zug selbst, gilt sie als „Ja, drin“.
+export async function zugEintippenAktion(id, schluessel, formular) {
+	const person = await verlangt();
+	let reise = await reiseLaden(id, person);
+	if (!reise) redirect(`/reise/${id}`);
+	const eingabe = zugEingabe(formular?.get?.('zug'));
+	const fragen = reise.zustand?.fragen;
+	if (fragen && Object.hasOwn(fragen, schluessel) && eingabeIstGefragterZug(fragen[schluessel], eingabe)) return antwortAktion(id, schluessel, 'ja');
+	const vorher = sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const folge = antwortFolge(fragen, schluessel, 'anders', vorher);
+	if (!folge) redirect(`/reise/${id}`);
+	// Die Suchen von vor dem Neurechnen: Danach sucht die Runde ab „jetzt“ neu.
+	const suchenVorher = reise.zustand?.suchen ?? null;
+
+	await antwortSetzen(id, schluessel, folge.speichern);
+	await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, anders: true});
+	// Abgeglichen wird nur auf der Lage dieser Runde. Ohne sie (Fehler, verworfen) wäre die gespeicherte eine von
+	// vor dem „Nein“: Dann geht es zu den Alternativen, ohne zu behaupten, der Zug fahre nicht.
+	const lage = lageNachRunde(await neuRechnen(id));
+	if (!eingabe || !lage) redirect(`/reise/${id}#alternativen`);
+
+	reise = await reiseLaden(id, person);
+	if (!reise) redirect(`/reise/${id}`);
+	const bahnhof = folge.frage.bahnhof?.name ?? folge.frage.bahnhof;
+	const option = zugFinden(lage, eingabe, Date.now(), {suchen: reise.zustand?.suchen, suchenVorher, bahnhof, schluessel});
+	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
+	await option_uebernehmen(id, reise, lage, option);
+	redirect(`/reise/${id}`);
 }
 
 // „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.
