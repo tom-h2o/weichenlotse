@@ -13,7 +13,7 @@ Zuerst für eingeladene Personen in der App. Später womöglich als Werbung auf 
 - Eine Seite „So funktioniert’s“ mit sechs Szenen im Story-Stil:
   - Fortschrittsbalken oben (sechs Segmente), Szenen laufen von selbst ab (je etwa 6–9 s, abhängig von der Animation).
   - Antippen rechts: nächste Szene; links: vorige. Gedrückt halten: Pause. Wischen nach unten bzw. „Schließen“: zurück in die App.
-  - Am Ende: „Los geht’s“ (zur Reiseliste) und „Nochmal ansehen“.
+  - Am Ende: „Kurzbefehl einrichten“, „Zu den Reisen“ und „Nochmal ansehen“.
 - Läuft **einmal automatisch** nach der ersten Anmeldung (nach Einladung/Passkey), danach jederzeit erreichbar über Einstellungen („So funktioniert’s“).
 - Hochwertige, ruhige, flüssige Animationen: Federbewegungen, hochzählende Zahlen, sich zeichnende Linien, Ampel, die umschlägt, Push-Meldung, die hereingleitet.
 - Sieht aus wie die App selbst: dieselben Karten, Ampelfarben, Glas, Schrift, Hell/Dunkel.
@@ -34,25 +34,27 @@ Zuerst für eingeladene Personen in der App. Später womöglich als Werbung auf 
 
 ## Das Beispiel
 
-Eine Reise, die alle Stärken zeigt (erfunden, aber realistisch; konsistent mit dem Rückblick-Entwurf):
+Eine Reise, die alle Stärken zeigt, erfunden, aber so gewählt, dass die echte App genau das zeigen würde (Stufen und Schwellen aus `lib/lage.js`, Texte aus `lib/deutung.js`). Claudes Entscheidung nach der Prüfung des Entwurfs:
 
 - **Stuttgart Hbf → Friedrichshafen Stadt**, Sparpreis mit Zugbindung.
-- **ICE 105** Stuttgart 14:02 → Ulm 14:58; Umstieg in Ulm 6 min; **RE 4** Ulm 15:04 → Friedrichshafen 16:18.
-- Unterwegs wächst die Verspätung des ICE auf +11 min; der Anschluss in Ulm kippt von „sicher“ über „knapp“ auf „voraussichtlich nicht erreichbar“.
-- Die Zugbindung ist laut Bahn aufgehoben; Alternative: in Ulm in den **IRE 3** um 15:16, Ankunft 16:40. Gebuchte Fahrt wäre mit dem nächsten RE 4 erst 17:19 angekommen.
+- Gebucht: **ICE 105** Stuttgart 14:02 → Ulm 14:58; Umstieg in Ulm **12 min** (also „sicher“); **RE 4** Ulm 15:10 → Friedrichshafen 16:24.
+- Unterwegs wächst die Verspätung des ICE: +3 (Puffer 9 min, „knapp“), +9 (3 min, „gefährdet“), +17 (−5 min, „voraussichtlich nicht erreichbar“). Die Ampel geht also grün → gelb → rot.
+- Die Prognose der Bahn für das Ticketziel steigt auf +24 min: Die Zugbindung ist **laut Bahn aufgehoben** (vorher „womöglich aufgehoben – im DB Navigator prüfen“).
+- Alternative: in Ulm in den **IC 2385** um 15:30 (Fernzug, vorher gesperrt, jetzt frei), Ankunft 16:40 (+16 min). Daneben, immer erlaubt, ein Regionalzug, der später ankommt.
+- Die gebuchte Fahrt wäre mit dem nächsten RE 4 (16:10) erst um 17:24 (+60 min) angekommen: **44 min früher** durch das Umplanen.
 
-Die genauen Texte der Szenen nutzen die echten Textbausteine aus `lib/deutung.js`, wo es sie gibt (Kopfwort, Empfehlung), gefüttert mit den Beispieldaten – so sagt die Erklärung wörtlich, was die App sagen würde.
+Alle Zeiten, Puffer, Kopfwörter und Empfehlungen werden beim Bauen aus diesen Daten mit den echten Funktionen der App errechnet bzw. gegen sie geprüft (Test), nicht von Hand geschrieben.
 
 ## Die sechs Szenen
 
-1. **Reise anlegen.** Ein iPhone-Rahmen zeigt den DB Navigator stilisiert (ohne Logo, ohne DB-Markenzeichen): Tipp auf „Teilen“, das Share-Sheet gleitet hoch, „Weichenlotse“ wird angetippt. Dann baut sich die Reise Zug für Zug auf (ICE 105, Umstieg, RE 4). Untertitel: „Verbindung aus dem DB Navigator teilen – fertig.“
-2. **Unterwegs.** Die Reiseseite: Kopf „Bis Ulm sitzen bleiben, dann zügig in den RE 4. 6 min.“ mit grüner Ampel „sicher“. Ein Live-Punkt pulsiert. Untertitel: „Ein Blick genügt: ein klarer Satz, was zu tun ist.“
-3. **Verspätung.** Die Verspätungskurve zeichnet sich, die Zahl zählt hoch (+3 … +11 min), der Puffer schrumpft (6 → 0 → −5 min), die Ampel schlägt um: grün → gelb → rot. Eine Push-Meldung gleitet von oben herein: „Anschluss in Ulm voraussichtlich weg“. Untertitel: „Ehrlich, mit Trend – und woher die Angabe stammt.“
-4. **Alternativen und Zugbindung.** Der Zugbindungs-Hinweis wechselt auf „aufgehoben“, zwei Alternativen fahren als Karten ein, die beste ist markiert, ein Finger tippt „Die nehme ich“, der Plan ordnet sich neu. Untertitel: „Was du mit deinem Ticket fahren darfst.“
-5. **Rückfrage.** „Sitzt du im IRE 3?“ mit „Ja, drin“ / „Nein“ und dem Ausweg „Ich bin woanders“. Antippen „Ja, drin“ → Haken, Plan bestätigt. Untertitel: „Die App fragt nach, wenn die Daten nicht reichen.“
-6. **Rückblick.** Die gebuchte Fahrt (mit roter Bruchstelle in Ulm) und die tatsächliche laufen als zwei Linien nebeneinander bis Friedrichshafen; „39 min früher“ zählt hoch; darunter die Entschädigung. Untertitel: „Hinterher siehst du, ob sich das Umplanen gelohnt hat.“
+1. **Reise anlegen.** Ein iPhone-Rahmen zeigt den DB Navigator stilisiert (ohne Logo, ohne DB-Markenzeichen): Tipp auf „Teilen“, das Share-Sheet gleitet hoch, „Weichenlotse“ wird angetippt, kurz „Reise anlegen“ bestätigen. Dann baut sich die Reise Zug für Zug auf (ICE 105, Umstieg, RE 4). Untertitel: „Einmal den Kurzbefehl einrichten – dann jede Verbindung aus dem DB Navigator teilen.“
+2. **Unterwegs.** Die Reiseseite: Kopf und Empfehlung, wie die App sie bei 12 min Puffer zeigt, mit grüner Ampel „sicher“. Ein Live-Punkt pulsiert. Untertitel: „Ein Blick genügt: ein klarer Satz, was zu tun ist.“
+3. **Verspätung.** Die Verspätungskurve zeichnet sich, die Zahl zählt hoch (+3 … +17 min), der Puffer schrumpft (12 → 9 → 3 → −5 min), die Ampel schlägt um: grün → gelb → rot. Eine Push-Meldung gleitet von oben herein: „Anschluss in Ulm voraussichtlich weg“. Untertitel: „Ehrlich, mit Trend – und woher die Angabe stammt.“
+4. **Alternativen und Zugbindung.** Zwei Alternativen fahren als Karten ein: ein Regionalzug (erlaubt) und der IC 2385 mit Schloss („mit deinem Ticket nicht erlaubt“). Der Zugbindungs-Hinweis geht von „womöglich aufgehoben – im DB Navigator prüfen“ auf „laut Bahn aufgehoben“, das Schloss am IC öffnet sich, der IC ist jetzt die beste Wahl, ein Finger tippt „Die nehme ich“, der Plan ordnet sich neu. Untertitel: „Was du mit deinem Ticket fahren darfst.“
+5. **Rückfrage.** „Sitzt du im IC 2385?“ mit „Ja, drin“ / „Nein“ und dem Ausweg „Ich bin woanders“. Antippen „Ja, drin“ → Haken, Plan bestätigt. Untertitel: „Die App fragt nach, wenn die Daten nicht reichen.“
+6. **Rückblick.** Die gebuchte Fahrt (mit roter Bruchstelle in Ulm, weiter mit dem RE 4 um 16:10, an 17:24) und die tatsächliche (IC 2385, an 16:40) laufen als zwei Linien nebeneinander bis Friedrichshafen; „44 min früher“ zählt hoch. Keine Entschädigung in dieser Szene: Tatsächlich +16 min gibt keinen Anspruch, und „kein Anspruch“ würde das Umplanen fälschlich als Verlust erscheinen lassen (Claudes Entscheidung). Untertitel: „Hinterher siehst du, ob sich das Umplanen gelohnt hat.“
 
-Danach die Abschlusskarte mit „Los geht’s“ und „Nochmal ansehen“.
+Danach die Abschlusskarte mit „Kurzbefehl einrichten“ (führt zur vorhandenen Anleitung unter `/kurzbefehl`), „Zu den Reisen“ und „Nochmal ansehen“ (Claudes Entscheidung: Wer neu eingeladen ist, hat den Kurzbefehl noch nicht).
 
 ## Ansätze
 
