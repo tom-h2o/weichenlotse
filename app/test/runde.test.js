@@ -6,7 +6,9 @@ process.env.DB_API_KEY = 'test';
 const {test} = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const s = await import('../lib/speicher.js');
-const {runde} = await import('../lib/runde.js');
+const {runde, weiterverfolgen, gebuchtAntworten} = await import('../lib/runde.js');
+const {gebuchtAnkunft, SUCHEN_HOECHSTENS} = await import('../lib/gebucht.js');
+const {frageSchluessel} = await import('../lib/rueckfrage.js');
 console.log = () => {};
 
 const HAMBURG = {id: 'de-DELFI_de:02000:10950', name: 'Hamburg Hbf'};
@@ -79,4 +81,264 @@ test('Zug steht wirklich nicht auf der Tafel: Halt fehlt', async () => {
 test('Nachts steht nach dem aufgeholten Zug nichts mehr auf der Tafel: trotzdem gefunden', async () => {
 	const lage = await rechne({...abfahrt(20), 'arrivals de:05314:61101': [ice(PLAN_AN, 0)]});
 	assert.equal(lage.plan[0].quelleAn, 'db');
+});
+
+// ---------- Die gebuchte Fahrt in der Runde (gebucht.js) ----------
+
+// Gebucht: ICE 1 Hamburg → Köln (10:00–11:00), Umstieg 10 min, RE 2 Köln → Bonn (11:10–12:00).
+// Gewechselt in Hamburg auf ICE 7 Hamburg → Bonn (10:05–11:50).
+const T = (h, m) => new Date(Date.UTC(2026, 11, 22, h, m)).toISOString();
+const G1 = {zug: 'ICE 1', fern: true, aufTicket: true, tripId: 'g1', von: HAMBURG, nach: KOELN, planAb: T(10, 0), planAn: T(11, 0)};
+const G2 = {zug: 'RE 2', fern: false, aufTicket: true, tripId: 'g2', von: KOELN, nach: BONN, planAb: T(11, 10), planAn: T(12, 0)};
+const X7 = {zug: 'ICE 7', fern: true, tripId: 'x7', von: HAMBURG, nach: BONN, planAb: T(10, 5), planAn: T(11, 50), gewaehlt: true};
+
+// Ein Zug bei Transitous (v5/trip und v5/plan), mit Echtzeit. ab/an: Verspätung in Minuten.
+const H = (h, plan, zeit, an) => ({stopId: h.id, name: h.name,
+	...(an ? {scheduledArrival: plan, arrival: zeit} : {scheduledDeparture: plan, departure: zeit})});
+const leg = (tripId, zug, von, nach, planAb, planAn, {ab = 0, an = 0, cancelled = false} = {}) => ({
+	tripId, displayName: zug, mode: 'REGIONAL_RAIL', realTime: true, cancelled,
+	from: H(von, planAb, plus(planAb, ab), false), intermediateStops: [], to: H(nach, planAn, plus(planAn, an), true),
+});
+const RE4 = [{legs: [leg('w4', 'RE 4', KOELN, BONN, T(11, 40), T(12, 30))]}];
+
+// Transitous nachgestellt: laeufe {tripId: leg} (fehlt einer, antwortet die Quelle mit 500), plan {Halt-ID: Verbindungen
+// oder eine Funktion, die sie je Anfrage liefert; null: 500}. Die Tafeln der Bahn sind leer. Zählt die Anfragen.
+function netz(laeufe, plan = {}) {
+	const anfragen = {trip: [], plan: []};
+	globalThis.fetch = async (url) => {
+		const u = new URL(String(url));
+		if (u.pathname.endsWith('/v5/trip')) {
+			const id = u.searchParams.get('tripId');
+			anfragen.trip.push(id);
+			return laeufe[id] ? antwort({legs: [laeufe[id]]}) : new Response('weg', {status: 500});
+		}
+		if (u.pathname.endsWith('/v5/plan')) {
+			const von = u.searchParams.get('fromPlace');
+			anfragen.plan.push({von, zeit: u.searchParams.get('time')});
+			const p = typeof plan[von] === 'function' ? plan[von]() : plan[von];
+			return p === null ? new Response('weg', {status: 500}) : antwort({itineraries: p ?? []});
+		}
+		const art = String(url).split('/').at(-1);
+		return antwort({[art]: []});
+	};
+	return {...anfragen, ab: (halt) => anfragen.plan.filter((a) => a.von === halt.id)};
+}
+const laeufeWechsel = (mehr = {}) => ({
+	g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0), {an: 30}),
+	g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0)),
+	x7: leg('x7', 'ICE 7', HAMBURG, BONN, T(10, 5), T(11, 50)),
+	...mehr,
+});
+
+async function reiseMit(abschnitte, zustand = null) {
+	const id = await s.reiseAnlegen({person: 'anna', gelesenVon: 'parser', rohText: '', start: HAMBURG.name, ziel: BONN.name, abfahrt: G1.planAb, ankunft: G2.planAn,
+		daten: {abschnitte, startHalt: HAMBURG, zielHalt: BONN, ticket: {art: 'sparpreis', ziel: null, planAn: G2.planAn}, planUrsprung: [G1, G2]}});
+	if (zustand) await s.reiseAendern(id, {zustand});
+	return id;
+}
+const rundeUm = async (id, jetzt) => runde(await s.reiseLaden(id), {jetzt: Date.parse(jetzt)});
+const eintrag = async (id) => (await s.reiseLaden(id)).zustand.gebuchtFahrt;
+
+test('ohne Wechsel: Runde legt zustand.gebuchtFahrt an, keine Suche', async () => {
+	const netzwerk = netz({g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0)), g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))});
+	const id = await reiseMit([G1, G2]);
+	await rundeUm(id, T(11, 20));
+	const e = await eintrag(id);
+	assert.deepEqual(e.zuege.map((z) => z.zug), ['ICE 1', 'RE 2']);
+	assert.equal(e.abweichung, -1);
+	assert.equal(e.bruch, null);
+	assert.equal(e.suchen, 0);
+	assert.equal(e.weiter, null);
+	assert.equal(netzwerk.ab(KOELN).length, 0);
+	// Angekommen und alles fest: Die Reise endet, der Eintrag ist abgeschlossen. Gesucht wurde nichts.
+	const r = await rundeUm(id, T(12, 10));
+	assert.equal(r.beendet, true);
+	assert.equal((await eintrag(id)).fertig, true);
+	assert.equal((await s.reiseLaden(id)).status, 'beendet');
+	assert.equal((await eintrag(id)).suchen, 0);
+});
+
+test('feste Bruchstelle nach Wechsel: genau eine Suche (zählt aufs Budget), weiter gesetzt', async () => {
+	const netzwerk = netz({...laeufeWechsel(), w4: RE4[0].legs[0]}, {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	const vorher = await s.suchenHeute();
+	const r = await rundeUm(id, T(11, 35));
+	let e = await eintrag(id);
+	assert.deepEqual(e.bruch, {index: 1, art: 'umstieg', bahnhof: {id: KOELN.id, name: KOELN.name}, ab: T(11, 30), offen: false});
+	assert.deepEqual(netzwerk.ab(KOELN), [{von: KOELN.id, zeit: T(11, 30)}]);
+	assert.equal(await s.suchenHeute() - vorher, netzwerk.plan.length);
+	assert.equal(r.lage.quellen.gebuchtSuche.ok, true);
+	assert.equal(e.suchen, 1);
+	assert.deepEqual(e.weiter.abschnitte.map((a) => a.zug), ['RE 4']);
+	assert.equal(e.weiter.ankunft, T(12, 30));
+	assert.equal(gebuchtAnkunft(e).offen, true);
+	// Die Suchen ab den kommenden Halten bleiben davon unberührt.
+	assert.equal(Object.values((await s.reiseLaden(id)).zustand.suchen).some((x) => x.halt.id === KOELN.id), false);
+
+	// Nächste Runde: keine weitere Suche; der Zuglauf des Weiterkommens wird geholt, seine Abfahrt steht fest.
+	const zuege = netzwerk.trip.length;
+	await rundeUm(id, T(11, 45));
+	e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.suchen, 1);
+	assert.equal(netzwerk.trip.slice(zuege).filter((t) => t === 'w4').length, 1);
+	assert.equal(e.weiter.abschnitte[0].abFest, true);
+});
+
+test('Suche scheitert: nächste Runde versucht einmal erneut, danach keine weitere', async () => {
+	const netzwerk = netz(laeufeWechsel(), {[KOELN.id]: null});
+	const id = await reiseMit([X7]);
+	const vorher = await s.suchenHeute();
+	await rundeUm(id, T(11, 35));
+	assert.equal((await eintrag(id)).suchen, 1);
+	assert.equal((await eintrag(id)).weiter, null);
+	assert.equal(gebuchtAnkunft(await eintrag(id)).offen, true);
+	await rundeUm(id, T(11, 40));
+	await rundeUm(id, T(11, 45));
+	assert.equal(netzwerk.ab(KOELN).length, SUCHEN_HOECHSTENS);
+	assert.equal(await s.suchenHeute() - vorher, netzwerk.plan.length);
+	const e = await eintrag(id);
+	assert.equal(e.suchen, 2);
+	assert.equal(gebuchtAnkunft(e).unbestimmt, true);
+
+	// Antwortet die Quelle beim zweiten Mal, gilt dieses Ergebnis.
+	let n = 0;
+	const zweites = netz({...laeufeWechsel()}, {[KOELN.id]: () => (n++ ? RE4 : null)});
+	const id2 = await reiseMit([X7]);
+	await rundeUm(id2, T(11, 35));
+	await rundeUm(id2, T(11, 40));
+	assert.equal(zweites.ab(KOELN).length, 2);
+	assert.equal((await eintrag(id2)).weiter.ankunft, T(12, 30));
+});
+
+test('Suche findet nichts Brauchbares: keine weitere Suche, Ankunft unbestimmt', async () => {
+	// Die einzige Verbindung fährt vor der Ankunft des ICE 1 in Köln.
+	const frueh = [{legs: [leg('w3', 'RE 3', KOELN, BONN, T(11, 20), T(12, 10))]}];
+	const netzwerk = netz(laeufeWechsel(), {[KOELN.id]: frueh});
+	const id = await reiseMit([X7]);
+	await rundeUm(id, T(11, 35));
+	await rundeUm(id, T(11, 40));
+	const e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.ohneSuche, true);
+	assert.equal(gebuchtAnkunft(e).unbestimmt, true);
+});
+
+test('Budget aufgebraucht: keine Suche, Ankunft unbestimmt', async () => {
+	const netzwerk = netz(laeufeWechsel(), {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	const voll = 600 - await s.suchenHeute();
+	await s.abrufeZaehlen({suchen: voll});
+	try {
+		await rundeUm(id, T(11, 35));
+	} finally {
+		// Den Tageszähler für die übrigen Tests zurückstellen (abrufeZaehlen schreibt nur eine positive Summe).
+		await s.abrufeZaehlen({suchen: -voll, laeufe: voll + 1});
+	}
+	const e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 0);
+	assert.equal(e.suchen, 0);
+	assert.equal(e.ohneSuche, true);
+	assert.equal(gebuchtAnkunft(e).unbestimmt, true);
+});
+
+test('Ausfall: keine Suche, bevor die Ankunft des Zugs davor feststeht', async () => {
+	const laeufe = laeufeWechsel({g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0), {cancelled: true})});
+	const netzwerk = netz(laeufe, {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	await rundeUm(id, T(11, 20));
+	assert.equal((await eintrag(id)).bruch.offen, true);
+	// Der Zuglauf des ICE 1 fehlt: Seine Ankunft um 11:30 war nur angekündigt. Die Bruchstelle ist fest, gesucht wird nicht.
+	const g1 = laeufe.g1;
+	delete laeufe.g1;
+	await rundeUm(id, T(11, 35));
+	let e = await eintrag(id);
+	assert.equal(e.bruch.offen, false);
+	assert.equal(e.zuege[0].fest, false);
+	assert.equal(netzwerk.ab(KOELN).length, 0);
+	assert.equal(e.suchen, 0);
+	// Jetzt bestätigt: gesucht ab Köln zur Ankunft des ICE 1.
+	laeufe.g1 = g1;
+	await rundeUm(id, T(11, 40));
+	e = await eintrag(id);
+	assert.deepEqual(netzwerk.ab(KOELN), [{von: KOELN.id, zeit: T(11, 30)}]);
+	assert.equal(e.weiter.ankunft, T(12, 30));
+});
+
+test('Weiterkommen für eine andere Stelle gilt nicht: verworfen, gesucht wird nur im Rahmen', async () => {
+	const alt = {fuer: {index: 1, halt: KOELN.id, ab: T(11, 0)}, abschnitte: [], umstiege: [], ankunft: T(12, 10), unbestimmt: false, angekommen: false};
+	const netzwerk = netz(laeufeWechsel(), {[KOELN.id]: RE4});
+	const id = await reiseMit([X7], {gebuchtFahrt: {weiter: alt, suchen: 1}});
+	await rundeUm(id, T(11, 35));
+	let e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.suchen, 2);
+	assert.deepEqual(e.weiter.fuer, {index: 1, halt: KOELN.id, ab: T(11, 30)});
+	// Keine Suche mehr übrig: Das alte Weiterkommen fällt weg, die Ankunft ist unbestimmt.
+	const id2 = await reiseMit([X7], {gebuchtFahrt: {weiter: alt, suchen: 2}});
+	await rundeUm(id2, T(11, 35));
+	e = await eintrag(id2);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.weiter, null);
+	assert.equal(gebuchtAnkunft(e).unbestimmt, true);
+});
+
+test('Reise bleibt offen, bis gebuchtFahrt.fertig; endet spätestens bei schluss', async () => {
+	const laeufe = {...laeufeWechsel(), w4: leg('w4', 'RE 4', KOELN, BONN, T(11, 40), T(12, 30))};
+	netz(laeufe, {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	// Mit ICE 7 um 11:50 angekommen, das Weiterkommen der gebuchten Fahrt kommt erst um 12:30.
+	let r = await rundeUm(id, T(12, 0));
+	assert.equal(r.beendet, false);
+	assert.notEqual((await s.reiseLaden(id)).status, 'beendet');
+	assert.equal((await s.reiseLaden(id)).zustand.ankunft, T(11, 50));
+	assert.equal((await eintrag(id)).fertig, false);
+	r = await rundeUm(id, T(12, 40));
+	assert.equal(r.beendet, true);
+	assert.equal((await s.reiseLaden(id)).status, 'beendet');
+	assert.equal((await eintrag(id)).fertig, true);
+	assert.equal(gebuchtAnkunft(await eintrag(id)).zeit, T(12, 30));
+
+	// Das Weiterkommen fährt erst am Abend: Bei schluss (8 Stunden nach 12:00) endet die Reise trotzdem, mit dem Bekannten.
+	const abend = [{legs: [leg('w9', 'RE 9', KOELN, BONN, T(21, 0), T(22, 0))]}];
+	netz({...laeufeWechsel(), w9: abend[0].legs[0]}, {[KOELN.id]: abend});
+	const id2 = await reiseMit([X7]);
+	await rundeUm(id2, T(12, 0));
+	assert.equal((await rundeUm(id2, T(19, 50))).beendet, false);
+	assert.equal((await rundeUm(id2, T(20, 30))).beendet, true);
+	const e = await eintrag(id2);
+	assert.equal(e.fertig, true);
+	assert.deepEqual(gebuchtAnkunft(e), {zeit: T(22, 0), quelle: 'transitous', unbestimmt: false, offen: false, eigenerWeg: false});
+});
+
+test('„Anderer Zug“: Die Antwort „nein“ zählt für die gebuchte Fahrt als „anders“, die Daten entscheiden', async () => {
+	netz({g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0)), g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))});
+	const k = frageSchluessel('RE 2', T(11, 10));
+	const nein = await reiseMit([G1, G2]);
+	await s.antwortSetzen(nein, k, 'nein');
+	await s.vermerken(nein, 'antwort', {schluessel: k, zug: 'RE 2', antwort: 'nein'});
+	await rundeUm(nein, T(11, 20));
+	assert.equal((await eintrag(nein)).bruch?.art, 'umstieg');
+	const anders = await reiseMit([G1, G2]);
+	await s.antwortSetzen(anders, k, 'nein');
+	await s.vermerken(anders, 'antwort', {schluessel: k, zug: 'RE 2', antwort: 'nein', anders: true});
+	await rundeUm(anders, T(11, 20));
+	assert.equal((await eintrag(anders)).bruch, null);
+});
+
+test('gebuchtAntworten: der letzte Vermerk je Frage entscheidet, nur „nein“ wird zu „anders“', () => {
+	const v = (schluessel, mehr = {}) => ({art: 'antwort', daten: {schluessel, antwort: 'nein', ...mehr}});
+	const protokoll = [v('a', {anders: true}), v('a'), v('b'), v('b', {anders: true}), {art: 'gemeldet', daten: null}, v('c', {anders: true})];
+	assert.deepEqual(gebuchtAntworten({a: 'nein', b: 'nein', c: 'ja', d: 'nein'}, protokoll), {a: 'nein', b: 'anders', c: 'ja', d: 'nein'});
+	assert.deepEqual(gebuchtAntworten(undefined, protokoll), {});
+});
+
+test('weiterverfolgen legt keinen Eintrag „bisheriger Plan“ mehr an', () => {
+	const option = (id, halt, tripId) => ({id, ausstieg: halt, abschnitte: [{zug: 'RE 9', tripId}], ankunft: T(12, 20)});
+	const reise = {abschnitte: [G1, G2], zielHalt: BONN, zustand: {verfolgt: [{name: 'ab Hannover Hbf', tripId: 'h1'}]}};
+	const lage = {aktuell: 0, ankunft: {erwartet: T(12, 5)}, alternativen: [option('o1', KOELN, 'k1'), option('o2', HAMBURG, 'k2')]};
+	const v = weiterverfolgen(reise, lage, 'o1');
+	assert.deepEqual(v.map((e) => e.name), ['ab Hannover Hbf', 'ab Hamburg Hbf']);
+	assert.equal(v.some((e) => e.name === 'bisheriger Plan'), false);
+	assert.deepEqual(v[1], {name: 'ab Hamburg Hbf', zuege: ['RE 9'], tripId: 'k2', ziel: BONN, ankunft: T(12, 20), beiWahl: T(12, 20), angekommen: false});
 });

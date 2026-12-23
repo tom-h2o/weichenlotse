@@ -14,7 +14,7 @@ import * as push from '../lib/push.js';
 import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
-import {runde, datenVon} from '../lib/runde.js';
+import {runde, datenVon, weiterverfolgen} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
 	zurueckAnbieten, seitAm, fahrtAmHalt, fahrtHinweis, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
@@ -83,19 +83,6 @@ async function option_uebernehmen(id, reise, lage, option) {
 	await reiseAendern(id, {daten, zustand});
 	await vermerken(id, 'gewählt', {ausstieg: option.ausstieg.name, zuege: option.abschnitte.map((a) => a.zug), ankunft: option.ankunft, ampel: option.ampel, erlaubt: option.erlaubt});
 	await neuRechnen(id);
-}
-
-// Für den Rückblick: der bisherige Plan und die anderen gezeigten Optionen werden weiterverfolgt. ohne: die gewählte Option.
-function weiterverfolgen(reise, lage, ohne = null) {
-	const bisher = reise.abschnitte.at(-1);
-	return [
-		...(reise.zustand.verfolgt || []),
-		{name: 'bisheriger Plan', zuege: reise.abschnitte.slice(lage.aktuell).map((a) => a.zug), tripId: bisher.tripId, ziel: reise.zielHalt, ankunft: lage.ankunft.erwartet ?? bisher.planAn, beiWahl: lage.ankunft.erwartet ?? bisher.planAn, angekommen: false},
-		...(lage.alternativen ?? []).filter((o) => o.id !== ohne).slice(0, 2).map((o) => ({
-			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
-			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
-		})),
-	].filter((e) => e.tripId).slice(-3);
 }
 
 // "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.

@@ -218,6 +218,12 @@ test('vorher.weiter und vorher.suchen bleiben erhalten', () => {
 	assert.equal(inUlm(0, um(16, 0), {vorher: fertig}), fertig);
 });
 
+test('vorher.ohneSuche bleibt erhalten, ohne es fehlt es', () => {
+	const vorher = {...inUlm(12, um(15, 15)), ohneSuche: true};
+	assert.equal(inUlm(12, um(15, 20), {vorher}).ohneSuche, true);
+	assert.equal('ohneSuche' in inUlm(12, um(15, 20), {vorher: inUlm(12, um(15, 15))}), false);
+});
+
 test('feste Bruchstelle bleibt, und echte Zeiten gehen nicht verloren, wenn die Echtzeit später fehlt', () => {
 	const fest = inUlm(12, um(15, 15));
 	const r = reise([ICE, RE5]);

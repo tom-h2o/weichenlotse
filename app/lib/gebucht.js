@@ -97,7 +97,8 @@ function bruchstelle(zuege, umstiege, jetzt) {
 }
 
 // Führt den Eintrag der gebuchten Fahrt eine Runde weiter. Ohne Wechsel ist der Plan der Runde die gebuchte Fahrt
-// (lage.plan), nach einem Wechsel zählt lage.gebucht. Ohne beides: die gebuchten Züge laut Fahrplan.
+// (lage.plan), nach einem Wechsel zählt lage.gebucht. Ohne beides: die gebuchten Züge laut Fahrplan. Was der Aufrufer
+// setzt (weiter, suchen, ohneSuche), bleibt.
 // antworten: {frageSchluessel: 'ja' | 'nein' | 'anders'} – „anders“ („Anderer Zug …“) steht in zustand.antworten als
 // „nein“ und muss vom Aufrufer aus dem Protokoll (Vermerk „antwort“ mit anders) kommen. Antworten zählen nur für
 // Umstiege vor dem ersten Wechsel: „ja“ hält, „nein“ reißt, „anders“ lässt die Daten entscheiden.
@@ -130,6 +131,7 @@ export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt})
 		bruch: bruchstelle(zuege, umstiege, jetzt),
 		weiter: vorher?.weiter ?? null,
 		suchen: vorher?.suchen ?? 0,
+		...(vorher?.ohneSuche ? {ohneSuche: true} : {}),
 		fertig: false,
 	};
 }
