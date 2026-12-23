@@ -3,7 +3,6 @@
 // Verbindungen von dort, je mit „Die nehme ich“). Die Adresse trägt, was die Aktionen zurückmelden (siehe aktionen.js):
 // zug, halt, name und wahl, kein oder fehler; „Am Bahnhof“ bahnhof und name.
 import {cache, Suspense} from 'react';
-import Link from 'next/link';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
 import {sichtbareLage} from '../../../../lib/lage.js';
@@ -20,7 +19,7 @@ import {woandersZugAktion, woandersFahrtAktion, woandersBahnhofAktion} from '../
 import {Versatz, Zeit} from '../../../teile.js';
 import {Knopf} from '../../../knopf.js';
 import {HaltFeld} from '../anhaengen/haltfeld.js';
-import {BahnhofSuche} from './suche.js';
+import {BahnhofSuche, BahnhofLink} from './suche.js';
 
 // Überschrift des Blatts, auf die das <dialog> mit aria-labelledby zeigt.
 export const BLATT_TITEL = 'blatt-titel';
@@ -45,10 +44,6 @@ function angaben(p) {
 		wahl: eins(p.wahl) === '1', kein: eins(p.kein) === '1', fehler: eins(p.fehler) === '1',
 	};
 }
-
-// Wechsel innerhalb von „Ich bin woanders“. Im Blatt bleibt er im Blatt, ohne neuen Verlaufseintrag. Auf der vollen Seite
-// lädt er die Seite neu: Eine Navigation der App würde von dort aus abgefangen und das Blatt über der Seite öffnen.
-const Wechsel = ({imBlatt, ...props}) => imBlatt ? <Link replace scroll={false} {...props} /> : <a {...props} />;
 
 // Die Fahrten zur Auswahl (wahl=1): dieselbe Suche wie in woandersZugAktion, mit dem Fenster ab dem Einstieg.
 async function Auswahl({id, reise, lage, zug, halt}) {
@@ -152,8 +147,8 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 				{a.kein && (
 					<div className="karte" role="status">
 						<p>{woandersKeinZug(a.zug, a.halt, reise.zielHalt)}</p>
-						{a.halt && <Wechsel imBlatt={imBlatt} className="textknopf"
-							href={`/reise/${id}/woanders?${new URLSearchParams({bahnhof: a.halt.id, name: a.halt.name})}`}>{woandersSeite.stattdessen}</Wechsel>}
+						{a.halt && <BahnhofLink imBlatt={imBlatt} className="textknopf" text={woandersSeite.stattdessen} warten={woandersSeite.sucht}
+							href={`/reise/${id}/woanders?${new URLSearchParams({bahnhof: a.halt.id, name: a.halt.name})}`} />}
 					</div>
 				)}
 				{a.zug && !a.halt && !a.wahl && !a.kein && !a.fehler && <p className="karte leise" role="status">{woandersSeite.ohneHalt}</p>}

@@ -6,7 +6,8 @@
 import {useEffect, useState, useTransition} from 'react';
 import {useRouter} from 'next/navigation';
 
-export function BahnhofSuche({action, imBlatt, className, knopf, warten, children}) {
+// Gesperrt, solange die Suche läuft: im Blatt die Transition, auf der vollen Seite ab dem Absenden bis die neue Seite da ist.
+function useWarten() {
 	const router = useRouter();
 	const [laeuft, starten] = useTransition();
 	const [gesendet, setGesendet] = useState(false);
@@ -16,7 +17,11 @@ export function BahnhofSuche({action, imBlatt, className, knopf, warten, childre
 		window.addEventListener('pageshow', zurueck);
 		return () => window.removeEventListener('pageshow', zurueck);
 	}, []);
-	const wartet = laeuft || gesendet;
+	return {router, starten, setGesendet, wartet: laeuft || gesendet};
+}
+
+export function BahnhofSuche({action, imBlatt, className, knopf, warten, children}) {
+	const {router, starten, setGesendet, wartet} = useWarten();
 
 	const absenden = (e) => {
 		if (wartet) { e.preventDefault(); return; }
@@ -32,4 +37,17 @@ export function BahnhofSuche({action, imBlatt, className, knopf, warten, childre
 			<button className="breit zweit" disabled={wartet} aria-busy={wartet || undefined}>{wartet ? warten : knopf}</button>
 		</form>
 	);
+}
+
+// „Stattdessen „Am Bahnhof“ wählen“: derselbe Weg zur Suche ab einem Bahnhof als Link, ebenso gesperrt, solange sie läuft.
+// Im Blatt bleibt er im Blatt (router.replace), auf der vollen Seite lädt er die Seite neu (siehe oben).
+export function BahnhofLink({href, imBlatt, className, text, warten}) {
+	const {router, starten, setGesendet, wartet} = useWarten();
+	const tippen = (e) => {
+		if (wartet) { e.preventDefault(); return; }
+		if (!imBlatt) { setGesendet(true); return; }
+		e.preventDefault();
+		starten(() => router.replace(href, {scroll: false}));
+	};
+	return <a href={href} className={className} onClick={tippen} aria-disabled={wartet || undefined} aria-busy={wartet || undefined}>{wartet ? warten : text}</a>;
 }

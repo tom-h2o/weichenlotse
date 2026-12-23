@@ -601,7 +601,8 @@ dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .woanders-verbindung .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .woanders-verbindung.gesperrt strong { color: var(--leise); font-weight: 600; }
 .woanders-verbindung button { margin-top: .6rem; }
-.karte > .textknopf { margin-top: .2rem; justify-content: flex-start; padding-inline: 0; text-decoration: none; }
+.karte > .textknopf { margin-top: .2rem; justify-content: flex-start; align-items: center; padding-inline: 0; text-decoration: none; }
+a.textknopf[aria-disabled] { opacity: .6; cursor: default; }
 
 /* Neu berechnen: Stand links, Knopf rechts */
 .neu-rechnen { margin: .65rem .3rem; }
