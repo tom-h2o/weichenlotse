@@ -38,6 +38,9 @@ export const ERKLAERUNG_TEXTE = {
 		zurueck: 'Zurück',
 		weiter: 'Weiter',
 		schritt: (n) => `Schritt ${n} von ${SCHRITTE}`,
+		// Was der Screenreader beim Szenenwechsel ansagt, und auf der Abschlusskarte.
+		ansage: (n, titel) => `Schritt ${n} von ${SCHRITTE}: ${titel}`,
+		ende: 'Ende der Erklärung',
 	},
 };
 

@@ -1,11 +1,13 @@
 // Ablauf des Abspielers „So funktioniert’s“: welche Szene, ob sie von selbst weiterläuft, wie viel Zeit vergangen ist.
 // Ein reiner Reducer ohne Uhr: Jedes Ereignis bringt die Zeit mit (jetzt, ms, im Abspieler performance.now()).
 //
-// zustand = {szene, laeuft, pausiert, versteckt, seit, vergangen}
+// zustand = {szene, laeuft, pausiert, versteckt, endbild, seit, vergangen}
 //   szene      0–5 die Szenen, 6 die Abschlusskarte
 //   laeuft     Szenen laufen von selbst weiter; false bei „Bewegung reduzieren“
 //   pausiert   von der Person angehalten (Halten, Leertaste, Pause-Knopf)
 //   versteckt  die Seite liegt im Hintergrund (visibilitychange)
+//   endbild    die Szene wurde in der Pause betreten: Sie zeigt ihr Endbild, bis es weitergeht (fort), dann läuft sie
+//              von vorn. So sieht niemand in der Pause ein leeres erstes Bild.
 //   seit       Zeitpunkt, ab dem die Uhr der Szene läuft; null, solange sie steht
 //   vergangen  Zeit der Szene bis seit
 // Die Uhr läuft genau dann, wenn laeuft, nicht pausiert, nicht versteckt und eine Szene (nicht die Abschlusskarte) zu
@@ -18,14 +20,14 @@ export const DAUER_MS = [9000, 6000, 9000, 9000, 8000, 8000];
 export const SZENEN = DAUER_MS.length;
 const ABSCHLUSS = SZENEN;
 
-export const anfang = () => ({szene: 0, laeuft: true, pausiert: false, versteckt: false, seit: null, vergangen: 0});
+export const anfang = () => ({szene: 0, laeuft: true, pausiert: false, versteckt: false, endbild: false, seit: null, vergangen: 0});
 
 const vergangen = (z, jetzt) => z.vergangen + (z.seit != null && jetzt != null ? jetzt - z.seit : 0);
 const darfLaufen = (z) => z.laeuft && !z.pausiert && !z.versteckt && z.szene < ABSCHLUSS;
 // Uhr anhalten: die gelaufene Zeit in vergangen übernehmen.
 const anhalten = (z, jetzt) => z.seit == null ? z : {...z, vergangen: vergangen(z, jetzt), seit: null};
 const starten = (z, jetzt) => ({...z, seit: darfLaufen(z) ? jetzt : null});
-const zuSzene = (z, szene) => ({...z, szene, vergangen: 0});
+const zuSzene = (z, szene) => ({...z, szene, vergangen: 0, endbild: z.pausiert});
 
 export function ablauf(zustand, ereignis) {
 	const {typ, jetzt} = ereignis;
@@ -37,9 +39,9 @@ export function ablauf(zustand, ereignis) {
 	switch (typ) {
 		case 'weiter': return zustand.szene === ABSCHLUSS ? zustand : starten(zuSzene(z, zustand.szene + 1), jetzt);
 		case 'zurueck': return starten(zuSzene(z, Math.max(0, zustand.szene - 1)), jetzt);
-		case 'neu': return starten({...zuSzene(z, 0), pausiert: false}, jetzt);
+		case 'neu': return starten({...zuSzene(z, 0), pausiert: false, endbild: false}, jetzt);
 		case 'pause': return starten({...z, pausiert: true}, jetzt);
-		case 'fort': return starten({...z, pausiert: false}, jetzt);
+		case 'fort': return starten({...z, pausiert: false, endbild: false}, jetzt);
 		case 'versteckt': return starten({...z, versteckt: true}, jetzt);
 		case 'sichtbar': return starten({...z, versteckt: false}, jetzt);
 		// Bewegung reduzieren an oder aus: Die Szene beginnt von vorn, in der neuen Art.
@@ -56,6 +58,11 @@ export function fortschritt(zustand, jetzt) {
 		: !zustand.laeuft ? 1 : Math.min(1, vergangen(zustand, jetzt) / DAUER_MS[szene]));
 }
 
-// Wohin „Schließen“ führt: nur ein Pfad dieser App (/…), nie eine fremde Adresse (//host, /\host, http:…).
-export const zurueckPfad = (wert) =>
-	typeof wert === 'string' && /^\/(?![/\\])/.test(wert) && !/[\\\u0000-\u001f\u007f]/.test(wert) ? wert : '/';
+// Wohin „Schließen“ führt: nur ein Pfad dieser App (/…), nie eine fremde Adresse (//host, /\host, http:…). Punkt-Segmente
+// (auch %2e%2e) löst der Browser auf, aus /..//host würde //host: Darum zählt der aufgelöste Pfad.
+const INTERN = 'http://intern.invalid';
+export function zurueckPfad(wert) {
+	if (typeof wert !== 'string' || !/^\/(?![/\\])/.test(wert) || /[\\\u0000-\u001f\u007f]/.test(wert)) return '/';
+	const u = new URL(wert, INTERN);
+	return u.origin === INTERN && !u.pathname.startsWith('//') ? u.pathname + u.search + u.hash : '/';
+}

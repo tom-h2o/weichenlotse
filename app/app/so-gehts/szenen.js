@@ -9,6 +9,9 @@
 // - ruhig: „Bewegung reduzieren“. Die Szene zeigt sofort ihr Endbild, ohne jede Bewegung, und läuft nicht weiter. Die
 //   CSS-Regeln der Szene schalten Animationen zusätzlich unter @media (prefers-reduced-motion: reduce) ab: Vor dem
 //   Einhängen kennt der Abspieler die Einstellung noch nicht.
+//   ruhig kommt auch ohne „Bewegung reduzieren“: Wer in der Pause zu einer Szene wechselt, sieht ihr Endbild statt
+//   eines leeren ersten Bildes. Geht es weiter, hängt der Abspieler die Szene neu ein (ruhig false) und sie läuft von
+//   vorn, im Takt mit dem Fortschrittsbalken. Das Endbild muss also allein aus ruhig entstehen, ohne Animation.
 // - Anhalten (Halten, Pause, Hintergrund) ist Sache des Abspielers: Er setzt die Klasse .steht, darunter stehen alle
 //   CSS-Animationen still (animation-play-state), und laufen danach an derselben Stelle weiter. Darum nur CSS-Animationen
 //   (Keyframes, Transitions) und keine Zeitgeber in JS; animiert werden nur transform und opacity.

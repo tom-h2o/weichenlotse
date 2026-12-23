@@ -197,7 +197,7 @@ test('Ablauf: sechs Szenendauern zwischen 6 und 9 s', () => {
 
 test('Ablauf: vor dem Start steht die Uhr, danach springt sie nach DAUER_MS zur nächsten Szene', () => {
 	const a = anfang();
-	assert.deepEqual(a, {szene: 0, laeuft: true, pausiert: false, versteckt: false, seit: null, vergangen: 0});
+	assert.deepEqual(a, {szene: 0, laeuft: true, pausiert: false, versteckt: false, endbild: false, seit: null, vergangen: 0});
 	// Ohne gestartete Uhr bewegt ein tick nichts, auch nach langer Zeit.
 	assert.equal(ablauf(a, {typ: 'tick', jetzt: 99999}), a);
 	const z = gestartet(1000);
@@ -288,7 +288,7 @@ test('Ablauf: nach Szene 5 die Abschlusskarte (6), dort kein Autoplay; neu begin
 	assert.equal(r.szene, 5);
 	assert.equal(r.seit, t + 5);
 	const n = ablauf(spiel(z, {typ: 'pause', jetzt: t + 1}), {typ: 'neu', jetzt: t + 10});
-	assert.deepEqual(n, {szene: 0, laeuft: true, pausiert: false, versteckt: false, seit: t + 10, vergangen: 0});
+	assert.deepEqual(n, {szene: 0, laeuft: true, pausiert: false, versteckt: false, endbild: false, seit: t + 10, vergangen: 0});
 });
 
 test('Ablauf: fortschritt – vergangene Szenen voll, kommende leer, die laufende anteilig', () => {
@@ -335,8 +335,10 @@ test('Ablauf: Bewegung reduzieren – kein automatisches Weiterlaufen, jede Szen
 
 test('Zurück-Pfad: nur interne Pfade, sonst die Startseite', () => {
 	for (const gut of ['/', '/zugang', '/zugang?neu=1', '/reise/abc#x']) assert.equal(zurueckPfad(gut), gut);
+	// Punkt-Segmente werden aufgelöst wie im Browser: Was dabei intern bleibt, gilt in aufgelöster Form.
+	assert.equal(zurueckPfad('/reise/../zugang?neu=1'), '/zugang?neu=1');
 	for (const boese of [undefined, null, '', 'zugang', '//boese.example', '/\\boese.example', 'http://boese.example', 'https://boese.example/',
-		'javascript:alert(1)', ' /zugang', '/zu\ngang', ['/zugang', '/'], 5]) {
+		'javascript:alert(1)', ' /zugang', '/zu\ngang', ['/zugang', '/'], 5, '/..//boese.example/x', '/%2e%2e//boese.example/x', '/./..//boese.example']) {
 		assert.equal(zurueckPfad(boese), '/', String(boese));
 	}
 });
@@ -344,4 +346,28 @@ test('Zurück-Pfad: nur interne Pfade, sonst die Startseite', () => {
 test('Abspieler-Modul ablauf.js ist rein: keine Importe aus speicher, zugang, quellen, next oder react', () => {
 	const quelltext = readFileSync(new URL('../lib/erklaerung/ablauf.js', import.meta.url), 'utf8');
 	assert.doesNotMatch(quelltext, /\bimport\b/);
+});
+
+test('Ablauf: in der Pause betretene Szene zeigt ihr Endbild, bis es weitergeht; dann läuft sie von vorn', () => {
+	const z = gestartet(0);
+	assert.equal(z.endbild, false);
+	const p = spiel(z, {typ: 'pause', jetzt: 1000}, {typ: 'weiter', jetzt: 2000});
+	assert.equal(p.szene, 1);
+	assert.equal(p.endbild, true);
+	assert.equal(p.seit, null);
+	// Auch zurück in der Pause; Halten über einer Szene (pause ohne Wechsel) zeigt kein Endbild.
+	assert.equal(ablauf(p, {typ: 'zurueck', jetzt: 2500}).endbild, true);
+	assert.equal(ablauf(z, {typ: 'pause', jetzt: 1000}).endbild, false);
+	const f = ablauf(p, {typ: 'fort', jetzt: 3000});
+	assert.equal(f.endbild, false);
+	assert.equal(f.seit, 3000);
+	assert.equal(f.vergangen, 0);
+	// Ohne Pause gewechselt: kein Endbild; neu beginnt immer ohne.
+	assert.equal(ablauf(z, {typ: 'weiter', jetzt: 10}).endbild, false);
+	assert.equal(ablauf(p, {typ: 'neu', jetzt: 4000}).endbild, false);
+});
+
+test('Ansage: Schritt mit Titel der Szene, eigene Ansage auf der Abschlusskarte', () => {
+	assert.equal(ERKLAERUNG_TEXTE.steuerung.ansage(3, 'Verspätung'), 'Schritt 3 von 6: Verspätung');
+	assert.equal(ERKLAERUNG_TEXTE.steuerung.ende, 'Ende der Erklärung');
 });

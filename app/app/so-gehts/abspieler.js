@@ -37,7 +37,13 @@ export default function Abspieler({szenen, zurueck}) {
 	const schliessen = useRef(() => {});
 	// Den nächsten Klick auf eine Tipp-Zone überhören: Er gehört zu einem Halten oder Wischen.
 	const ueberhoeren = useRef(false);
-	const ereignis = (typ, mehr) => senden({typ, jetzt: performance.now(), ...mehr});
+	// Der letzte Szenenwechsel kam von der Person (Tippen, Taste, Knopf), nicht von der Uhr.
+	const vonPerson = useRef(false);
+	const vorher = useRef(z.szene);
+	const ereignis = (typ, mehr) => {
+		if (typ === 'weiter' || typ === 'zurueck' || typ === 'neu') vonPerson.current = true;
+		senden({typ, jetzt: performance.now(), ...mehr});
+	};
 
 	// Schließen führt auf den geprüften Pfad. wegschieben: Nach einem Wisch fährt die Erklärung erst ganz hinunter.
 	useEffect(() => {
@@ -48,7 +54,7 @@ export default function Abspieler({szenen, zurueck}) {
 			if (wegschieben && !matchMedia(BEWEGUNG_REDUZIEREN).matches) {
 				wurzel.current.classList.remove('zieht');
 				wurzel.current.style.transform = 'translateY(100%)';
-				weg = setTimeout(() => router.replace(zurueck), 200);
+				weg = setTimeout(() => router.replace(zurueck), 250);
 			} else router.replace(zurueck);
 		};
 		return () => clearTimeout(weg);
@@ -105,8 +111,20 @@ export default function Abspieler({szenen, zurueck}) {
 		return () => cancelAnimationFrame(bild);
 	}, [z]);
 
-	// Jede Szene beginnt oben.
-	useEffect(() => { if (buehne.current) buehne.current.scrollTop = 0; }, [z.szene]);
+	// Jede Szene beginnt oben. Der Fokus geht nicht verloren, wenn sein Knopf mit dem Wechsel verschwindet (die rechte
+	// Tipp-Zone auf der Abschlusskarte, „Nochmal ansehen“ danach): Hat die Person zur Abschlusskarte gewechselt oder
+	// war der Fokus weg, kommt er auf deren ersten Knopf; zurück aus ihr auf „Weiter“.
+	useLayoutEffect(() => {
+		const von = vorher.current, person = vonPerson.current;
+		vorher.current = z.szene;
+		vonPerson.current = false;
+		if (buehne.current) buehne.current.scrollTop = 0;
+		if (von === z.szene) return;
+		const weg = !document.activeElement || document.activeElement === document.body;
+		const w = wurzel.current;
+		if (z.szene === ANZAHL && (person || weg)) w.querySelector('.sg-abschluss a')?.focus();
+		else if (von === ANZAHL && weg) w.querySelector('.sg-zone.rechts')?.focus();
+	}, [z.szene]);
 
 	// Halten und Wischen. Touch-Ereignisse für den Finger, wie im Blatt: Bei einem Touch-Zug übernimmt der Browser
 	// sonst das Scrollen und bricht die Pointer-Folge ab. Pointer-Ereignisse nur für Maus und Stift.
@@ -161,7 +179,8 @@ export default function Abspieler({szenen, zurueck}) {
 		const tStart = (e) => { if (e.touches.length === 1) beginn(e.touches[0].clientX, e.touches[0].clientY, e.target); else ende(); };
 		const tZug = (e) => { if (g && bewegen(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); };
 		const pStart = (e) => {
-			if (e.pointerType === 'touch' || e.button !== 0) return;
+			// Mit der Maus zieht nur die Bühne; ein Zug auf einem Knopf oder Link drückt nur ihn.
+			if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest?.('a, button:not(.sg-zone)')) return;
 			beginn(e.clientX, e.clientY, e.target);
 			window.addEventListener('pointermove', pZug);
 			window.addEventListener('pointerup', pEnde);
@@ -207,7 +226,7 @@ export default function Abspieler({szenen, zurueck}) {
 				<div className="sg-balken" aria-hidden="true">
 					{fortschritt(z).map((f, i) => <span key={i}><i ref={(el) => { segmente.current[i] = el; }} style={{transform: `scaleX(${f})`}} /></span>)}
 				</div>
-				<p className="sr-only" aria-live="polite">{T.steuerung.schritt(Math.min(z.szene + 1, ANZAHL))}</p>
+				<p className="sr-only" aria-live="polite">{szene ? T.steuerung.ansage(z.szene + 1, szene.titel) : T.steuerung.ende}</p>
 				<div className="sg-knoepfe">
 					{z.laeuft && szene && (
 						<button type="button" className="rund glas" aria-label={T.steuerung.pause} aria-pressed={z.pausiert}
@@ -221,8 +240,9 @@ export default function Abspieler({szenen, zurueck}) {
 			<div className="sg-buehne" ref={buehne}>
 				<div className="sg-inhalt">
 					{szene ? (
-						<section key={szene.id} className="sg-szene" aria-labelledby="sg-titel">
-							<div className="sg-bild" aria-hidden="true"><SzenenBild daten={szene} aktiv={bereit} ruhig={!z.laeuft} /></div>
+						// In der Pause betreten: Endbild (wie ruhig). Geht es weiter, wird die Szene neu eingehängt und läuft von vorn.
+						<section key={z.endbild ? `${szene.id}-ende` : szene.id} className="sg-szene" aria-labelledby="sg-titel">
+							<div className="sg-bild" aria-hidden="true"><SzenenBild daten={szene} aktiv={bereit} ruhig={!z.laeuft || z.endbild} /></div>
 							<div className="sg-text">
 								<h2 id="sg-titel">{szene.titel}</h2>
 								<p className="sg-untertitel">{szene.untertitel}</p>
@@ -230,7 +250,8 @@ export default function Abspieler({szenen, zurueck}) {
 							</div>
 						</section>
 					) : (
-						<section className="karte sg-abschluss" aria-label={T.seite}>
+						<section className="karte sg-abschluss" aria-labelledby="sg-ende">
+							<h2 id="sg-ende" className="sr-only">{T.steuerung.ende}</h2>
 							<Link className="knopf" href={T.abschluss.kurzbefehl.href}>{T.abschluss.kurzbefehl.text}</Link>
 							<Link className="knopf zweit" href={T.abschluss.reisen.href}>{T.abschluss.reisen.text}</Link>
 							<button type="button" className="zweit" onClick={() => ereignis('neu')}>{T.abschluss.nochmal.text}</button>
