@@ -9,10 +9,13 @@ import Abspieler from './abspieler.js';
 
 export const dynamic = 'force-dynamic';
 
+// Die Szenen hängen nur vom festen Beispiel ab: einmal errechnet, für alle Aufrufe.
+const SZENEN = szenen();
+
 export default async function SoGehts({searchParams}) {
 	const person = await verlangt();
 	const {zurueck} = await searchParams;
 	// Gesehen ist gesehen, auch wenn sie gleich geschlossen wird. Scheitert das Merken, erscheint die Seite trotzdem.
 	await erklaerungMerken(person).catch(() => null);
-	return <Abspieler szenen={szenen()} zurueck={zurueckPfad(zurueck)} />;
+	return <Abspieler szenen={SZENEN} zurueck={zurueckPfad(zurueck)} />;
 }

@@ -92,7 +92,3 @@ export const AB_ULM = [
 	{abschnitte: [leg('RE 4', RE4.tripId, false, ULM, T(15, 10), FRIEDRICHSHAFEN, T(16, 24))]},
 	{abschnitte: [leg('RE 4', 'beispiel-re4-1610', false, ULM, T(16, 10), FRIEDRICHSHAFEN, T(17, 24))]},
 ];
-// Die Suchen einer Runde: je Ort die Verbindungen, gefunden zur Zeit der Runde.
-export const suchen = (jetzt, orte = ['stuttgart', 'ulm']) => orte.map((o) => ({
-	halt: o === 'stuttgart' ? STUTTGART : ULM, zeit: new Date(jetzt).toISOString(), verbindungen: o === 'stuttgart' ? AB_STUTTGART : AB_ULM,
-}));

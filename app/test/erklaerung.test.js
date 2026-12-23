@@ -421,6 +421,8 @@ test('Ablauf: in der Pause betretene Szene zeigt ihr Endbild; geht es weiter, bl
 	// Auch zurück in der Pause; Halten über einer Szene (pause ohne Wechsel) zeigt kein Endbild.
 	assert.equal(ablauf(p, {typ: 'zurueck', jetzt: 2500}).endbild, true);
 	assert.equal(ablauf(z, {typ: 'pause', jetzt: 1000}).endbild, false);
+	// Der Balken zeigt schon in der Pause, wo das Endbild steht: Beim Fortsetzen springt er nicht.
+	assert.equal(fortschritt(p, 2500)[1], (DAUER_MS[1] - ENDBILD_HALTEN_MS) / DAUER_MS[1]);
 	// Weiter geht es mit dem Endbild, nicht mit einer leeren Szene von vorn: Die Uhr steht so, dass noch
 	// ENDBILD_HALTEN_MS bleiben, dann kommt die nächste Szene (ohne Endbild, sie läuft).
 	const f = ablauf(p, {typ: 'fort', jetzt: 3000});

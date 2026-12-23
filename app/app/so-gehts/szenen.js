@@ -375,10 +375,9 @@ function Schalter({an, umlegen = null, tipp = null}) {
 
 // Die Ticketkarte, voll wie in der Reiseseite (Zeile, Grund, Handschalter). Damit die Szene auf einen Bildschirm passt,
 // lässt das Bild die Werte der Zugbindung, ihre Erklärung und die leise Zeile unter dem Schalter weg (der Grund sagt
-// schon, was zu tun ist). Nach dem Schalter bleibt die Karte stehen, der Schalter an seinem Platz: Nur Zeile und Grund
-// wechseln (die alten gehen, dann kommen die neuen, unten bündig über dem Schalter), und die Fläche „prüfen“ blendet in
-// die des neuen Stands über, die nur so hoch ist wie er (Raster in stil.css). Darüber bleibt die Höhe der alten Karte
-// frei, so steht die Liste darunter still.
+// schon, was zu tun ist). Nach dem Schalter bleibt die Karte stehen, so groß wie zuvor, der Schalter an seinem Platz:
+// Nur Zeile und Grund wechseln (die alten gehen, dann kommen die neuen, oben in der Karte), und die Fläche „prüfen“
+// blendet in die des neuen Stands über (Raster in stil.css). So steht auch die Liste darunter still.
 function TicketKarte({vor, nach, S, A}) {
 	const neu = A.karte + WEG.folge;
 	const pruefen = (t) => t.zustand === 'pruefen' ? ' pruefen' : '';

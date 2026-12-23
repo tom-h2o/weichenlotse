@@ -58,11 +58,16 @@ export function ablauf(zustand, ereignis) {
 }
 
 // Füllung der sechs Segmente des Fortschrittsbalkens (0–1). Ohne Uhr (Bewegung reduzieren) steht die Szene ganz da,
-// ihr Segment ist voll. Ohne jetzt (Rendern auf dem Server) zählt nur die schon vergangene Zeit.
+// ihr Segment ist voll. Im Endbild steht es schon in der Pause dort, wo es beim Fortsetzen weitergeht (kein Sprung).
+// Ohne jetzt (Rendern auf dem Server) zählt nur die schon vergangene Zeit.
 export function fortschritt(zustand, jetzt) {
 	const {szene} = zustand;
+	const zeit = () => {
+		const v = vergangen(zustand, jetzt);
+		return zustand.endbild ? Math.max(v, DAUER_MS[szene] - ENDBILD_HALTEN_MS) : v;
+	};
 	return Array.from({length: SZENEN}, (_, i) => i < szene ? 1 : i > szene ? 0
-		: !zustand.laeuft ? 1 : Math.min(1, vergangen(zustand, jetzt) / DAUER_MS[szene]));
+		: !zustand.laeuft ? 1 : Math.min(1, zeit() / DAUER_MS[szene]));
 }
 
 // Wohin „Schließen“ führt: nur ein Pfad dieser App (/…), nie eine fremde Adresse (//host, /\host, http:…). Punkt-Segmente

@@ -720,7 +720,6 @@ body:has(.sg) footer { display: none; }
 	.sg-abschluss-zeichen .logo { animation: sg-plopp .55s cubic-bezier(.2, .9, .25, 1.15) .05s both; }
 	.sg-abschluss > a, .sg-abschluss > button { animation: sg-hinein .5s cubic-bezier(.2, .8, .2, 1) var(--ein) backwards; }
 }
-@keyframes sg-ein { from { opacity: 0; } }
 @keyframes sg-text-ein { from { opacity: 0; transform: translateY(.3rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
 	.sg, .sg-text, .sg-abschluss { transition: none; animation: none; }
@@ -861,23 +860,24 @@ div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* 4 Alternativen und Zugbindung: oben die Ticketkarte mit dem Handschalter, darunter die Alternativen wie in der
    Reiseseite. Der Schalter ist ein Bild: Knauf und grüne Fläche bewegen sich per transform/opacity statt über die
    Übergänge von .schalter.
-   Die Ticketkarte bleibt stehen: Raster aus drei Zeilen, der neue Stand in der mittleren, der Schalter unten, der alte
-   Stand reicht über die oberen beiden (die obere ist, was er höher ist). Ihre Flächen liegen dahinter und reichen über
-   die Polsterung der Karte (negativer Rand): die alte über alles, die neue nur über ihre Zeilen und den Schalter. */
+   Die Ticketkarte bleibt stehen, so groß wie mit dem alten Stand: Raster aus zwei Zeilen, oben alter und neuer Stand
+   in derselben Zelle (beide oben bündig, der neue steht also gleich oben, auch bei großer Schrift), unten der Schalter.
+   Die Flächen liegen dahinter, reichen über die Polsterung der Karte (negativer Rand) und blenden ineinander über. */
 .karte.sg-ticketkarte {
-	position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto;
+	position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto;
 	background: none; box-shadow: none;
 }
 .sg-ticketkarte > * { grid-column: 1; min-width: 0; }
-.sg-tk-flaeche { z-index: -1; margin: -1rem -1.1rem; border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten); }
+.sg-tk-flaeche { grid-row: 1 / 3; z-index: -1; margin: -1rem -1.1rem; border-radius: var(--rund); background: var(--flaeche); box-shadow: var(--schatten); }
 .sg-tk-flaeche.pruefen { background: var(--knapp-grund); }
-.sg-tk-flaeche.vor { grid-row: 1 / 4; opacity: 0; animation: sg-aus .5s ease var(--aus) both; }
-.sg-tk-flaeche.nach { grid-row: 2 / 4; animation: sg-ein .5s ease var(--ein) both; }
-.sg-tk-vor { grid-row: 1 / 3; align-self: end; opacity: 0; animation: sg-aus .25s var(--sg-weg) var(--aus) both; }
+.sg-tk-flaeche.vor { opacity: 0; animation: sg-aus .5s ease var(--aus) both; }
+.sg-tk-flaeche.nach { animation: sg-ein .5s ease var(--ein) both; }
+.sg-tk-vor, .sg-tk-nach { grid-row: 1; align-self: start; }
+.sg-tk-vor { opacity: 0; animation: sg-aus .25s var(--sg-weg) var(--aus) both; }
 .sg-tk-vor.pruefen > .leise { color: var(--knapp); }
-.sg-tk-nach { grid-row: 2; animation: sg-ein .4s var(--sg-ruhe) var(--ein) both; }
-.sg-ticketkarte > .sg-schalter-zeile { grid-row: 3; }
-/* Im Endbild ohne Bewegung braucht es den Platz des alten Stands nicht (bei großer Schrift wäre er ein leerer Bildschirm). */
+.sg-tk-nach { animation: sg-ein .4s var(--sg-ruhe) var(--ein) both; }
+.sg-ticketkarte > .sg-schalter-zeile { grid-row: 2; }
+/* Im Endbild ohne Bewegung braucht es den Platz des alten Stands nicht: Die Karte ist so hoch wie der neue. */
 .sg-sz.ruhig .sg-tk-vor, .sg-sz.ruhig .sg-tk-flaeche.vor { display: none; }
 .sg-schalter-zeile {
 	display: flex; justify-content: space-between; align-items: center; gap: 1rem;
