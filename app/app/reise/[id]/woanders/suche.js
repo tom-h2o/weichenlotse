@@ -40,10 +40,12 @@ export function BahnhofSuche({action, imBlatt, className, knopf, warten, childre
 }
 
 // „Stattdessen „Am Bahnhof“ wählen“: derselbe Weg zur Suche ab einem Bahnhof als Link, ebenso gesperrt, solange sie läuft.
-// Im Blatt bleibt er im Blatt (router.replace), auf der vollen Seite lädt er die Seite neu (siehe oben).
+// Im Blatt bleibt er im Blatt (router.replace), auf der vollen Seite lädt er die Seite neu (siehe oben). Ein Klick mit
+// Taste oder mittlerer Maustaste (neuer Tab, neues Fenster) bleibt dem Browser und sperrt nichts.
 export function BahnhofLink({href, imBlatt, className, text, warten}) {
 	const {router, starten, setGesendet, wartet} = useWarten();
 	const tippen = (e) => {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 		if (wartet) { e.preventDefault(); return; }
 		if (!imBlatt) { setGesendet(true); return; }
 		e.preventDefault();

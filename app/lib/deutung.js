@@ -123,6 +123,8 @@ export const woandersTexte = {
 	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
 };
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
+// Die Reise hat sich zwischen Runde und Speichern geändert (etwa durch eine Runde nebenher): nichts übernommen.
+export const woandersGeaendert = 'Die Reise hat sich gerade geändert. Bitte noch einmal versuchen.';
 // Weitere Texte der Seite: Auswahl, Suche am Bahnhof, Wartetexte der Knöpfe.
 export const woandersSeite = {
 	ungeprueft: 'Richtung nicht geprüft', wahlTitel: 'Welche Fahrt?', zeigen: 'Verbindungen zeigen',

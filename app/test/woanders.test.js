@@ -4,7 +4,8 @@ import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
 	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
-	imFenster, fahrtAmHalt, fahrtHinweis, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung} from '../lib/woanders.js';
+	imFenster, fahrtAmHalt, fahrtHinweis, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung,
+	korrekturZeit, mitFrist, KORREKTUR_GESAMT_MS, KORREKTUR_RUNDE_MS, KORREKTUR_NACHRUNDE_MS, woandersAdresse, optionHalt} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -591,6 +592,8 @@ test('fahrtAmHalt: die Fahrt aus der Auswahl, nur im Fenster und in Richtung Zie
 	const aus = zurFN(-20);
 	aus.halte[0].ausfall = true;
 	assert.equal(fahrtAmHalt(aus, SZ, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
+	// Die ganze Fahrt fällt aus, auch wenn der Halt selbst nicht so markiert ist.
+	assert.equal(fahrtAmHalt({...zurFN(-20), ausfall: true}, SZ, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
 	// Ohne Ort des Ziels lässt sich die Richtung nicht prüfen: Sie gilt.
 	assert.equal(fahrtAmHalt(zurueck(-5), SZ, {seit, jetzt, ziel: FN, tripId: 'x'})?.tripId, 'x');
 });
@@ -700,4 +703,83 @@ test('woandersVorbelegung: Einstieg aus der Adresse vor der Vermutung; am Bahnho
 	assert.deepEqual(woandersVorbelegung({bahnhof: B, halt: null, vermutet: V}), {einstieg: V, amBahnhof: B});
 	assert.deepEqual(woandersVorbelegung({bahnhof: null, halt: null, vermutet: V}), {einstieg: V, amBahnhof: V});
 	assert.deepEqual(woandersVorbelegung({bahnhof: null, halt: null, vermutet: null}), {einstieg: null, amBahnhof: null});
+});
+
+test('korrekturQuelle: lässt sich die Suche nicht zählen, gilt die Antwort trotzdem', async (t) => {
+	const {messen} = messenFake();
+	const fehler = t.mock.method(console, 'error', () => {});
+	const v = [{abschnitte: []}];
+	const q = korrekturQuelle({
+		messen, suchenZaehlen: async () => { throw new Error('Datenbank weg'); },
+		abfahrten: async () => [], zuglauf: async () => ({halte: []}), haltSuchen: async () => null,
+		verbindungen: async () => v,
+	}, H('E'));
+	assert.equal(await q.verbindungen('v', 1), v);
+	// Auch ein Fehler beim Aufruf selbst (nicht erst im Versprechen) bleibt drinnen.
+	const q2 = korrekturQuelle({
+		messen, suchenZaehlen: () => { throw new Error('sofort'); },
+		abfahrten: async () => [], zuglauf: async () => ({halte: []}), haltSuchen: async () => null,
+		verbindungen: async () => v,
+	}, H('E'));
+	assert.equal(await q2.verbindungen('v', 1), v);
+	assert.equal(fehler.mock.callCount(), 2);
+});
+
+test('korrekturZeit: Runde, Abrufe und zweite Runde passen zusammen in den Zeitrahmen', () => {
+	assert.equal(KORREKTUR_GESAMT_MS, 55_000);
+	assert.equal(KORREKTUR_RUNDE_MS, 20_000);
+	assert.equal(KORREKTUR_NACHRUNDE_MS, 20_000);
+	// Längste Runde, längste Abrufe, Reserve für die zweite Runde: höchstens der Zeitrahmen, unter maxDuration 60.
+	assert.ok(KORREKTUR_RUNDE_MS + KORREKTUR_FRIST_MS + KORREKTUR_NACHRUNDE_MS >= KORREKTUR_GESAMT_MS);
+	assert.ok(KORREKTUR_GESAMT_MS <= 55_000);
+	const start = 1_000_000;
+	// Gleich am Anfang: volle Runde, volle Frist.
+	assert.deepEqual(korrekturZeit({start, jetzt: start}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true});
+	// Nach einer langen Runde: Die Frist ist kürzer, damit die zweite Runde noch Platz hat.
+	assert.deepEqual(korrekturZeit({start, jetzt: start + 20_000}), {rundeMs: 15_000, fristMs: 15_000, speichernErlaubt: true});
+	// Nach den Abrufen (Frist voll ausgeschöpft): Speichern geht noch.
+	assert.equal(korrekturZeit({start, jetzt: start + 35_000}).speichernErlaubt, true);
+	// Mehr verbraucht, als für die zweite Runde übrig bliebe: nicht speichern, keine Abrufe mehr.
+	assert.deepEqual(korrekturZeit({start, jetzt: start + 36_000}), {rundeMs: 0, fristMs: 0, speichernErlaubt: false});
+	// Die Summe bleibt im Rahmen, wann immer gemessen wird.
+	for (const t of [0, 5_000, 20_000, 30_000, 34_999]) {
+		const z = korrekturZeit({start, jetzt: start + t});
+		assert.ok(t + z.fristMs + KORREKTUR_NACHRUNDE_MS <= KORREKTUR_GESAMT_MS, String(t));
+	}
+	// Eine Uhr, die rückwärts geht, gibt nicht mehr als den Rahmen.
+	assert.deepEqual(korrekturZeit({start, jetzt: start - 5_000}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true});
+});
+
+test('mitFrist: Eine langsame Runde ergibt nach der Frist den Ersatzwert (die Aktion zeigt dann den Fehlersatz)', async () => {
+	let fertig = false;
+	const langsam = new Promise((ja) => setTimeout(() => { fertig = true; ja({lage: 1}); }, 300));
+	const start = Date.now();
+	assert.equal(await mitFrist(langsam, 20, null), null);
+	assert.ok(Date.now() - start < 200);
+	assert.equal(fertig, false);
+	assert.deepEqual(await mitFrist(Promise.resolve({lage: 2}), 1000, null), {lage: 2});
+	await assert.rejects(mitFrist(Promise.reject(new Error('kaputt')), 1000, null), /kaputt/);
+	// Ohne Zeit: sofort der Ersatzwert.
+	assert.equal(await mitFrist(new Promise(() => {}), 0, 'zeit'), 'zeit');
+	await langsam;
+});
+
+test('woandersAdresse: das Blatt mit Zug, Halt und Zustand, nie „null“ in der Adresse', () => {
+	assert.equal(woandersAdresse('r1', {}, null), '/reise/r1/woanders');
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: {id: 'x_de:1', name: 'Ulm Hbf'}}, 'wahl'), '/reise/r1/woanders?zug=RE+4&halt=x_de%3A1&name=Ulm+Hbf&wahl=1');
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: {id: 'x_de:1', name: null}}, 'fehler'), '/reise/r1/woanders?zug=RE+4&halt=x_de%3A1&fehler=1');
+	// Ohne Id kein Halt; die Auswahl braucht ihn, also steht dann nur der Zug da (die Seite bittet um den Bahnhof).
+	const ohneId = woandersAdresse('r1', {zug: 'RE 4', halt: {id: null, name: 'Ulm Hbf'}}, 'wahl');
+	assert.equal(ohneId, '/reise/r1/woanders?zug=RE+4');
+	assert.ok(!ohneId.includes('null'));
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: null}, 'fehler'), '/reise/r1/woanders?zug=RE+4&fehler=1');
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: {id: 'x_de:1', name: 'Ulm Hbf'}}, 'geaendert'), '/reise/r1/woanders?zug=RE+4&halt=x_de%3A1&name=Ulm+Hbf&geaendert=1');
+});
+
+test('optionHalt: der Bahnhof einer Option für die Auswahl, mit Id', () => {
+	const von = {id: 'x_de:2', name: 'Ulm Hbf'};
+	assert.deepEqual(optionHalt({ausstieg: {id: 'x_de:1', name: 'Ulm'}, abschnitte: [{von}]}), {id: 'x_de:1', name: 'Ulm'});
+	assert.deepEqual(optionHalt({ausstieg: {id: null, name: 'Ulm'}, abschnitte: [{von}]}), von);
+	assert.equal(optionHalt({ausstieg: {id: null, name: 'Ulm'}, abschnitte: [{von: {name: 'Ulm Hbf'}}]}), null);
+	assert.equal(optionHalt(null), null);
 });

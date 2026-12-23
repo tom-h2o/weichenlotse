@@ -4,8 +4,10 @@ import {messen, abfahrten, zuglauf, haltSuchen, verbindungen} from './quellen.js
 import {suchenZaehlen} from './speicher.js';
 import {korrekturQuelle, QuelleFehler} from './woanders.js';
 
-// Die Quelle einer Korrektur zur Reise: Verbindungen suchen zum Zielhalt.
-export const quelleFuer = (reise) => korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt);
+// Die Quelle einer Korrektur zur Reise: Verbindungen suchen zum Zielhalt. fristMs: was vom Zeitrahmen der Aktion für die
+// Abrufe bleibt (korrekturZeit); ohne die volle Frist.
+export const quelleFuer = (reise, {fristMs} = {}) =>
+	korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt, fristMs == null ? {} : {fristMs});
 
 // Führt die Live-Abrufe aus. Antwortet die Quelle nicht (QuelleFehler): beiFehler.
 export async function live(fn, beiFehler = 'fehler') {

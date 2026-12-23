@@ -6,7 +6,8 @@ import {woandersTexte} from '../../../../lib/deutung.js';
 import WoandersInhalt, {woandersDaten} from './inhalt.js';
 
 export const dynamic = 'force-dynamic';
-// Eine Korrektur rechnet eine Runde, fragt bis zu 25 s live ab und rechnet noch eine Runde.
+// Eine Korrektur rechnet eine Runde, fragt live ab und rechnet noch eine Runde, zusammen höchstens KORREKTUR_GESAMT_MS
+// (lib/woanders.js, korrekturZeit). Die Seite selbst: eine Bahnhofssuche (messen) und bis zu KORREKTUR_FRIST_MS Abrufe.
 export const maxDuration = 60;
 
 export default async function Woanders({params, searchParams}) {

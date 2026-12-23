@@ -1,7 +1,7 @@
 // „Ich bin woanders“: der Inhalt, gemeinsam für die volle Seite und das Blatt über der Reise.
 // Zwei Wege: „Im Zug“ (Zug und Einstieg, dann woandersZugAktion) und „Am Bahnhof“ (Bahnhof wählen, dann die nächsten
 // Verbindungen von dort, je mit „Die nehme ich“). Die Adresse trägt, was die Aktionen zurückmelden (siehe aktionen.js):
-// zug, halt, name und wahl, kein oder fehler; „Am Bahnhof“ bahnhof und name.
+// zug, halt, name und wahl, kein, fehler oder geaendert; „Am Bahnhof“ bahnhof und name (und fehler oder geaendert).
 import {cache, Suspense} from 'react';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
@@ -13,7 +13,7 @@ import {
 } from '../../../../lib/woanders.js';
 import {quelleFuer, live} from '../../../../lib/woanders-quelle.js';
 import {
-	woandersTexte, woandersSeite, woandersFehler, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
+	woandersTexte, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
 } from '../../../../lib/deutung.js';
 import {woandersZugAktion, woandersFahrtAktion, woandersBahnhofAktion} from '../../../aktionen.js';
 import {Versatz, Zeit} from '../../../teile.js';
@@ -41,7 +41,7 @@ function angaben(p) {
 		halt: haltEingabe(eins(p.halt), eins(p.name)),
 		bahnhof: haltEingabe(eins(p.bahnhof), eins(p.name)),
 		text: [...String(eins(p.text) ?? '').trim()].slice(0, 80).join(''),
-		wahl: eins(p.wahl) === '1', kein: eins(p.kein) === '1', fehler: eins(p.fehler) === '1',
+		wahl: eins(p.wahl) === '1', kein: eins(p.kein) === '1', fehler: eins(p.fehler) === '1', geaendert: eins(p.geaendert) === '1',
 	};
 }
 
@@ -143,6 +143,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 		<>
 			{titel}
 			{a.fehler && <p className="karte fehler" role="status">{woandersFehler}</p>}
+			{a.geaendert && !a.fehler && <p className="karte" role="status">{woandersGeaendert}</p>}
 
 			<section aria-labelledby="woanders-im-zug">
 				<h2 id="woanders-im-zug">{t.imZug}</h2>
@@ -153,7 +154,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 							href={`/reise/${id}/woanders?${new URLSearchParams({bahnhof: a.halt.id, name: a.halt.name})}`} />}
 					</div>
 				)}
-				{a.zug && !a.halt && !a.wahl && !a.kein && !a.fehler && <p className="karte leise" role="status">{woandersSeite.ohneHalt}</p>}
+				{a.zug && !a.halt && !a.wahl && !a.kein && !a.fehler && !a.geaendert && <p className="karte leise" role="status">{woandersSeite.ohneHalt}</p>}
 				{a.wahl && a.zug && a.halt && (
 					<Suspense key={`${a.zug}@${a.halt.id}`} fallback={<Warten />}>
 						<Auswahl id={id} reise={reise} lage={lage} zug={a.zug} halt={a.halt} />

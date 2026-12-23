@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
-	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersWahlZeile, woandersVerlauf,
+	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
 	woandersSeite, woandersVerbindungZeilen} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
@@ -932,6 +932,8 @@ test('Ich bin woanders: Knopf und Blatt', () => {
 	assert.deepEqual(woandersTexte, {titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
 		eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen'});
 	assert.equal(woandersFehler, 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.');
+	// Hat sich die Reise zwischen Runde und Speichern geändert: kein Satz über die Auskunft.
+	assert.equal(woandersGeaendert, 'Die Reise hat sich gerade geändert. Bitte noch einmal versuchen.');
 });
 
 test('woandersKeinZug: Eingabe gekürzt wie beim Rückfrage-Feld', () => {

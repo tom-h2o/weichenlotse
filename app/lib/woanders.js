@@ -237,12 +237,14 @@ export async function fahrtenSuchen(quelle, {eingabe, halt, ziel, seit, jetzt}) 
 }
 
 // Eine Fahrt aus der Auswahl, mit ihrem Zuglauf nachgeprüft: Sie hält am Halt, fährt dort im Fenster ab und in
-// Richtung Ziel (Ort des Ziels aus ziel.ort oder dem Zuglauf; ohne ihn gilt die Richtung). Sonst null.
+// Richtung Ziel (Ort des Ziels aus ziel.ort oder dem Zuglauf; ohne ihn gilt die Richtung), und weder sie noch der Halt
+// fällt aus. Sonst null.
 // planAb und ort: die angetippte Abfahrt (fahrtHinweis). Im Zuglauf kann der Halt anders heißen und eine andere Id haben
 // als der gesuchte Bahnhof („Hauptbahnhof (tief)“); damit findet ihn einstiegIm wie fahrtenSuchen. Mit ort muss der Halt
 // nah daran liegen; hat er keinen Ort, muss er der gesuchte sein.
 export function fahrtAmHalt(lauf, halt, {seit, jetzt, ziel, tripId, planAb = null, ort = null}) {
-	const halte = lauf?.halte ?? [];
+	if (!lauf || lauf.ausfall) return null;
+	const halte = lauf.halte ?? [];
 	const h = halte[einstiegIm(lauf, {planAb}, ort, halt)];
 	if (!h || h.ausfall || !imFenster(h, {seit, jetzt})) return null;
 	if (ort && !(h.ort ? abstandKm(h.ort, ort) <= EINSTIEG_NAH_KM : (halt.id && h.id === halt.id) || gleicherHalt(h, halt))) return null;
@@ -268,6 +270,31 @@ export function fahrtHinweis(planAb, ort) {
 // Fehler der Quelle während einer Korrektur: Die Aktion sagt das, der Plan bleibt.
 export class QuelleFehler extends Error {}
 
+// Der Zeitrahmen einer ganzen Korrektur (Seite und Blatt: maxDuration 60 s): erst eine Runde, höchstens
+// KORREKTUR_RUNDE_MS, dann die Abrufe, höchstens KORREKTUR_FRIST_MS, dann Speichern und die zweite Runde, für die
+// KORREKTUR_NACHRUNDE_MS bleiben. Alles zusammen höchstens KORREKTUR_GESAMT_MS, gemessen ab dem Aufruf der Aktion.
+// Die zweite Runde selbst wird nicht begrenzt: Reicht die Zeit nicht für sie, wird gar nicht gespeichert.
+export const KORREKTUR_GESAMT_MS = 55_000;
+export const KORREKTUR_RUNDE_MS = 20_000;
+export const KORREKTUR_NACHRUNDE_MS = 20_000;
+// start: Date.now() beim Aufruf der Aktion. rundeMs: wie lange die erste Runde noch dauern darf; fristMs: die Frist für
+// die Abrufe (0: keine mehr beginnen); speichernErlaubt: Es bleibt genug Zeit für die zweite Runde.
+export function korrekturZeit({start, jetzt}) {
+	const frei = KORREKTUR_GESAMT_MS - KORREKTUR_NACHRUNDE_MS - Math.max(0, jetzt - start);
+	return {
+		rundeMs: Math.max(0, Math.min(KORREKTUR_RUNDE_MS, frei)),
+		fristMs: Math.max(0, Math.min(KORREKTUR_FRIST_MS, frei)),
+		speichernErlaubt: frei >= 0,
+	};
+}
+
+// Wartet höchstens ms auf versprechen, sonst ergibt es sonst. Das Versprechen läuft weiter, sein Ergebnis zählt nicht.
+export function mitFrist(versprechen, ms, sonst = null) {
+	let uhr;
+	const um = new Promise((ja) => { uhr = setTimeout(() => ja(sonst), Math.max(0, ms)); });
+	return Promise.race([versprechen, um]).finally(() => clearTimeout(uhr));
+}
+
 // Die Abrufe einer Korrektur: jeder über messen, jede Verbindungssuche zählt aufs Tagesbudget, höchstens max, alle
 // zusammen höchstens fristMs. Antwortet die Quelle nicht, wären es mehr oder ist die Frist um, wirft der Abruf
 // QuelleFehler; die Frist bricht laufende Abrufe ab. q: die Funktionen aus quellen.js und speicher.js; ziel: Zielhalt
@@ -276,6 +303,14 @@ export const KORREKTUR_FRIST_MS = 25_000;
 export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
 	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS} = {}) {
 	let rest = max;
+	// Lässt sich eine Suche nicht zählen (Datenbank), steht das im Log; die Korrektur geht weiter.
+	const zaehlen = async () => {
+		try {
+			await suchenZaehlen(1);
+		} catch (e) {
+			console.error('Korrektur: Suche nicht gezählt', e);
+		}
+	};
 	const frist = AbortSignal.timeout(fristMs);
 	const um = new Promise((_, nein) => frist.addEventListener('abort', () => nein(new QuelleFehler('Zeitbudget der Korrektur um')), {once: true}));
 	um.catch(() => {});
@@ -284,7 +319,7 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 		if (rest <= 0) throw new QuelleFehler('Zu viele Abrufe für eine Korrektur');
 		rest -= 1;
 		// Eine begonnene Suche zählt aufs Tagesbudget, auch wenn die Frist sie abbricht.
-		const gezaehlt = suche ? suchenZaehlen(1) : null;
+		const gezaehlt = suche ? zaehlen() : null;
 		try {
 			const r = await Promise.race([messen((signal) => fn(AbortSignal.any([signal, frist]))), um]);
 			if (!r.ok) throw new QuelleFehler(r.fehler ?? 'Quelle antwortet nicht');
@@ -346,4 +381,24 @@ const kuerzen = (roh, n) => [...String(roh ?? '').toWellFormed().trim()].slice(0
 export function haltEingabe(id, name) {
 	const h = {id: kuerzen(id, 200), name: kuerzen(name, 80)};
 	return h.id ? h : null;
+}
+
+// Das Blatt „Ich bin woanders“ mit den Angaben für den Satz oder die Auswahl (zug, halt: schon gekürzt). zustand: wahl,
+// kein, fehler oder geaendert. Ohne Id des Halts steht er nicht in der Adresse, und ohne ihn gibt es keine Auswahl: Dann
+// steht nur der Zug da, und die Seite bittet um den Bahnhof.
+export function woandersAdresse(id, {zug = null, halt = null} = {}, zustand = null) {
+	const p = new URLSearchParams();
+	if (zug) p.set('zug', zug);
+	if (halt?.id) {
+		p.set('halt', halt.id);
+		if (halt.name) p.set('name', halt.name);
+	}
+	if (zustand && (zustand !== 'wahl' || halt?.id)) p.set(zustand, '1');
+	return p.size ? `/reise/${id}/woanders?${p}` : `/reise/${id}/woanders`;
+}
+
+// Der Bahnhof einer Option für die Auswahl: ihr Ausstieg, sonst wo ihr erster Zug abfährt; nur mit Id. Sonst null.
+export function optionHalt(option) {
+	const h = [option?.ausstieg, option?.abschnitte?.[0]?.von].find((x) => x?.id);
+	return h ? {id: h.id, name: h.name ?? null} : null;
 }
