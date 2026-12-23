@@ -96,15 +96,19 @@ Reihenfolge im Rückblick: Ankunft · **Die gebuchte Fahrt** · Entschädigung �
    - ein gebuchter Zug fällt aus bzw. hält nicht am Ein- oder Ausstieg, oder
    - ein Umstieg ist `nicht_erreichbar` nach den Werten, wie sie feststehen, wenn der ankommende Zug angekommen und der abfahrende abgefahren ist (dieselbe Stufenlogik wie heute, keine neuen Schwellen).
    - Solange das noch nicht feststeht, ist die Bruchstelle offen.
-   - Ohne Wechsel und mit „ja“ auf die Rückfrage gilt der Umstieg als geschafft (wie auf der Reiseseite).
+   - Rückfrage-Antworten zählen nur für Umstiege, die man auf der gebuchten Fahrt wirklich versucht hat (vor dem ersten Wechsel), denn sie beschreiben, was tatsächlich geschah (Claudes Entscheidung):
+     - „ja“ (drin): der Umstieg hat gehalten, egal was die Daten sagen.
+     - „nein“ (nicht erreicht): Bruchstelle, egal was die Daten sagen.
+     - „anderer Zug“: ein freiwilliger Wechsel ist möglich, deshalb entscheiden die Daten wie oben.
 4. **Weiterkommen (Variante b).** Steht eine Bruchstelle fest:
    - Bei einem verpassten Umstieg: genau eine Suche ab dem Umstiegsbahnhof zur Zeit, zu der man dort angekommen wäre (tatsächliche Ankunft des ankommenden Zugs), zum Ziel der Reise.
-   - Bei einem Ausfall: ab dem Einstieg des ausgefallenen Zugs zu dessen (geplanter bzw. letzter bekannter) Abfahrtszeit.
+   - Bei einem Ausfall: Fuhr der Zug gar nicht ab, ab seinem Einstieg zu seiner geplanten bzw. letzten bekannten Abfahrtszeit. Fuhr er ab und endete unterwegs oder hielt nicht am Ausstieg, ab dem letzten Halt, den er noch bediente, zur Ankunft dort (wie die Reiseseite es heute mit dem Ersatzhalt tut) (Claudes Entscheidung).
+   - Gesucht wird nur, wenn man die gebuchte Fahrt vor der Bruchstelle verlassen hat oder an ihr gewechselt ist. Ist man auf der gebuchten Fahrt geblieben und an der Bruchstelle gestrandet, ist der tatsächliche Weg danach schon die Antwort; keine Suche (Claudes Entscheidung).
    - Gewählt wird die Verbindung mit der frühesten Ankunft. Nach einem verpassten Anschluss ist die Zugbindung aufgehoben; die Ticketregel schränkt hier nicht ein.
-   - Die gewählte Verbindung wird wie heute verfolgte Optionen bis zur Ankunft verfolgt (Live-Ankunft ihres letzten Zugs am Ziel).
+   - Die gewählte Verbindung wird bis zur Ankunft verfolgt, und zwar mit allen ihren Abschnitten und Umstiegen, nicht nur mit dem letzten Zug. Reißt auch in ihr ein Umstieg oder fällt ein Zug aus, gibt es keine weitere Suche: „ließ sich nicht bestimmen“ (Claudes Entscheidung; sonst entstünde eine Ankunft, die es nie gegeben hätte).
    - Die Suche zählt auf das Tagesbudget; ist es aufgebraucht oder findet die Suche nichts, bleibt „ließ sich nicht bestimmen“. Ein Fehlversuch der Quelle wird in einer späteren Runde einmal wiederholt.
 5. **Ankunft mit der gebuchten Fahrt.** Ohne Bruchstelle: die Ankunft des letzten gebuchten Zugs am Ziel der gebuchten Fahrt. Mit Bruchstelle: die Ankunft der Weiterkommen-Verbindung. Weicht das Ziel der gebuchten Fahrt vom Reiseziel ab (Anhängen), zählt das Ziel der gebuchten Fahrt.
-6. **Vergleich** nur, wenn man von der gebuchten Fahrt abgewichen ist und beide Ankünfte feststehen. Differenz in Minuten, Text in `lib/deutung.js`.
+6. **Vergleich** nur, wenn man von der gebuchten Fahrt abgewichen ist (`abweichungVomGebuchten` ≥ 0 am Ende der Reise) und beide Ankünfte feststehen. Ist die tatsächliche Ankunft nur angenommen (`annahme`, „angenommen, nicht bestätigt“), steht der Vergleich mit dem Zusatz „angenommen“. Ist man auf der gebuchten Fahrt geblieben, gibt es keinen Vergleich: Der Abschnitt zeigt die Bruchstelle, und die Ankunftskarte darüber nennt die tatsächliche Ankunft. Differenz in Minuten, Text in `lib/deutung.js`.
 7. **„bisheriger Plan“** unter „Andere Optionen“ entfällt: Neue Reisen legen den Eintrag nicht mehr an, der Rückblick zeigt bestehende Einträge dieses Namens nicht mehr.
 8. **Alte Reisen** (ohne den neuen Eintrag): Der Abschnitt zeigt die gebuchten Züge aus `planUrsprung` bzw. `abschnitte` mit den letzten bekannten Zeiten aus den gespeicherten Lagen, sonst „laut Fahrplan“; keine Bruchstellen-Suche, kein Vergleich, ein leiser Satz „Für diese Reise wurde die gebuchte Fahrt noch nicht mitverfolgt.“
 9. **Seite rendert nur.** Logik in `lib/`, Texte in `lib/deutung.js`.
