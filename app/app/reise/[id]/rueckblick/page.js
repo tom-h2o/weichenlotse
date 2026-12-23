@@ -10,6 +10,7 @@ import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {spaeterText} from '../../../teile.js';
+import {fuerDichBeendet} from '../../../../lib/gebucht.js';
 import {anzeigeWechsel, versatz, woandersVerlauf} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
@@ -89,12 +90,12 @@ export default async function Rueckblick({params}) {
 	return (
 		<>
 			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
-			<p className="leise">{tag(reise.abfahrt)}, geplant {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}{reise.status !== 'beendet' && <> · <Link href={`/reise/${id}`}>zur laufenden Reise</Link></>}</p>
+			<p className="leise">{tag(reise.abfahrt)}, geplant {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}{!fuerDichBeendet(reise) && <> · <Link href={`/reise/${id}`}>zur laufenden Reise</Link></>}</p>
 
 			<div className="karte">
 				{ankunft
 					? <><div className="gross">Angekommen um {uhr(ankunft)}</div><div>{spaeterText(minuten(ankunft, reise.ankunft))}</div></>
-					: reise.status === 'beendet'
+					: fuerDichBeendet(reise)
 						? <div>Die Beobachtung ist beendet. Laut Daten kam kein Zug des Plans am Ziel an, etwa weil er ausfiel.</div>
 						: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
 			</div>

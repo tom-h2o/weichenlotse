@@ -6,6 +6,7 @@ import {reiseLaden, letzteLagen, hatDeutschlandticket, haltWerteSeit} from '../.
 import {haltTendenzen, fortschritt} from '../../../lib/halt.js';
 import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
+import {fuerDichBeendet} from '../../../lib/gebucht.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
@@ -224,7 +225,7 @@ export default async function Reise({params, searchParams}) {
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
-	if (reise.status === 'beendet') redirect(`/reise/${id}/rueckblick`);
+	if (fuerDichBeendet(reise)) redirect(`/reise/${id}/rueckblick`);
 
 	const jetzt = Date.now();
 	const beginn = new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS;

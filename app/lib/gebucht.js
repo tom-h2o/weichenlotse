@@ -247,6 +247,10 @@ export function gebuchtFertig(eintrag, jetzt, schluss) {
 	return jetzt > schluss || !(gebuchtAnkunft(eintrag)?.offen ?? false);
 }
 
+// Ist die Reise für die Person zu Ende? Mit ihrer Ankunft (zustand.eigeneReiseFertig, gesetzt von der Runde), auch wenn
+// die Runden im Hintergrund noch die gebuchte Fahrt zu Ende verfolgen und die Reise deshalb noch nicht beendet ist.
+export const fuerDichBeendet = (reise) => reise?.status === 'beendet' || Boolean(reise?.zustand?.eigeneReiseFertig);
+
 // Gebuchte gegen tatsächliche Ankunft: nur, wenn man von der gebuchten Fahrt abgewichen ist und beide Ankünfte
 // feststehen. diffMin = tatsächlich − gebucht (negativ: Durch das Umplanen war man früher da). angenommen: Die
 // tatsächliche Ankunft ist nur angenommen, nicht bestätigt.

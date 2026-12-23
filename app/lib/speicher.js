@@ -135,6 +135,12 @@ export const aktiveReisen = async (jetzt = new Date()) => (await q(
 // Reisen, die ohne Ankunft offen blieben, etwa weil der letzte Zug ausfiel und keine Alternative gewählt wurde.
 export const verwaisteReisen = async (jetzt = new Date()) => (await q(
 	`select * from reisen where status = 'bereit' and ${SCHLUSS} < $1`, [iso(jetzt)])).map(reise);
+// Beendet eine verwaiste Reise, nur auf dieser Fassung. Ein Eintrag der gebuchten Fahrt gilt dann als abgeschlossen mit
+// dem Bekannten (gebucht.js); der übrige Zustand bleibt, wie er in der Datenbank steht. Liefert die Fassung oder null.
+export const reiseBeenden = async (id, fassung) => (await q(
+	`update reisen set status = 'beendet', zustand = case when jsonb_typeof(zustand->'gebuchtFahrt') = 'object'
+		then jsonb_set(zustand, '{gebuchtFahrt,fertig}', 'true'::jsonb) else zustand end
+	where id = $1 and fassung = $2 returning fassung`, [id, fassung]))[0]?.fassung ?? null;
 
 // spalten: {start, ziel, abfahrt, ankunft}, wenn sich Start oder Ziel der Reise ändern (Anhängen).
 // nurFassung: nur schreiben, wenn die Reise noch diese Fassung hat. Neue daten erhöhen die Fassung, außer mit nachtrag
@@ -255,6 +261,9 @@ export const abrufeZaehlen = ({suchen = 0, laeufe = 0, tafeln = 0}) => suchen + 
 		on conflict (tag) do update set suchen = zaehler.suchen + excluded.suchen,
 			laeufe = zaehler.laeufe + excluded.laeufe, tafeln = zaehler.tafeln + excluded.tafeln`, [suchen, laeufe, tafeln]);
 export const suchenZaehlen = (suchen) => abrufeZaehlen({suchen});
+// Nur für Tests: setzt die Verbindungssuchen von heute.
+export const suchenHeuteSetzen = (suchen) => q(
+	`insert into zaehler (tag, suchen, laeufe, tafeln) values (${HEUTE}, $1, 0, 0) on conflict (tag) do update set suchen = excluded.suchen`, [suchen]);
 export const abrufeJeTag = (tage = 7) => q(
 	`select tag::text as tag, suchen, laeufe, tafeln from zaehler where tag > ${HEUTE} - $1::int order by zaehler.tag desc`, [tage]);
 
