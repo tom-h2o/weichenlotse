@@ -41,9 +41,9 @@ function lageVon(r, laeufePlan, laeufeGebucht, jetzt) {
 const fortfuehren = (vorher, r, laeufePlan, laeufeGebucht, jetzt, antworten = r.zustand.antworten ?? {}) =>
 	gebuchtFortfuehren(vorher, {reise: r, lage: lageVon(r, laeufePlan, laeufeGebucht, jetzt), antworten, jetzt});
 // Ohne Wechsel / in Ulm gewechselt (RE 5 statt RE 4) / schon in Stuttgart gewechselt (IC 2).
-const ohneWechsel = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([ICE, RE4], opts.zustand ?? {}), [laufIce(iceVersp), opts.re4 ?? laufRe4()], null, jetzt, opts.antworten);
-const inUlm = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([ICE, RE5], opts.zustand ?? {}), [laufIce(iceVersp), laufRe5()], [laufIce(iceVersp), opts.re4 ?? laufRe4()], jetzt, opts.antworten);
-const inStuttgart = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([IC2], opts.zustand ?? {}), [laufIc2()], [opts.ice ?? laufIce(iceVersp), opts.re4 ?? laufRe4()], jetzt, opts.antworten);
+const ohneWechsel = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([ICE, RE4], opts.zustand ?? {}), [laufIce(iceVersp), ('re4' in opts ? opts.re4 : laufRe4())], null, jetzt, opts.antworten);
+const inUlm = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([ICE, RE5], opts.zustand ?? {}), [laufIce(iceVersp), laufRe5()], [laufIce(iceVersp), ('re4' in opts ? opts.re4 : laufRe4())], jetzt, opts.antworten);
+const inStuttgart = (iceVersp, jetzt, opts = {}) => fortfuehren(opts.vorher ?? null, reise([IC2], opts.zustand ?? {}), [laufIc2()], [('ice' in opts ? opts.ice : laufIce(iceVersp)), ('re4' in opts ? opts.re4 : laufRe4())], jetzt, opts.antworten);
 const kRe4 = frageSchluessel('RE 4', T(15, 4));
 
 test('ohne Wechsel, alles pünktlich: zuege aus lage.plan, bruch null, abweichung -1', () => {
@@ -55,11 +55,11 @@ test('ohne Wechsel, alles pünktlich: zuege aus lage.plan, bruch null, abweichun
 	assert.deepEqual(e.zuege.map((z) => z.zug), ['ICE 105', 'RE 4']);
 	assert.deepEqual(e.zuege[0], {
 		zug: 'ICE 105', tripId: 'ice105', von: S, nach: U, planAb: T(14, 2), ab: T(14, 2), planAn: T(14, 58), an: T(14, 58),
-		quelleAb: 'transitous', quelleAn: 'transitous', ausfall: false, haltFehlt: false, ersatz: null,
+		quelleAb: 'transitous', quelleAn: 'transitous', ausfall: false, haltFehlt: false, ersatz: null, fest: false,
 	});
 	assert.equal(e.zuege[1].ab, lage.plan[1].ab);
 	// Vor dem Umstieg steht noch nicht fest, ob er hält.
-	assert.deepEqual(e.umstiege, [{bahnhof: {id: U.id, name: U.name}, planMin: 6, istMin: 6, stufe: 'knapp', gehalten: null}]);
+	assert.deepEqual(e.umstiege, [{bahnhof: {id: U.id, name: U.name}, planMin: 6, istMin: 6, stufe: 'knapp', gehalten: null, fest: false}]);
 	assert.equal(e.weiter, null);
 	assert.equal(e.suchen, 0);
 	assert.equal(e.fertig, false);
@@ -67,6 +67,8 @@ test('ohne Wechsel, alles pünktlich: zuege aus lage.plan, bruch null, abweichun
 	// Ist der ICE in Ulm und der RE 4 abgefahren, hat der Umstieg gehalten.
 	const spaeter = ohneWechsel(0, um(15, 30), {vorher: e});
 	assert.equal(spaeter.umstiege[0].gehalten, true);
+	assert.equal(spaeter.umstiege[0].fest, true);
+	assert.equal(spaeter.zuege[0].fest, true);
 	assert.equal(spaeter.bruch, null);
 });
 
@@ -180,6 +182,8 @@ test('Zug fährt, hält nicht am Ausstieg: bruch ab ersatz (letzter bedienter Ha
 	assert.deepEqual(endet.zuege[1].ersatz, {id: B.id, name: B.name, an: T(15, 43)});
 	assert.deepEqual(endet.bruch.bahnhof, {id: B.id, name: B.name});
 	assert.equal(endet.bruch.ab, T(15, 43));
+	// Der RE 4 fährt in Ulm ab: Der Umstieg in ihn zählt nach seinem Puffer (6 + 3 min) und hat gehalten.
+	assert.deepEqual(endet.umstiege[0], {bahnhof: {id: U.id, name: U.name}, planMin: 6, istMin: 9, stufe: 'knapp', gehalten: true, fest: true});
 });
 
 test('Auf der gebuchten Fahrt geblieben und gestrandet (abweichung -1 oder > bruch.index): suchPunkt null', () => {
@@ -221,8 +225,30 @@ test('feste Bruchstelle bleibt, und echte Zeiten gehen nicht verloren, wenn die 
 	assert.equal(e.zuege[0].an, T(15, 10));
 	assert.equal(e.zuege[0].quelleAn, 'transitous');
 	assert.deepEqual(e.bruch, fest.bruch);
-	// Auch wenn die Quelle die Zeiten danach anders meldet, bleibt die feste Bruchstelle.
-	assert.deepEqual(inUlm(0, um(15, 20), {vorher: fest}).bruch, fest.bruch);
+	assert.deepEqual(e.umstiege, fest.umstiege);
+});
+
+test('Urteil bleibt, wo es fällt: spätere Daten ändern feste Züge, Umstiege und die Bruchstelle nicht', () => {
+	const fest = inUlm(12, um(15, 11));
+	assert.equal(fest.bruch.offen, false);
+	assert.deepEqual(fest.umstiege[0], {bahnhof: {id: U.id, name: U.name}, planMin: 6, istMin: -6, stufe: 'nicht_erreichbar', gehalten: false, fest: true});
+	// Später meldet die Quelle den RE 4 mit +9 ab (15:13) und den ICE pünktlich: Zeilen und Bruchstelle bleiben stimmig.
+	const e = inUlm(0, um(15, 20), {vorher: fest, re4: laufRe4(9)});
+	assert.deepEqual(e.bruch, fest.bruch);
+	assert.deepEqual(e.umstiege, fest.umstiege);
+	assert.equal(e.zuege[0].an, T(15, 10));
+	assert.equal(e.zuege[1].ab, T(15, 4));
+	assert.equal(e.umstiege[0].istMin, (new Date(e.zuege[1].ab) - new Date(e.zuege[0].an)) / 60000);
+	// Ein fest ausgefallener Zug bleibt ausgefallen, auch wenn sein Zuglauf später fehlt.
+	const aus = inStuttgart(0, um(15, 15), {re4: laufRe4(0, {mehr: {ausfall: true}})});
+	assert.equal(aus.zuege[1].fest, true);
+	const ohneLauf = inStuttgart(0, um(17, 0), {vorher: aus, re4: null});
+	assert.deepEqual(ohneLauf.zuege[1], aus.zuege[1]);
+	assert.deepEqual(ohneLauf.bruch, aus.bruch);
+	// Eine Antwort auf die Rückfrage schlägt auch das feste Urteil, Zeile und Bruchstelle folgen ihr gemeinsam.
+	const ja = inUlm(12, um(15, 20), {vorher: fest, antworten: {[kRe4]: 'ja'}});
+	assert.equal(ja.umstiege[0].gehalten, true);
+	assert.equal(ja.bruch, null);
 });
 
 test('ohne Lage: Züge aus dem gebuchten Plan laut Fahrplan, kein Absturz', () => {
