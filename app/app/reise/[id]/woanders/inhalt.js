@@ -2,6 +2,8 @@
 // Zwei Wege: „Im Zug“ (Zug und Einstieg, dann woandersZugAktion) und „Am Bahnhof“ (Bahnhof wählen, dann die nächsten
 // Verbindungen von dort, je mit „Die nehme ich“). Die Adresse trägt, was die Aktionen zurückmelden (siehe aktionen.js):
 // zug, halt, name und wahl, kein, fehler oder geaendert; „Am Bahnhof“ bahnhof und name (und fehler oder geaendert).
+// Mit fehler sucht die Seite nichts live (woandersSuche): Nach einer Aktion rendert sie noch in deren Anfrage. Sonst sucht
+// sie mit eigener, kürzerer Frist (seitenQuelle).
 import {cache, Suspense} from 'react';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
@@ -10,8 +12,9 @@ import {zugEingabe} from '../../../../lib/rueckfrage.js';
 import {messen, halteSuchen} from '../../../../lib/quellen.js';
 import {
 	vorbelegterHalt, seitAm, fahrtenSuchen, bahnhofSuche, bahnhofZeilen, woandersVorbelegung, verbindungKennung, erlaubtFuer, haltEingabe,
+	woandersSuche, bahnhofAdresse,
 } from '../../../../lib/woanders.js';
-import {quelleFuer, live} from '../../../../lib/woanders-quelle.js';
+import {seitenQuelle, live} from '../../../../lib/woanders-quelle.js';
 import {
 	woandersTexte, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
 } from '../../../../lib/deutung.js';
@@ -49,7 +52,7 @@ function angaben(p) {
 async function Auswahl({id, reise, lage, zug, halt}) {
 	const fahrten = await live(() => {
 		const jetzt = Date.now();
-		return fahrtenSuchen(quelleFuer(reise), {eingabe: zug, halt, ziel: reise.zielHalt, seit: seitAm(lage, halt, jetzt), jetzt});
+		return fahrtenSuchen(seitenQuelle(reise), {eingabe: zug, halt, ziel: reise.zielHalt, seit: seitAm(lage, halt, jetzt), jetzt});
 	}, null);
 	if (!fahrten) return <p className="karte fehler">{woandersFehler}</p>;
 	if (!fahrten.length) return <p className="karte leise">{woandersKeinZug(zug, halt, reise.zielHalt)}</p>;
@@ -95,11 +98,11 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 }
 
 // Die nächsten Verbindungen ab dem Bahnhof: dieselbe Suche wie in woandersBahnhofAktion (bahnhofSuche), damit Stelle und
-// Kennung passen. Erlaubte zuerst, darunter die nur ohne Zugbindung. schonGesagt: Der Fehlersatz steht schon oben.
+// Kennung passen. Erlaubte zuerst, darunter die nur ohne Zugbindung.
 // Ohne eigene Suspense-Grenze: Der Knopf „Verbindungen zeigen“ wartet so, bis die Liste da ist (siehe suche.js).
-async function BahnhofListe({id, reise, lage, halt, schonGesagt}) {
-	const liste = await live(() => bahnhofSuche(quelleFuer(reise), halt.id, Date.now()), null);
-	if (!liste) return schonGesagt ? null : <p className="karte fehler">{woandersFehler}</p>;
+async function BahnhofListe({id, reise, lage, halt}) {
+	const liste = await live(() => bahnhofSuche(seitenQuelle(reise), halt.id, Date.now()), null);
+	if (!liste) return <p className="karte fehler">{woandersFehler}</p>;
 	if (!liste.length) return <p className="karte leise">{woandersSeite.keineVerbindung}</p>;
 	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage) : null);
 	const ziel = reise.zielHalt?.name ?? reise.ziel;
@@ -127,11 +130,12 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 	if (!reise || reise.status !== 'bereit') return imBlatt ? <>{titel}<p className="leise einzug">{woandersSeite.nichtBeobachtet}</p></> : null;
 
 	const a = angaben(suche);
+	const s = woandersSuche(id, a);
 	// Getippt, aber keinen Vorschlag gewählt: der erste Treffer zählt, wie beim Anhängen. Antwortet die Suche nicht,
 	// steht der Fehlersatz, nicht „keinen Bahnhof gefunden“.
 	let bahnhof = a.bahnhof;
 	let sucheFehlt = false;
-	if (!bahnhof && a.text.length >= 2) {
+	if (s.live && !bahnhof && a.text.length >= 2) {
 		const r = await messen((signal) => halteSuchen(a.text, signal));
 		if (!r.ok) sucheFehlt = true;
 		else if (r.daten[0]) bahnhof = haltEingabe(r.daten[0].id, r.daten[0].name);
@@ -142,7 +146,12 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 	return (
 		<>
 			{titel}
-			{a.fehler && <p className="karte fehler" role="status">{woandersFehler}</p>}
+			{a.fehler && (
+				<div className="karte fehler" role="status">
+					<p>{woandersFehler}</p>
+					{s.nochmal && <BahnhofLink imBlatt={imBlatt} className="textknopf" text={woandersSeite.nochmal} warten={woandersSeite.sucht} href={s.nochmal} />}
+				</div>
+			)}
 			{a.geaendert && !a.fehler && <p className="karte" role="status">{woandersGeaendert}</p>}
 
 			<section aria-labelledby="woanders-im-zug">
@@ -151,11 +160,11 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 					<div className="karte" role="status">
 						<p>{woandersKeinZug(a.zug, a.halt, reise.zielHalt)}</p>
 						{a.halt && <BahnhofLink imBlatt={imBlatt} className="textknopf" text={woandersSeite.stattdessen} warten={woandersSeite.sucht}
-							href={`/reise/${id}/woanders?${new URLSearchParams({bahnhof: a.halt.id, name: a.halt.name})}`} />}
+							href={bahnhofAdresse(id, a.halt)} />}
 					</div>
 				)}
 				{a.zug && !a.halt && !a.wahl && !a.kein && !a.fehler && !a.geaendert && <p className="karte leise" role="status">{woandersSeite.ohneHalt}</p>}
-				{a.wahl && a.zug && a.halt && (
+				{s.auswahl && (
 					<Suspense key={`${a.zug}@${a.halt.id}`} fallback={<Warten />}>
 						<Auswahl id={id} reise={reise} lage={lage} zug={a.zug} halt={a.halt} />
 					</Suspense>
@@ -179,9 +188,9 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 					<HaltFeld key={amBahnhof?.id ?? 'leer'} id="woanders-bahnhof" felder={{halt: 'bahnhof', ort: null}}
 						name={amBahnhof?.name ?? a.text} halt={amBahnhof?.id ?? ''} beschriftung={t.amBahnhof} />
 				</BahnhofSuche>
-				{sucheFehlt && !a.fehler && <p className="karte fehler" role="status">{woandersFehler}</p>}
-				{!sucheFehlt && !bahnhof && a.text.length >= 2 && <p className="karte leise">{woandersSeite.keinBahnhof}</p>}
-				{bahnhof && <BahnhofListe id={id} reise={reise} lage={lage} halt={bahnhof} schonGesagt={a.fehler} />}
+				{sucheFehlt && <p className="karte fehler" role="status">{woandersFehler}</p>}
+				{s.live && !sucheFehlt && !bahnhof && a.text.length >= 2 && <p className="karte leise">{woandersSeite.keinBahnhof}</p>}
+				{s.live && bahnhof && <BahnhofListe id={id} reise={reise} lage={lage} halt={bahnhof} />}
 			</section>
 		</>
 	);

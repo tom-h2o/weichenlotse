@@ -967,6 +967,7 @@ test('Ich bin woanders: Texte der Seite', () => {
 		ohneHalt: 'Wähle den Bahnhof aus den Vorschlägen.', stattdessen: 'Stattdessen „Am Bahnhof“ wählen',
 		keineVerbindung: 'Von dort keine passende Verbindung gefunden.', keinBahnhof: 'Keinen Bahnhof mit diesem Namen gefunden.',
 		sucht: 'Sucht …', wirdUebernommen: 'Wird übernommen …', nichtBeobachtet: 'Diese Reise wird gerade nicht beobachtet.',
+		nochmal: 'Nochmal versuchen',
 	});
 });
 

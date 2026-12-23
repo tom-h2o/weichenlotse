@@ -5,7 +5,8 @@ import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPla
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
 	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
 	imFenster, fahrtAmHalt, fahrtHinweis, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung,
-	korrekturZeit, mitFrist, KORREKTUR_GESAMT_MS, KORREKTUR_RUNDE_MS, KORREKTUR_NACHRUNDE_MS, woandersAdresse, optionHalt} from '../lib/woanders.js';
+	korrekturZeit, mitFrist, KORREKTUR_GESAMT_MS, KORREKTUR_RUNDE_MS, KORREKTUR_NACHRUNDE_MS, woandersAdresse, optionHalt,
+	KORREKTUR_SEITE_FRIST_MS, KORREKTUR_SEITE_RAND_MS, bahnhofAdresse, zurueckAdresse, woandersSuche} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -734,20 +735,20 @@ test('korrekturZeit: Runde, Abrufe und zweite Runde passen zusammen in den Zeitr
 	assert.ok(KORREKTUR_GESAMT_MS <= 55_000);
 	const start = 1_000_000;
 	// Gleich am Anfang: volle Runde, volle Frist.
-	assert.deepEqual(korrekturZeit({start, jetzt: start}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true});
+	assert.deepEqual(korrekturZeit({start, jetzt: start}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true, seiteErlaubt: true});
 	// Nach einer langen Runde: Die Frist ist kürzer, damit die zweite Runde noch Platz hat.
-	assert.deepEqual(korrekturZeit({start, jetzt: start + 20_000}), {rundeMs: 15_000, fristMs: 15_000, speichernErlaubt: true});
+	assert.deepEqual(korrekturZeit({start, jetzt: start + 20_000}), {rundeMs: 15_000, fristMs: 15_000, speichernErlaubt: true, seiteErlaubt: true});
 	// Nach den Abrufen (Frist voll ausgeschöpft): Speichern geht noch.
 	assert.equal(korrekturZeit({start, jetzt: start + 35_000}).speichernErlaubt, true);
 	// Mehr verbraucht, als für die zweite Runde übrig bliebe: nicht speichern, keine Abrufe mehr.
-	assert.deepEqual(korrekturZeit({start, jetzt: start + 36_000}), {rundeMs: 0, fristMs: 0, speichernErlaubt: false});
+	assert.deepEqual(korrekturZeit({start, jetzt: start + 36_000}), {rundeMs: 0, fristMs: 0, speichernErlaubt: false, seiteErlaubt: false});
 	// Die Summe bleibt im Rahmen, wann immer gemessen wird.
 	for (const t of [0, 5_000, 20_000, 30_000, 34_999]) {
 		const z = korrekturZeit({start, jetzt: start + t});
 		assert.ok(t + z.fristMs + KORREKTUR_NACHRUNDE_MS <= KORREKTUR_GESAMT_MS, String(t));
 	}
 	// Eine Uhr, die rückwärts geht, gibt nicht mehr als den Rahmen.
-	assert.deepEqual(korrekturZeit({start, jetzt: start - 5_000}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true});
+	assert.deepEqual(korrekturZeit({start, jetzt: start - 5_000}), {rundeMs: 20_000, fristMs: 25_000, speichernErlaubt: true, seiteErlaubt: true});
 });
 
 test('mitFrist: Eine langsame Runde ergibt nach der Frist den Ersatzwert (die Aktion zeigt dann den Fehlersatz)', async () => {
@@ -782,4 +783,76 @@ test('optionHalt: der Bahnhof einer Option für die Auswahl, mit Id', () => {
 	assert.deepEqual(optionHalt({ausstieg: {id: null, name: 'Ulm'}, abschnitte: [{von}]}), von);
 	assert.equal(optionHalt({ausstieg: {id: null, name: 'Ulm'}, abschnitte: [{von: {name: 'Ulm Hbf'}}]}), null);
 	assert.equal(optionHalt(null), null);
+});
+
+test('korrekturZeit: zu einer Seite, die live sucht, nur, wenn ihre Frist und das Laden noch in den Zeitrahmen passen', () => {
+	assert.equal(KORREKTUR_SEITE_FRIST_MS, 15_000);
+	assert.equal(KORREKTUR_SEITE_RAND_MS, 5_000);
+	// Die Seite sucht kürzer als die Aktion.
+	assert.ok(KORREKTUR_SEITE_FRIST_MS < KORREKTUR_FRIST_MS);
+	const start = 1_000_000;
+	// Gleich nach der Runde (bekannter Zug, mehrere): Platz für die Seite.
+	assert.equal(korrekturZeit({start, jetzt: start + KORREKTUR_RUNDE_MS}).seiteErlaubt, true);
+	// Längste Runde, dann die Abrufe bis zu ihrer Frist (die Aktion bekommt 15 s): gerade noch Platz.
+	const nachAbrufen = KORREKTUR_RUNDE_MS + korrekturZeit({start, jetzt: start + KORREKTUR_RUNDE_MS}).fristMs;
+	assert.equal(nachAbrufen, 35_000);
+	assert.equal(korrekturZeit({start, jetzt: start + nachAbrufen}).seiteErlaubt, true);
+	// Eine Millisekunde mehr: kein Platz, die Aktion leitet zur Seite mit fehler.
+	assert.equal(korrekturZeit({start, jetzt: start + nachAbrufen + 1}).seiteErlaubt, false);
+	assert.equal(korrekturZeit({start, jetzt: start + 50_000}).seiteErlaubt, false);
+	// Wann immer erlaubt: bisher + Laden der Seite + ihre Frist höchstens der Zeitrahmen.
+	for (const t of [0, 10_000, 20_000, 30_000, 35_000, 35_001, 40_000]) {
+		if (korrekturZeit({start, jetzt: start + t}).seiteErlaubt) assert.ok(t + KORREKTUR_SEITE_RAND_MS + KORREKTUR_SEITE_FRIST_MS <= KORREKTUR_GESAMT_MS, String(t));
+	}
+});
+
+test('bahnhofAdresse: „Am Bahnhof“ mit Bahnhof und Name, auf Wunsch mit Zustand', () => {
+	assert.equal(bahnhofAdresse('r1', {id: 'x_de:1', name: 'Ulm Hbf'}), '/reise/r1/woanders?bahnhof=x_de%3A1&name=Ulm+Hbf');
+	assert.equal(bahnhofAdresse('r1', {id: 'x_de:1', name: null}, 'fehler'), '/reise/r1/woanders?bahnhof=x_de%3A1&fehler=1');
+	assert.equal(bahnhofAdresse('r1', {id: 'x_de:1', name: 'Ulm Hbf'}, 'geaendert'), '/reise/r1/woanders?bahnhof=x_de%3A1&name=Ulm+Hbf&geaendert=1');
+});
+
+test('woandersAdresse: Auswahl und fehler zusammen, die Auswahl nur mit Halt', () => {
+	const ulm = {id: 'x_de:1', name: 'Ulm Hbf'};
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: ulm}, ['wahl', 'fehler']), '/reise/r1/woanders?zug=RE+4&halt=x_de%3A1&name=Ulm+Hbf&wahl=1&fehler=1');
+	assert.equal(woandersAdresse('r1', {zug: 'RE 4', halt: null}, ['wahl', 'fehler']), '/reise/r1/woanders?zug=RE+4&fehler=1');
+});
+
+test('zurueckAdresse: Reicht die Zeit nicht für die Suche der Seite, steht dort fehler statt der Suche', () => {
+	const ulm = {id: 'x_de:1', name: 'Ulm Hbf'};
+	const mit = {seiteErlaubt: true};
+	const ohne = {seiteErlaubt: false};
+	// Auswahl (sucht live).
+	assert.equal(zurueckAdresse('r1', {zug: 'RE 4', halt: ulm}, 'wahl', mit), woandersAdresse('r1', {zug: 'RE 4', halt: ulm}, 'wahl'));
+	assert.equal(zurueckAdresse('r1', {zug: 'RE 4', halt: ulm}, 'wahl', ohne), woandersAdresse('r1', {zug: 'RE 4', halt: ulm}, ['wahl', 'fehler']));
+	// Ohne Halt keine Auswahl, also auch keine Suche: wie woandersAdresse.
+	assert.equal(zurueckAdresse('r1', {zug: 'RE 4', halt: null}, 'wahl', ohne), '/reise/r1/woanders?zug=RE+4');
+	// Was nicht sucht, bleibt.
+	for (const z of ['kein', 'fehler', 'geaendert', null]) {
+		assert.equal(zurueckAdresse('r1', {zug: 'RE 4', halt: ulm}, z, ohne), woandersAdresse('r1', {zug: 'RE 4', halt: ulm}, z), String(z));
+	}
+	// „Am Bahnhof“: Die Liste (auch nach geaendert) sucht live.
+	assert.equal(zurueckAdresse('r1', {bahnhof: ulm}, null, mit), bahnhofAdresse('r1', ulm));
+	assert.equal(zurueckAdresse('r1', {bahnhof: ulm}, 'geaendert', mit), bahnhofAdresse('r1', ulm, 'geaendert'));
+	assert.equal(zurueckAdresse('r1', {bahnhof: ulm}, null, ohne), bahnhofAdresse('r1', ulm, 'fehler'));
+	assert.equal(zurueckAdresse('r1', {bahnhof: ulm}, 'geaendert', ohne), bahnhofAdresse('r1', ulm, 'fehler'));
+	assert.equal(zurueckAdresse('r1', {bahnhof: ulm}, 'fehler', mit), bahnhofAdresse('r1', ulm, 'fehler'));
+});
+
+test('woandersSuche: Nach einem Fehler sucht die Seite nichts live und bietet „Nochmal versuchen“ an', () => {
+	const ulm = {id: 'x_de:1', name: 'Ulm Hbf'};
+	const a = (mehr) => ({zug: null, halt: null, bahnhof: null, text: '', wahl: false, kein: false, fehler: false, geaendert: false, ...mehr});
+	// Ohne Fehler: sucht, was die Adresse verlangt.
+	assert.deepEqual(woandersSuche('r1', a({bahnhof: ulm})), {live: true, auswahl: false, nochmal: null});
+	assert.deepEqual(woandersSuche('r1', a({zug: 'RE 4', halt: ulm, wahl: true})), {live: true, auswahl: true, nochmal: null});
+	assert.deepEqual(woandersSuche('r1', a({zug: 'RE 4', wahl: true})), {live: true, auswahl: false, nochmal: null});
+	// Mit fehler: nichts live; Nochmal führt zu derselben Adresse ohne fehler.
+	assert.deepEqual(woandersSuche('r1', a({bahnhof: ulm, fehler: true})), {live: false, auswahl: false, nochmal: bahnhofAdresse('r1', ulm)});
+	assert.deepEqual(woandersSuche('r1', a({bahnhof: ulm, text: 'Ulm', fehler: true})), {live: false, auswahl: false, nochmal: bahnhofAdresse('r1', ulm)});
+	assert.deepEqual(woandersSuche('r1', a({zug: 'RE 4', halt: ulm, wahl: true, fehler: true})),
+		{live: false, auswahl: false, nochmal: woandersAdresse('r1', {zug: 'RE 4', halt: ulm}, 'wahl')});
+	// Fehler einer Korrektur „Im Zug“ ohne Auswahl: Nochmal wäre dieselbe Seite; das Formular darunter ist der neue Versuch.
+	assert.deepEqual(woandersSuche('r1', a({zug: 'RE 4', halt: ulm, fehler: true})), {live: false, auswahl: false, nochmal: null});
+	// Getippter Name ohne Vorschlag, mit fehler: auch keine Bahnhofssuche.
+	assert.deepEqual(woandersSuche('r1', a({text: 'Ulm', fehler: true})), {live: false, auswahl: false, nochmal: null});
 });

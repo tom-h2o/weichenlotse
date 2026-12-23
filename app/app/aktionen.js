@@ -19,6 +19,7 @@ import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEin
 import {
 	zurueckAnbieten, seitAm, fahrtAmHalt, fahrtHinweis, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
 	neuerAbschnitt, korrekturAntwort, bahnhofSuche, verbindungKennung, haltEingabe, korrekturZeit, mitFrist, woandersAdresse, optionHalt,
+	zurueckAdresse,
 } from '../lib/woanders.js';
 import {quelleFuer, live} from '../lib/woanders-quelle.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
@@ -140,7 +141,11 @@ export async function antwortAktion(id, schluessel, formular) {
 // nicht erlaubter. Dabei gilt die Regel von „Ich bin woanders“ (Fenster ab seitAm am Bahnhof): Passen mehrere, zeigt
 // dessen Seite die Auswahl. Ohne Treffer geht es zu den Alternativen, mit der Eingabe für den Satz darüber. Die Eingabe
 // wird nicht gespeichert. Ist sie der gefragte Zug selbst, gilt sie als „Ja, drin“.
+// Zeitrahmen wie bei „Ich bin woanders“ (korrekturZeit ab dem Aufruf): Dauert die Runde länger als rundeMs, steht die
+// Seite von „Ich bin woanders“ mit dem Fehlersatz und der Eingabe da (sie sucht nichts). Zur Auswahl, die live sucht, geht
+// es nur mit Zeit für ihre Suche.
 export async function zugEintippenAktion(id, schluessel, formular) {
+	const start = Date.now();
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect(`/reise/${id}`);
@@ -156,8 +161,14 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 	await antwortSetzen(id, schluessel, folge.speichern);
 	await vermerken(id, 'antwort', {schluessel, zug: folge.frage.zug, antwort: folge.speichern, anders: true});
 	// Abgeglichen wird nur auf der Lage dieser Runde. Ohne sie (Fehler, verworfen) wäre die gespeicherte eine von
-	// vor dem „Nein“: Dann geht es zu den Alternativen, ohne zu behaupten, der Zug fahre nicht.
-	const lage = lageNachRunde(await neuRechnen(id));
+	// vor dem „Nein“: Dann geht es zu den Alternativen, ohne zu behaupten, der Zug fahre nicht. Dauert sie zu lange, stünde
+	// dort eine alte Lage, und die Reise rechnete beim Laden neu: Dann zum Fehlersatz von „Ich bin woanders“. Die Runde
+	// rechnet für sich zu Ende.
+	const lage = await mitFrist(neuRechnen(id).then(lageNachRunde), korrekturZeit({start, jetzt: Date.now()}).rundeMs, 'zeit');
+	if (lage === 'zeit') {
+		revalidatePath(`/reise/${id}`);
+		redirect(woandersAdresse(id, {zug: eingabe}, 'fehler'));
+	}
 	if (!eingabe || !lage) redirect(`/reise/${id}#alternativen`);
 
 	reise = await reiseLaden(id, person);
@@ -170,7 +181,8 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 		// Die Auswahl öffnet als volle Seite. „Zurück“ soll die Reise ohne die beantwortete Frage zeigen.
 		revalidatePath(`/reise/${id}`);
 		// Ohne Id des Bahnhofs steht nur der Zug in der Adresse; die Seite bittet dann um den Bahnhof (woandersAdresse).
-		redirect(woandersAdresse(id, {zug: eingabe, halt: optionHalt(option.mehrere[0])}, 'wahl'));
+		// Reicht die Zeit nicht mehr für ihre Suche: dieselbe Seite mit dem Fehlersatz und „Nochmal versuchen“.
+		redirect(zurueckAdresse(id, {zug: eingabe, halt: optionHalt(option.mehrere[0])}, 'wahl', korrekturZeit({start, jetzt: Date.now()})));
 	}
 	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
 	await option_uebernehmen(id, reise, lage, option);
@@ -184,11 +196,15 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 // sich kein Plan bauen, ändert sich nichts: Es geht zurück zum Blatt mit fehler, kein oder wahl; hat sich die Reise
 // inzwischen geändert, mit geaendert. Alles zusammen bleibt im Zeitrahmen von korrekturZeit, gemessen ab dem Aufruf:
 // Dauert die Runde zu lange oder reicht die Zeit nicht mehr zum Speichern, steht der Fehlersatz statt einer Fehlerseite.
+// Die Seite, zu der es zurückgeht, rendert Next noch in derselben Anfrage. Sucht sie live (Auswahl, Liste ab dem
+// Bahnhof), geht es nur dorthin, wenn die Zeit für ihre Suche reicht, sonst zu ihr mit fehler (zurueckAdresse).
 
 // Weiter nach einer Korrektur oder zurück zum Blatt: ersetzt den Eintrag im Verlauf. Im Blatt schließt „Zurück“
 // (Schließen, Wischen) es so, statt den vorigen Stand des Blatts zu zeigen, und nach einer Übernahme öffnet es das Blatt
 // nicht wieder.
 const weiter = (adresse) => redirect(adresse, RedirectType.replace);
+// Zurück zum Blatt, ohne etwas zu übernehmen (zurueckAdresse), mit dem Zeitrahmen ab start, wie er jetzt steht.
+const zurueck = (start, id, ort, zustand) => weiter(zurueckAdresse(id, ort, zustand, korrekturZeit({start, jetzt: Date.now()})));
 
 // Die Lage einer Runde gerade eben, mit der Reise, wie sie danach gespeichert ist. ende: Die Reise endete damit.
 // Dauert es länger, als der Zeitrahmen ab start der Runde lässt: null wie bei einem Fehler. Die Runde rechnet dann für
@@ -259,17 +275,18 @@ export async function woandersZugAktion(id, formular) {
 	const person = await korrekturReise(id);
 	const eingabe = zugEingabe(formular?.get?.('zug'));
 	const halt = haltEingabe(formular?.get?.('halt'), formular?.get?.('haltName'));
-	if (!eingabe || !halt) weiter(woandersAdresse(id, {zug: eingabe, halt}, null));
+	const ort = {zug: eingabe, halt};
+	if (!eingabe || !halt) zurueck(start, id, ort, null);
 	const frisch = await frischeLage(id, person, start);
 	if (frisch?.ende) weiter(`/reise/${id}`);
-	if (!frisch) weiter(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
+	if (!frisch) zurueck(start, id, ort, 'fehler');
 	const {reise, lage} = frisch;
 	const jetzt = Date.now();
 
 	const seit = seitAm(lage, halt, jetzt);
 	// Ein bekannter Zug zählt nur, wenn er im selben Fenster abfuhr wie die Abfahrten live; sonst wird live gesucht.
 	const bekannt = halt.name ? zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, bahnhof: halt.name, fenster: {seit}}) : null;
-	if (bekannt?.mehrere) weiter(woandersAdresse(id, {zug: eingabe, halt}, 'wahl'));
+	if (bekannt?.mehrere) zurueck(start, id, ort, 'wahl');
 	const ergebnis = bekannt
 		? {neue: bekannt.abschnitte.map(neuerAbschnitt), vermerk: {art: 'zug', zug: bekannt.abschnitte[0].zug, halt: bekannt.abschnitte[0].von.name}}
 		: await liveIm(start, reise, async (quelle) => {
@@ -279,9 +296,9 @@ export async function woandersZugAktion(id, formular) {
 			if (fahrten.length > 1 || !fahrten[0].geprueft) return 'wahl';
 			return mitFahrt(quelle, reise, lage, fahrten[0], halt, fahrten[0].lauf);
 		});
-	if (typeof ergebnis === 'string') weiter(woandersAdresse(id, {zug: eingabe, halt}, ergebnis));
+	if (typeof ergebnis === 'string') zurueck(start, id, ort, ergebnis);
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
-	if (nicht) weiter(woandersAdresse(id, {zug: eingabe, halt}, nicht));
+	if (nicht) zurueck(start, id, ort, nicht);
 	weiter(`/reise/${id}`);
 }
 
@@ -291,10 +308,10 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
 	const fahrtId = String(tripId ?? '').slice(0, 300);
-	if (!halt || !fahrtId) weiter(woandersAdresse(id, {halt}, null));
+	if (!halt || !fahrtId) zurueck(start, id, {halt}, null);
 	const frisch = await frischeLage(id, person, start);
 	if (frisch?.ende) weiter(`/reise/${id}`);
-	if (!frisch) weiter(woandersAdresse(id, {halt}, 'fehler'));
+	if (!frisch) zurueck(start, id, {halt}, 'fehler');
 	const {reise, lage} = frisch;
 
 	// Der Zugname aus dem Zuglauf, für den Satz, wenn sich kein Plan bauen lässt.
@@ -309,15 +326,15 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 		if (!fahrt) return 'kein';
 		return mitFahrt(quelle, reise, lage, fahrt, halt, lauf);
 	});
-	if (typeof ergebnis === 'string') weiter(woandersAdresse(id, {zug, halt}, ergebnis));
+	if (typeof ergebnis === 'string') zurueck(start, id, {zug, halt}, ergebnis);
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
-	if (nicht) weiter(woandersAdresse(id, {zug, halt}, nicht));
+	if (nicht) zurueck(start, id, {zug, halt}, nicht);
 	weiter(`/reise/${id}`);
 }
 
 // „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofSuche).
 // formular (als Formularaktion): kennung (verbindungKennung der angetippten, Pflicht) und haltName. Steht sie nicht mehr
-// in der Liste, zeigt die Seite die Liste neu.
+// in der Liste, zeigt die Seite die Liste neu (wenn die Zeit für deren Suche reicht, sonst den Fehlersatz).
 export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const start = Date.now();
 	const person = await korrekturReise(id);
@@ -325,12 +342,12 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const n = Number(optionIndex);
 	const kennung = formular?.get?.('kennung') ? String(formular.get('kennung')).slice(0, 1000) : null;
 	if (!halt || !Number.isInteger(n) || n < 0) weiter(woandersAdresse(id, {}, null));
-	const liste = `/reise/${id}/woanders?${new URLSearchParams({bahnhof: halt.id, ...(halt.name ? {name: halt.name} : {})})}`;
+	const ort = {bahnhof: halt};
 	// Ohne Kennung lässt sich nicht prüfen, welche Verbindung angetippt wurde: nichts übernehmen.
-	if (!kennung) weiter(`${liste}&fehler=1`);
+	if (!kennung) zurueck(start, id, ort, 'fehler');
 	const frisch = await frischeLage(id, person, start);
 	if (frisch?.ende) weiter(`/reise/${id}`);
-	if (!frisch) weiter(`${liste}&fehler=1`);
+	if (!frisch) zurueck(start, id, ort, 'fehler');
 	const {reise, lage} = frisch;
 
 	const ergebnis = await liveIm(start, reise, async (quelle) => {
@@ -341,10 +358,10 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 		if (!v) return 'weg';
 		return {neue: v.abschnitte.map(neuerAbschnitt), vermerk: {art: 'bahnhof', halt: v.abschnitte[0].von}};
 	});
-	if (ergebnis === 'fehler') weiter(`${liste}&fehler=1`);
-	if (typeof ergebnis === 'string') weiter(liste);
+	// 'weg': die Liste neu.
+	if (typeof ergebnis === 'string') zurueck(start, id, ort, ergebnis === 'fehler' ? 'fehler' : null);
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
-	if (nicht) weiter(`${liste}&${nicht}=1`);
+	if (nicht) zurueck(start, id, ort, nicht);
 	weiter(`/reise/${id}`);
 }
 

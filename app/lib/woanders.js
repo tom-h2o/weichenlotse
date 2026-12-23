@@ -277,14 +277,22 @@ export class QuelleFehler extends Error {}
 export const KORREKTUR_GESAMT_MS = 55_000;
 export const KORREKTUR_RUNDE_MS = 20_000;
 export const KORREKTUR_NACHRUNDE_MS = 20_000;
+// Leitet eine Aktion um, rendert Next die Seite dort noch in derselben Anfrage. Sucht diese Seite live (die Auswahl, die
+// Verbindungen ab dem Bahnhof), dann mit eigener, kürzerer Frist KORREKTUR_SEITE_FRIST_MS, auch direkt aufgerufen. Für das
+// Laden der Seite sonst (Anmeldung, Reise, Lage) bleiben KORREKTUR_SEITE_RAND_MS.
+export const KORREKTUR_SEITE_FRIST_MS = 15_000;
+export const KORREKTUR_SEITE_RAND_MS = 5_000;
 // start: Date.now() beim Aufruf der Aktion. rundeMs: wie lange die erste Runde noch dauern darf; fristMs: die Frist für
-// die Abrufe (0: keine mehr beginnen); speichernErlaubt: Es bleibt genug Zeit für die zweite Runde.
+// die Abrufe (0: keine mehr beginnen); speichernErlaubt: Es bleibt genug Zeit für die zweite Runde; seiteErlaubt: Es bleibt
+// genug Zeit, um zu einer Seite umzuleiten, die live sucht.
 export function korrekturZeit({start, jetzt}) {
-	const frei = KORREKTUR_GESAMT_MS - KORREKTUR_NACHRUNDE_MS - Math.max(0, jetzt - start);
+	const vergangen = Math.max(0, jetzt - start);
+	const frei = KORREKTUR_GESAMT_MS - KORREKTUR_NACHRUNDE_MS - vergangen;
 	return {
 		rundeMs: Math.max(0, Math.min(KORREKTUR_RUNDE_MS, frei)),
 		fristMs: Math.max(0, Math.min(KORREKTUR_FRIST_MS, frei)),
 		speichernErlaubt: frei >= 0,
+		seiteErlaubt: KORREKTUR_GESAMT_MS - vergangen >= KORREKTUR_SEITE_FRIST_MS + KORREKTUR_SEITE_RAND_MS,
 	};
 }
 
@@ -384,8 +392,8 @@ export function haltEingabe(id, name) {
 }
 
 // Das Blatt „Ich bin woanders“ mit den Angaben für den Satz oder die Auswahl (zug, halt: schon gekürzt). zustand: wahl,
-// kein, fehler oder geaendert. Ohne Id des Halts steht er nicht in der Adresse, und ohne ihn gibt es keine Auswahl: Dann
-// steht nur der Zug da, und die Seite bittet um den Bahnhof.
+// kein, fehler oder geaendert, auch mehrere (['wahl', 'fehler']). Ohne Id des Halts steht er nicht in der Adresse, und ohne
+// ihn gibt es keine Auswahl: Dann steht nur der Zug da, und die Seite bittet um den Bahnhof.
 export function woandersAdresse(id, {zug = null, halt = null} = {}, zustand = null) {
 	const p = new URLSearchParams();
 	if (zug) p.set('zug', zug);
@@ -393,8 +401,36 @@ export function woandersAdresse(id, {zug = null, halt = null} = {}, zustand = nu
 		p.set('halt', halt.id);
 		if (halt.name) p.set('name', halt.name);
 	}
-	if (zustand && (zustand !== 'wahl' || halt?.id)) p.set(zustand, '1');
+	for (const z of [].concat(zustand ?? [])) if (z !== 'wahl' || halt?.id) p.set(z, '1');
 	return p.size ? `/reise/${id}/woanders?${p}` : `/reise/${id}/woanders`;
+}
+
+// „Am Bahnhof“: die Verbindungen ab dem Bahnhof (halt mit Id), mit zustand fehler oder geaendert.
+export function bahnhofAdresse(id, halt, zustand = null) {
+	const p = new URLSearchParams({bahnhof: halt.id, ...(halt.name ? {name: halt.name} : {})});
+	if (zustand) p.set(zustand, '1');
+	return `/reise/${id}/woanders?${p}`;
+}
+
+// Wohin eine Korrektur zurückleitet, die nichts übernommen hat: mit bahnhof zu „Am Bahnhof“, sonst wie woandersAdresse.
+// Sucht die Seite dort live (die Auswahl; die Liste ab dem Bahnhof, auch mit geaendert) und reicht der Zeitrahmen nicht
+// mehr für sie (zeit: korrekturZeit, seiteErlaubt), dann dieselbe Seite mit fehler: Die sucht nichts und bietet
+// „Nochmal versuchen“ an.
+export function zurueckAdresse(id, {zug = null, halt = null, bahnhof = null}, zustand, {seiteErlaubt}) {
+	if (bahnhof) return bahnhofAdresse(id, bahnhof, zustand !== 'fehler' && !seiteErlaubt ? 'fehler' : zustand);
+	const sucht = zustand === 'wahl' && Boolean(halt?.id);
+	return woandersAdresse(id, {zug, halt}, sucht && !seiteErlaubt ? ['wahl', 'fehler'] : zustand);
+}
+
+// Was die Seite live sucht, nach den Angaben ihrer Adresse (a: zug, halt, bahnhof, wahl, fehler; schon gekürzt). live:
+// die Bahnhofssuche zum getippten Namen und die Liste ab dem Bahnhof; auswahl: die Fahrten zur Auswahl. Mit fehler nichts:
+// Dorthin leiten Aktionen, deren Zeitrahmen schon (fast) verbraucht ist, und die Seite rendert in derselben Anfrage.
+// nochmal: dann dieselbe Adresse ohne fehler, wenn sie sucht (Auswahl oder „Am Bahnhof“); sonst null.
+export function woandersSuche(id, a) {
+	const auswahl = Boolean(a.wahl && a.zug && a.halt);
+	if (!a.fehler) return {live: true, auswahl, nochmal: null};
+	const nochmal = auswahl ? woandersAdresse(id, {zug: a.zug, halt: a.halt}, 'wahl') : a.bahnhof ? bahnhofAdresse(id, a.bahnhof) : null;
+	return {live: false, auswahl: false, nochmal};
 }
 
 // Der Bahnhof einer Option für die Auswahl: ihr Ausstieg, sonst wo ihr erster Zug abfährt; nur mit Id. Sonst null.
