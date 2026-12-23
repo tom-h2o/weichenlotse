@@ -693,7 +693,16 @@ body:has(.sg) footer { display: none; }
 .sg-zone.rechts { right: 0; }
 /* Angehalten: Alle Animationen der Szene stehen und laufen danach an derselben Stelle weiter. */
 .sg.steht .sg-bild, .sg.steht .sg-bild * { animation-play-state: paused; }
-.sg-abschluss { position: relative; z-index: 2; margin: auto 0; display: grid; gap: .6rem; animation: sg-ein .35s ease-out both; }
+.sg-abschluss { position: relative; z-index: 2; margin: auto 0; display: grid; gap: .6rem; padding-top: 1.4rem; animation: sg-ein .35s ease-out both; }
+/* Abschluss: Das Zeichen springt auf, die Wege kommen nacheinander von unten (backwards: danach drückt :active wieder). */
+.sg-abschluss-zeichen { display: grid; place-items: center; margin-bottom: .6rem; }
+/* Bei großer Schrift brechen die Wege um, statt über die Karte zu ragen. */
+.sg-abschluss > a, .sg-abschluss > button { min-width: 0; padding-inline: 1rem; text-align: center; hyphens: auto; overflow-wrap: break-word; }
+.sg-abschluss-zeichen .logo { width: 4rem; height: 4rem; margin: 0; filter: drop-shadow(0 .5rem 1rem rgb(0 0 0 / .16)); }
+@media (prefers-reduced-motion: no-preference) {
+	.sg-abschluss-zeichen .logo { animation: sg-plopp .55s cubic-bezier(.2, .9, .25, 1.15) .05s both; }
+	.sg-abschluss > a, .sg-abschluss > button { animation: sg-hinein .5s cubic-bezier(.2, .8, .2, 1) var(--ein) backwards; }
+}
 .sg-platzhalter { display: grid; gap: .6rem; max-width: 20rem; text-align: center; }
 .sg-platzhalter strong { font-size: 1.75rem; letter-spacing: -.025em; line-height: 1.15; }
 .sg-platzhalter span { color: var(--leise); }
@@ -801,7 +810,7 @@ body:has(.sg) footer { display: none; }
 /* 3 Verspätung: Push oben, darunter die Karte in der Farbe der Ampel (Flächen überblenden) und die Kurve. */
 .sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border-radius: 1.4rem; animation: sg-von-oben .6s var(--sg-feder) var(--ein) both; }
 .sg-push .logo { width: min(2.2rem, 11vw); height: min(2.2rem, 11vw); margin: .1rem 0 0; }
-.sg-push-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; font-size: .78rem; color: var(--leise); }
+.sg-push-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; font-size: .78rem; color: var(--leise); hyphens: manual; }
 .sg-push strong { display: block; line-height: 1.3; }
 .sg-push p { margin: .1rem 0 0; font-size: .95rem; line-height: 1.35; }
 .karte.sg-ampelkarte { position: relative; isolation: isolate; overflow: hidden; background: var(--flaeche); }
@@ -818,6 +827,83 @@ body:has(.sg) footer { display: none; }
 .sg-kurve-raster { position: absolute; inset: 0; }
 .sg-deckel { position: absolute; top: 0; background: var(--flaeche); transform-origin: right; transform: scaleX(0); animation: sg-deckel .65s var(--sg-zeichnen) var(--ein) both; }
 .sg-ping { position: absolute; width: 1rem; height: 1rem; margin: -.5rem; border-radius: 50%; border: 2px solid var(--reihe-ziel); opacity: 0; animation: sg-ping .7s ease-out var(--ein) both; }
+
+/* Bildwechsel „folge“ (Zeilen und Karten): Das alte blendet ganz aus, erst dann blendet das neue ein. Als Block ist die
+   Zelle so breit wie die Spalte und so hoch wie das größte Bild. */
+div.sg-wechsel { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sg-folge > * { animation-name: sg-ein, sg-aus; animation-duration: .4s, .25s; animation-timing-function: var(--sg-ruhe), ease; }
+.sg-folge > .zuletzt { animation-name: sg-ein; animation-duration: .4s; }
+.sg-erscheint { animation: sg-ein .4s ease var(--ein) both; }
+
+/* 4 Alternativen und Zugbindung: oben die Ticketkarte mit dem Handschalter (die neue steht unten bündig, so bleibt die
+   Liste an ihrem Platz), darunter die Alternativen wie in der Reiseseite. Der Schalter ist ein Bild: Knauf und grüne
+   Fläche bewegen sich per transform/opacity statt über die Übergänge von .schalter. */
+.sg-ticket { align-items: end; }
+.sg-schalter-zeile {
+	display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+	margin: .8rem 0 -.2rem; padding: .8rem 0 0; min-height: 52px; border-top: 1px solid var(--linie);
+}
+.sg-schalter::after { content: none; }
+.sg-schalter-an { position: absolute; inset: 0; border-radius: inherit; background: var(--live); opacity: 0; }
+.sg-knauf { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .2), 0 0 0 .5px rgb(0 0 0 / .05); }
+.sg-schalter.an .sg-schalter-an { opacity: 1; }
+.sg-schalter.an .sg-knauf { transform: translateX(20px); }
+.sg-legt-um .sg-schalter-an { animation: sg-ein .25s ease var(--ein) both; }
+.sg-legt-um .sg-knauf { animation: sg-knauf .4s var(--sg-feder) var(--ein) both; }
+/* Die Liste: Blöcke ohne Außenabstand (flow-root), damit ihre Höhen sich lückenlos addieren; der steigende liegt oben. */
+.sg-alt-liste { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.sg-block { display: flow-root; animation: sg-flip .7s var(--sg-ruhe) var(--ein) both; }
+.sg-block.sg-steigt { position: relative; z-index: 1; }
+.sg-sz .klappe .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+/* Kopf der Karte: Ankunft, Versatz und Plaketten umbrechen einzeln (die Plakette kommt unter die Ankunft, die Ampel
+   rechts daneben statt in eine eigene Zeile); bricht die Zeile um, bleiben die Plaketten rechts (eine leere Stelle im
+   Wechsel steht so links von ihnen). */
+.sg-sz .klappe .zeile > span:first-child { display: contents; }
+.sg-sz .klappe .zeile { align-items: center; }
+.sg-sz .klappe .rechts { margin-left: auto; }
+.sg-pillen { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .35rem; }
+/* Gesperrt → erlaubt: Die Umrandung blendet aus, die deckende Fläche mit Schatten ein, die Karte hebt sich kurz. */
+.karte.sg-alt { position: relative; isolation: isolate; background: none; box-shadow: none; animation: sg-hebt .55s var(--sg-feder) var(--ein) both; }
+.sg-flaeche { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+.sg-flaeche.gesperrt { box-shadow: inset 0 0 0 1.5px var(--linie); opacity: 0; animation: sg-aus .45s ease var(--aus) both; }
+.sg-flaeche.frei { background: var(--flaeche); box-shadow: var(--schatten); animation: sg-ein .45s ease var(--ein) both; }
+.sg-hell { animation: sg-hell .45s ease var(--ein) both; }
+.sg-schloss { width: .8rem; height: 1rem; flex: none; overflow: visible; color: var(--leise); }
+.sg-buegel { transform-box: fill-box; transform-origin: 0 100%; animation: sg-buegel .45s var(--sg-feder) var(--ein) both; }
+.klappe .sg-klappt { transform: rotate(270deg); animation: sg-klappt .35s var(--sg-ruhe) var(--ein) both; }
+.sg-nehmen { margin-top: .7rem; }
+.sg-nehmen .knopf { position: relative; }
+
+/* 5 Rückfrage: Im Fach oben geht die Empfehlung, die Frage gleitet an ihrer Stelle hoch (das Fach ist so hoch wie sie,
+   die Empfehlung steht unten bündig darin). „Ja, drin“ bekommt einen Haken, die anderen Antworten treten zurück. */
+.sg-fach { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
+.sg-fach > * { grid-area: 1 / 1; min-width: 0; }
+.sg-geht { opacity: 0; animation: sg-hinein .55s var(--sg-ruhe) var(--ein) both, sg-aus .25s var(--sg-weg) var(--aus) forwards; }
+.sg-frage { position: relative; z-index: 1; animation: sg-blatt .65s var(--sg-feder) var(--ein) both; }
+.sg-frage .antworten { margin-top: .75rem; }
+.sg-frage .antworten .knopf { position: relative; min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: break-word; }
+.sg-haken {
+	position: absolute; top: -.45rem; right: -.35rem; width: 1.5rem; height: 1.5rem; padding: .2rem; border-radius: 50%;
+	background: var(--sicher); color: var(--flaeche); box-shadow: 0 0 0 2px var(--flaeche); animation: sg-plopp .45s var(--sg-feder) var(--ein) both;
+}
+.sg-leiser { opacity: .5; animation: sg-leiser .4s ease var(--ein) both; }
+
+/* 6 Rückblick: die gebuchte Fahrt wie im Rückblick der Reise. Die Bruchstelle pocht einmal mit einem roten Ring, das
+   Weiterkommen gleitet herein, die Differenz zählt in Bildern hoch (ein Band, in Sprüngen verschoben; die Zelle schneidet
+   ab). Die Sprünge passen zu ZAEHL_BILDER = 6 in lib/erklaerung/szenen.js. */
+.sg-bruch { position: relative; animation: sg-plopp .45s var(--sg-feder) var(--ein) both, sg-pochen .6s var(--sg-ruhe) var(--puls) forwards; }
+.sg-bruch-ring { position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--unw); opacity: 0; pointer-events: none; animation: sg-ring .8s ease-out var(--puls) both; }
+.sg-gleitet { animation: sg-gleitet .6s var(--sg-ruhe) var(--ein) both; }
+.sg-gf-titel { font-size: .95rem; font-weight: 650; margin: 0 0 .4rem; }
+/* Ergebnis wie auf der Rückblick-Seite; bei großer Schrift rückt der Wert unter die Bezeichnung, statt sie zu einer
+   Buchstabensäule zu drücken. */
+.sg-sz .gf-ergebnis .zeile { flex-wrap: wrap; column-gap: .6rem; }
+.sg-sz .gf-ergebnis .zeile > span:first-child { flex: 1 1 7rem; }
+.sg-sz .gf-wert { margin-left: auto; flex-shrink: 1; min-width: 0; white-space: normal; }
+.sg-sz .gf-wert > span:first-child { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 .3rem; }
+.sg-zaehler { display: inline-block; height: 1.45em; overflow: hidden; vertical-align: top; }
+.sg-zaehler-band { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; transform: translateY(-83.333%); animation: sg-zaehlen 1s step-end var(--ein) both; }
+.sg-zaehler-band > span { height: 1.45em; line-height: 1.45em; }
 
 @keyframes sg-ein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sg-aus { from { opacity: 1; } to { opacity: 0; } }
@@ -838,6 +924,21 @@ body:has(.sg) footer { display: none; }
 @keyframes sg-von-oben { from { opacity: 0; transform: translateY(-70%) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes sg-deckel { from { transform: none; } to { transform: scaleX(0); } }
 @keyframes sg-ping { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: .9; } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes sg-knauf { from { transform: none; } to { transform: translateX(20px); } }
+@keyframes sg-flip { from { transform: translateY(var(--weg, 0px)); } to { transform: none; } }
+@keyframes sg-hebt { 0%, 100% { transform: none; } 45% { transform: translateY(-3px) scale(1.012); } }
+@keyframes sg-hell { from { opacity: .55; } to { opacity: 1; } }
+@keyframes sg-buegel { 0% { transform: none; } 45% { transform: translateY(-2.5px); } 100% { transform: translateY(-2.5px) rotate(-32deg); } }
+@keyframes sg-klappt { from { transform: rotate(90deg); } to { transform: rotate(270deg); } }
+@keyframes sg-blatt { 0% { opacity: 0; transform: translateY(3.5rem); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes sg-leiser { from { opacity: 1; } to { opacity: .5; } }
+@keyframes sg-pochen { 0%, 100% { transform: none; } 35% { transform: scale(1.04); } }
+@keyframes sg-ring { 0% { opacity: 0; transform: none; } 20% { opacity: .9; } 100% { opacity: 0; transform: scale(1.05, 1.4); } }
+@keyframes sg-gleitet { from { opacity: 0; transform: translateX(2rem); } to { opacity: 1; transform: none; } }
+@keyframes sg-zaehlen {
+	0% { transform: none; } 13% { transform: translateY(-16.667%); } 28% { transform: translateY(-33.333%); }
+	46% { transform: translateY(-50%); } 68% { transform: translateY(-66.667%); } 100% { transform: translateY(-83.333%); }
+}
 
 /* Vor dem Start steht das erste Bild; ruhig und „Bewegung reduzieren“ zeigen das Endbild. Diese Regeln stehen zuletzt. */
 .sg-sz:not(.laeuft) * { animation-play-state: paused; }

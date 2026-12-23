@@ -32,6 +32,12 @@ export const ERKLAERUNG_TEXTE = {
 		umstieg: 'Umstieg',
 		min: 'min',
 		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
+		// Alternativen und Ticket (app/reise/[id]/page.js): Gruppen, Weg einer Karte, Ticket mit aufgehobener Zugbindung.
+		aussteigen: (halt) => `Aussteigen in ${halt}`,
+		dann: ', dann ',
+		fernzuegeFrei: 'Fernzüge frei',
+		// Neben dem Zugnamen im aktuellen Plan, solange man darin sitzt.
+		unterwegs: 'unterwegs',
 	},
 	// Der Schalter der Reiseseite (app/schalter.js, Bitte aus app/reise/[id]/page.js), dort im JSX.
 	schalter: {

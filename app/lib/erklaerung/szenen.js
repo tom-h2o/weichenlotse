@@ -2,10 +2,11 @@
 // wirklich sagt. Gerechnet wird wie in einer Runde (lib/runde.js), nur mit festen Daten statt Abrufen: Tafeln der Bahn
 // einarbeiten, Lage berechnen, Rückfragen merken, die gebuchte Fahrt mitführen. Heraus kommen fertige Anzeigewerte
 // (Texte, Uhrzeiten, Stufen, Farben); die Seite rendert sie, ohne die Logik der App noch einmal aufzurufen.
-import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage} from '../lage.js';
+import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage, nachAusstieg} from '../lage.js';
 import {
 	kopf, kopfKurz, empfehlung, ticketAnsicht, ticketZustand, alternativeZeilen, umstiegZeile, frageAnsicht, antwortZeile,
-	gebuchtAnsicht, standZeile, ankunftsKarte, QUELLEN, WOANDERS_KNOPF,
+	gebuchtAnsicht, standZeile, ankunftsKarte, planAnzeige, nachErlaubnis, QUELLEN, WOANDERS_KNOPF, GESPERRT_TITEL,
+	GEBUCHT_TITEL, GEBUCHT_WORTE,
 } from '../deutung.js';
 import {fragenMerken, antwortFolge} from '../rueckfrage.js';
 import {gebuchtFortfuehren, suchPunkt, weiterWaehlen, weiterFortfuehren, vergleich} from '../gebucht.js';
@@ -35,10 +36,11 @@ function runde(reise, {zuglaeufe, versp, jetzt, verlauf = []}) {
 const verlaufVon = (lagen) => lagen.map((lage) => ({zeit: lage.zeit, lage}));
 
 // Die Reiseseite einer Lage, so weit die Szenen sie zeigen. Was die Seite entscheidet (Rechnung über der großen Zeit,
-// Tendenz, „pünktlich“ je Zug), steht hier schon fertig, wie app/reise/[id]/page.js es zeigt.
+// Tendenz, „pünktlich“ je Zug, „unterwegs“ und angekommen), steht hier schon fertig, wie app/reise/[id]/page.js es zeigt.
 function seite(lage) {
 	const e = empfehlung(lage);
 	const karte = ankunftsKarte(lage);
+	const anzeige = planAnzeige(lage);
 	return {
 		kopf: kopf(lage),
 		pille: kopfKurz(lage),
@@ -48,10 +50,12 @@ function seite(lage) {
 		ankunft: {geplant: uhr(lage.ankunft.plan), erwartet: uhr(lage.ankunft.erwartet), versatzMin: lage.ankunft.abweichungMin},
 		planZeile: karte.planZeile,
 		tendenz: karte.tendenz,
-		zuege: lage.plan.map((p) => ({
+		zuege: lage.plan.map((p, i) => ({
 			zug: p.zug, von: p.von.name, nach: p.nach.name,
 			planAb: uhr(p.planAb), ab: uhr(p.ab), planAn: uhr(p.planAn), an: uhr(p.an),
 			quelleAb: QUELLEN[p.quelleAb], quelleAn: QUELLEN[p.quelleAn], status: p.status,
+			// Wie Zug in der Reiseseite: „unterwegs“ neben dem Namen, angekommene Züge leise.
+			unterwegs: anzeige.abschnitte[i].imPlan && p.status === 'läuft', fertig: p.status === 'fertig',
 			...abweichung(p),
 		})),
 		umstiege: lage.plan.slice(0, -1).map((p, i) => p.umstieg ? umstiegZeile(lage, i) : null),
@@ -69,21 +73,35 @@ function abweichung(p) {
 }
 // Die Tendenz in der Sprache der App: nur wächst oder schrumpft, sonst nichts.
 const tendenzVon = (r) => r === 'wächst' || r === 'schrumpft' ? r : null;
+// an: Stellung des Handschalters (Bahn hat Zugbindung aufgehoben).
 const ticketVon = (lage) => {
 	const a = ticketAnsicht(lage);
-	return {zustand: ticketZustand(lage.ticket), zeile: a.zeile, voll: a.voll, grund: lage.ticket.grund};
+	return {zustand: ticketZustand(lage.ticket), zeile: a.zeile, voll: a.voll, grund: lage.ticket.grund, an: Boolean(lage.ticket.handschalter)};
 };
 
-// Eine Alternative als Karte. beste: oben in der Liste der App und erlaubt.
+// Eine Alternative als Karte. beste: oben in der Liste der App und erlaubt. ausstieg: nur bei nicht erlaubten (die
+// stehen in keiner Gruppe); weg: die Abfahrten wie in der Karte der Reiseseite, die Quelle nur an der ersten.
 function karte(o, lage, i) {
 	const z = alternativeZeilen(o, lage);
 	return {
 		id: o.id, zuege: o.abschnitte.map((a) => a.zug).join(', '), ab: `${o.ausstieg.name} ${uhr(o.abschnitte[0].ab)}`,
 		erlaubt: o.erlaubt, beste: i === 0 && o.erlaubt, stufe: o.stufe,
 		pillen: z.pillen, grund: z.grund, knopf: z.knopf, an: z.an, versatzMin: z.versatzMin, details: z.details, eigen: z.eigen,
+		ausstieg: z.ausstieg,
+		weg: o.abschnitte.map((a, k) => ({zug: a.zug, ab: uhr(a.ab), planAb: uhr(a.planAb), quelle: k === 0 && a.quelleAb === 'bahn' ? QUELLEN.db : null})),
 	};
 }
 const karten = (lage) => lage.alternativen.map((o, i) => karte(o, lage, i));
+// Die Überschriften der Liste wie in der Reiseseite: erlaubte nach Ausstieg, darunter die nicht erlaubten.
+function gruppen(lage) {
+	const {erlaubt, gesperrt} = nachErlaubnis(lage.alternativen);
+	const ids = (liste) => liste.map((o) => o.id);
+	return [
+		...nachAusstieg(erlaubt).map((g) => ({titel: ERKLAERUNG_TEXTE.bild.aussteigen(g.ausstieg.name), ids: ids(g.optionen)})),
+		...(gesperrt.length ? [{titel: GESPERRT_TITEL, ids: ids(gesperrt)}] : []),
+	];
+}
+const liste = (lage) => ({ticket: ticketVon(lage), alternativen: karten(lage), gruppen: gruppen(lage)});
 
 // Führt die gebuchte Fahrt eine Runde weiter, wie gebuchtMitfuehren in runde.js: mit dem Weiterkommen ab der
 // Bruchstelle, gesucht in den festen Verbindungen ab dort.
@@ -94,6 +112,16 @@ function gebuchtMitfuehren(vorher, {reise, lage, antworten, jetzt}) {
 	if (!punkt || e.suchen > 0) return e;
 	const weiter = weiterWaehlen(VERBINDUNGEN[punkt.halt.id] ?? [], punkt, reise.zielHalt);
 	return weiter ? {...e, suchen: e.suchen + 1, weiter: weiterFortfuehren(weiter, null, jetzt)} : {...e, suchen: e.suchen + 1, ohneSuche: true};
+}
+
+// Die Differenz im Satz der App („Durch das Umplanen 60 min früher“) zählt in ZAEHL_BILDER Schritten hoch: der Satz um
+// die Zahl, und die Bilder bis zu ihr (stil.css rechnet mit genau so vielen). null: Der Satz hat keine Zahl.
+export const ZAEHL_BILDER = 6;
+function zaehler(satz) {
+	const m = satz?.match(/^(\D*)(\d+)(\D*)$/);
+	if (!m) return null;
+	const ziel = Number(m[2]);
+	return {vor: m[1], zahlen: Array.from({length: ZAEHL_BILDER}, (_, i) => String(Math.round(ziel * (i + 1) / ZAEHL_BILDER))), nach: m[3]};
 }
 
 export function szenen() {
@@ -145,8 +173,8 @@ export function szenen() {
 	});
 	const lageGewaehlt = icRunde(ZEITEN.alternativen, 0);
 	const alternativen = {
-		vorher: {ticket: ticketVon(lageVorher), alternativen: karten(lageVorher)},
-		nachher: {ticket: ticketVon(lageNachher), alternativen: karten(lageNachher)},
+		vorher: liste(lageVorher),
+		nachher: liste(lageNachher),
 		schalter: ERKLAERUNG_TEXTE.schalter,
 		gewaehlt: seite(lageGewaehlt),
 	};
@@ -194,7 +222,9 @@ export function szenen() {
 			ankunft: uhr(ankunft),
 		},
 		vergleich: {gebucht: uhr(v.gebucht), tatsaechlich: uhr(v.tatsaechlich), diffMin: v.diffMin, text: v.diffMin < 0 ? ERKLAERUNG_TEXTE.frueher(-v.diffMin) : null},
+		worte: {titel: GEBUCHT_TITEL, ...GEBUCHT_WORTE},
 	};
+	rueckblick.zaehler = zaehler(rueckblick.gebucht.ergebnis.zeilen.find((z) => z.differenzMin != null)?.text);
 
 	const anlegen = {
 		navigator: ERKLAERUNG_TEXTE.navigator,

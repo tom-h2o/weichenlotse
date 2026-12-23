@@ -9,6 +9,7 @@ import {useRouter} from 'next/navigation';
 import {ablauf, anfang, fortschritt, SZENEN as ANZAHL} from '../../lib/erklaerung/ablauf.js';
 import {ERKLAERUNG_TEXTE} from '../../lib/erklaerung/texte.js';
 import {SchliessenSymbol} from '../rahmen.js';
+import {Logo} from '../logo.js';
 import {SZENEN} from './szenen.js';
 
 const T = ERKLAERUNG_TEXTE;
@@ -250,11 +251,13 @@ export default function Abspieler({szenen, zurueck}) {
 							</div>
 						</section>
 					) : (
+						// Das Zeichen springt auf, die drei Wege folgen nacheinander (--ein, wie in den Szenen).
 						<section className="karte sg-abschluss" aria-labelledby="sg-ende">
+							<div className="sg-abschluss-zeichen" aria-hidden="true"><Logo /></div>
 							<h2 id="sg-ende" className="sr-only">{T.steuerung.ende}</h2>
-							<Link className="knopf" href={T.abschluss.kurzbefehl.href}>{T.abschluss.kurzbefehl.text}</Link>
-							<Link className="knopf zweit" href={T.abschluss.reisen.href}>{T.abschluss.reisen.text}</Link>
-							<button type="button" className="zweit" onClick={() => ereignis('neu')}>{T.abschluss.nochmal.text}</button>
+							<Link className="knopf" href={T.abschluss.kurzbefehl.href} style={{'--ein': '180ms'}}>{T.abschluss.kurzbefehl.text}</Link>
+							<Link className="knopf zweit" href={T.abschluss.reisen.href} style={{'--ein': '260ms'}}>{T.abschluss.reisen.text}</Link>
+							<button type="button" className="zweit" onClick={() => ereignis('neu')} style={{'--ein': '340ms'}}>{T.abschluss.nochmal.text}</button>
 						</section>
 					)}
 					<button type="button" className="sg-zone links" aria-label={T.steuerung.zurueck} onClick={tippen('zurueck')} />
