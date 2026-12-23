@@ -1,6 +1,7 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
 import {zugSchluessel} from './rueckfrage.js';
+import {abweichungVomGebuchten} from './lage.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
 export const FENSTER_VOR_MIN = 10;
@@ -62,4 +63,33 @@ export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (!weiter.length) return false;
 	const naechster = weiter.find((h) => h.ort);
 	return !naechster || abstandKm(naechster.ort, zielOrt) < abstandKm(haltOrt, zielOrt);
+}
+
+// Der neue Plan nach der Korrektur: die fertigen Abschnitte, danach die neuen (Format von uebernehmen). Der erste neue
+// trägt die Markierung, mit der lib/lage.js dorthin keinen Umstieg rechnet. Der Abschnitt nach dem letzten fertigen
+// fällt weg (man ist nicht darin), außer er ist genau die gewählte Fahrt: Dann bleibt er, mit Ticket und Einstieg,
+// und endet am Ausstieg der neuen Verbindung.
+export function korrekturPlan(reise, lage, neue) {
+	const k = lage.plan.findLastIndex((p) => p.status === 'fertig');
+	const davor = reise.abschnitte.slice(0, k + 1);
+	const naechster = reise.abschnitte[k + 1];
+	const [erster, ...rest] = neue;
+	if (naechster?.tripId && naechster.tripId === erster.tripId) {
+		const gleicherAusstieg = gleicherHalt(naechster.nach, erster.nach);
+		return [...davor, {...naechster, nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? naechster.gleisAn : null,
+			korrektur: true, gewaehlt: true}, ...rest];
+	}
+	return [...davor, {...erster, korrektur: true, gewaehlt: true}, ...rest];
+}
+
+// „Zurück zur gebuchten Verbindung“ anbieten? Ohne Korrektur wie bisher. Nach einer Korrektur nur, wenn der gebuchte Zug,
+// zu dem es zurückginge (der erste, der vom aktuellen Plan abweicht), dort abfährt, wo der korrigierte Abschnitt beginnt.
+// Weicht der Plan erst nach dem korrigierten Abschnitt ab, sitzt man im gebuchten Zug.
+export function zurueckAnbieten(reise, lage) {
+	const k = reise.abschnitte.findLastIndex((a) => a.korrektur);
+	if (k < 0) return true;
+	const ursprung = reise.planUrsprung ?? [];
+	const d = abweichungVomGebuchten(reise.abschnitte, ursprung);
+	if (d < 0) return true;
+	return gleicherHalt(ursprung[Math.min(d, k)]?.von, reise.abschnitte[k].von);
 }

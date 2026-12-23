@@ -16,6 +16,7 @@ import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
+import {zurueckAnbieten} from '../lib/woanders.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -246,7 +247,7 @@ export async function zurueckAktion(id) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
-	if (!reise || !reise.planUrsprung?.length || !lage?.gebucht?.zurueck) redirect(`/reise/${id}`);
+	if (!reise || !reise.planUrsprung?.length || !lage?.gebucht?.zurueck || !zurueckAnbieten(reise, lage)) redirect(`/reise/${id}`);
 	const zustand = {...reise.zustand, suchen: {}, verfolgt: (reise.zustand.verfolgt || []).filter((e) => e.name !== 'bisheriger Plan')};
 	const daten = {...datenVon(reise), abschnitte: reise.planUrsprung};
 	await reiseAendern(id, {daten, zustand});

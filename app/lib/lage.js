@@ -37,6 +37,8 @@ const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
 
 const ms = (iso) => new Date(iso).getTime();
+// „Ich bin woanders“: Der Abschnitt beginnt dort, wo man laut eigener Korrektur ist. Zu ihm gibt es keinen Umstieg.
+const korrigiert = (reise, i) => Boolean(reise.abschnitte[i]?.korrektur);
 
 // Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf.
 function abschnittLage(a, lauf, jetzt, drin = false) {
@@ -331,7 +333,7 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 	// Ein Anschluss ist abgefahren, bevor der eigene Zug ankam: Die Reise steht an diesem Umstieg.
 	// Die Antwort auf die Rückfrage schlägt die Daten: „ja“ ist nie verpasst, „nein“ immer.
 	const antwort = (i) => reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)];
-	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1
+	const iVerpasst = plan.findIndex((p, i) => i < plan.length - 1 && !korrigiert(reise, i + 1)
 		&& (antwort(i) === 'nein' || (antwort(i) !== 'ja' && ms(plan[i + 1].ab) <= jetzt && ms(p.an) > ms(plan[i + 1].ab))));
 	const alleFertig = plan.every((p) => p.status === 'fertig');
 	const beendet = alleFertig && iVerpasst < 0;
@@ -356,7 +358,7 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 		// Ist er gefährdet, wird dort ebenso gesucht: für den Plan B. Gesucht wird ab der erwarteten Ankunft
 		// an diesem Bahnhof. Hält ein Zug laut Bahn nicht an seinem Ausstieg, reißt der Plan dort, auch am Ziel der Reise.
 		// Es zählt die Stufe ohne Trend.
-		const stufeBei = (i) => i < plan.length - 1 ? umstiegLage(plan[i], plan[i + 1], jetzt, 0).stufe : null;
+		const stufeBei = (i) => i < plan.length - 1 && !korrigiert(reise, i + 1) ? umstiegLage(plan[i], plan[i + 1], jetzt, 0).stufe : null;
 		const kBruch = plan.findIndex((p, i) => i >= iAktuell && (p.haltFehlt || stufeBei(i) === 'nicht_erreichbar'));
 		const kGefahr = plan.findIndex((p, i) => i >= iAktuell && (kBruch < 0 || i < kBruch) && stufeBei(i) === 'gefaehrdet');
 		for (const k of [kGefahr, kBruch].filter((k) => k >= 0)) {
@@ -388,7 +390,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const zugTendenz = tendenz(verlauf, jetzt, zugVersp, 'zugVersp');
 	const wachstum = zugTendenz.richtung === 'wächst' ? zugTendenz.minuten : 0;
 
-	const umstiege = plan.slice(0, -1).map((p, i) => umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
+	const umstiege = plan.slice(0, -1).map((p, i) => korrigiert(reise, i + 1) ? null : umstiegLage(p, plan[i + 1], jetzt, i === iAktuell ? wachstum : 0,
 		reise.zustand?.antworten?.[frageSchluessel(plan[i + 1].zug, plan[i + 1].planAb)]));
 	plan.forEach((p, i) => { p.umstieg = umstiege[i] ?? null; });
 
@@ -437,11 +439,11 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const planAusfall = !beendet && aktuell.ausfall;
 	const geplatzt = iBruch >= 0 || planAusfall;
 	// Hält der Plan, ist aber ein kommender Umstieg gefährdet (ohne Trend), ist er in Gefahr.
-	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufeOhneTrend === 'gefaehrdet');
+	const iGefahr = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u?.stufeOhneTrend === 'gefaehrdet');
 	// Plan B gibt es auch, wenn nur der Trend den Umstieg gefährdet: Sein Bahnhof wird ohnehin abgesucht.
-	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u.stufe === 'gefaehrdet');
+	const iPlanB = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u?.stufe === 'gefaehrdet');
 	let farbe = 'sicher', verpasst = null, bahnhof = null, bruch = null, fehltBei = null, grund = null;
-	umstiege.forEach((u, i) => { if (i >= iAktuell) farbe = schlechtere(farbe, u.ampel); });
+	umstiege.forEach((u, i) => { if (i >= iAktuell && u) farbe = schlechtere(farbe, u.ampel); });
 	if (geplatzt) {
 		fehltBei = planAusfall ? (aktuell.haltFehlt ? aktuell : null) : plan[iBruch].haltFehlt ? plan[iBruch] : null;
 		bahnhof = fehltBei?.ersatz ? {id: fehltBei.ersatz.id, name: fehltBei.ersatz.name}

@@ -1054,3 +1054,40 @@ test('Halte tragen ihre Ankunft', () => {
 	assert.equal(l.plan[0].halte[1].an, z(60));
 	assert.equal(l.plan[0].halte[1].zeit, z(62));
 });
+
+// „Ich bin woanders“: Der erste Abschnitt nach der Korrektur beginnt woanders, als der Zug davor ankam.
+// Dorthin gibt es keinen Umstieg. Ohne Markierung rechnet dieselbe Folge wie bisher.
+test('Korrektur: kein Umstieg zum neuen Startbahnhof, keine Gefahr, kein verpasst', () => {
+	const r = (ab, korrektur) => ({...reise(), abschnitte: [reise().abschnitte[0],
+		{zug: 'RE 7', fern: false, aufTicket: false, gewaehlt: true, tripId: 't7', von: H('D'), nach: H('E'), planAb: z(ab), planAn: z(175), ...(korrektur == null ? {} : {korrektur})}]});
+	const l7 = (ab) => [laeufe(0)[0], {halte: [halt('D', ab - 2), halt('E', 175)], ausfall: false, echtzeit: true}];
+	const rechne = (ab, korrektur, minute) => berechne({reise: r(ab, korrektur), laeufe: l7(ab), suchen: [], bahn: {}, verlauf: [], jetzt: new Date(z(minute)).getTime()});
+
+	// RE 7 fuhr in D ab, bevor der ICE in C ankam: ohne Markierung verpasst.
+	const ohne = rechne(118, undefined, 125);
+	assert.deepEqual(ohne.verpasst, {bahnhof: 'Bahnhof C'});
+	assert.equal(ohne.ankunft.geplatzt, true);
+	const mit = rechne(118, true, 125);
+	assert.equal(mit.plan[0].umstieg, null);
+	assert.equal(mit.verpasst, null);
+	assert.equal(mit.ankunft.geplatzt, false);
+	assert.equal(mit.inGefahr, false);
+	assert.equal(mit.aktuell, 1);
+	assert.equal(mit.plan[1].status, 'läuft');
+	assert.equal(mit.ankunft.erwartet, z(175));
+
+	// Zwei Minuten nach der Ankunft in C: ohne Markierung gefährdet.
+	const knapp = rechne(122, undefined, 60);
+	assert.equal(knapp.plan[0].umstieg.stufe, 'gefaehrdet');
+	assert.equal(knapp.inGefahr, true);
+	const knappMit = rechne(122, true, 60);
+	assert.equal(knappMit.plan[0].umstieg, null);
+	assert.equal(knappMit.inGefahr, false);
+	assert.equal(knappMit.ankunft.ampel, 'sicher');
+	assert.equal(knappMit.frage, null);
+	assert.deepEqual(planLage(r(122, true), l7(122), new Date(z(60)).getTime()).orte.filter((o) => o.bruch != null), []);
+
+	// korrektur: false rechnet wie ohne Feld.
+	assert.deepEqual(rechne(118, false, 125), ohne);
+	assert.deepEqual(rechne(122, false, 60), knapp);
+});
