@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
-	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX} from '../lib/woanders.js';
+	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
+	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS, RICHTUNG_AB_KM} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -458,7 +459,7 @@ function messenFake(antworten = {}) {
 	const gemessen = [];
 	return {gemessen, messen: async (fn) => {
 		gemessen.push(fn);
-		try { return {ok: true, ms: 1, daten: await fn('signal')}; } catch (e) { return {ok: false, ms: 1, fehler: e.message, status: 503}; }
+		try { return {ok: true, ms: 1, daten: await fn(new AbortController().signal)}; } catch (e) { return {ok: false, ms: 1, fehler: e.message, status: 503}; }
 	}};
 }
 
@@ -479,7 +480,7 @@ test('korrekturQuelle: alles über messen, Suchen aufs Tagesbudget, Fehler werfe
 	await q.zuglauf('t');
 	await q.haltSuchen('n');
 	await assert.rejects(q.verbindungen('v', 7), QuelleFehler);
-	assert.deepEqual(aufrufe, [['abfahrten', 'h', 5, 'signal'], ['zuglauf', 't', 'signal'], ['haltSuchen', 'n', 'signal'],
+	assert.deepEqual(aufrufe.map((a) => a.map((x) => x instanceof AbortSignal ? 'signal' : x)), [['abfahrten', 'h', 5, 'signal'], ['zuglauf', 't', 'signal'], ['haltSuchen', 'n', 'signal'],
 		['verbindungen', 'v', H('E').id, 7, 6, 'signal']]);
 	assert.equal(gemessen.length, 4);
 	assert.equal(gezaehlt, 1);
@@ -542,4 +543,82 @@ test('haltEingabe: gekürzt, ohne Id kein Halt', () => {
 	assert.equal(haltEingabe(null, null), null);
 	assert.equal(haltEingabe('a'.repeat(500), 'b'.repeat(500)).id.length, 200);
 	assert.equal([...haltEingabe('x', 'ü'.repeat(500)).name].length, 80);
+});
+
+// ---------- Nach dem Review ----------
+
+test('inRichtung: zählt der erste Halt mindestens 5 km weiter, sonst der letzte (S-Bahn, kurze Abstände)', () => {
+	assert.equal(RICHTUNG_AB_KM, 5);
+	// Erster Halt 1 km weiter und knapp 1 km näher an Ulm, die Strecke führt dann aber weg (Schwabstraße, Vaihingen).
+	const HBF = '48.7848,9.1832', NAH = '48.7770,9.1900', SCHWAB = '48.7730,9.1620', VAIHINGEN = '48.7254,9.1074';
+	assert.ok(abstandKm(NAH, ULM) < abstandKm(HBF, ULM));
+	assert.ok(abstandKm(NAH, HBF) < RICHTUNG_AB_KM && abstandKm(VAIHINGEN, HBF) >= RICHTUNG_AB_KM);
+	const k = {ort: HBF, planAb: z(0)};
+	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2], [SCHWAB, 4], [VAIHINGEN, 12]), HBF, ULM), false);
+	// Kein Halt so weit: der letzte zählt.
+	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2]), HBF, ULM), true);
+	assert.equal(inRichtung(k, lauf([HBF, 0], [NAH, 2], [SCHWAB, 4]), HBF, ULM), false);
+	// Ein ferner Halt in Richtung Ziel nach einem nahen, der wegführt.
+	assert.equal(inRichtung(k, lauf([HBF, 0], [SCHWAB, 2], [ULM, 60]), HBF, FRIEDRICHSHAFEN), true);
+});
+
+test('imFenster: Abfahrt (Echtzeit vor Plan) zwischen seit und jetzt + 10 min', () => {
+	const seit = jetzt - 90 * MIN;
+	assert.equal(imFenster({ab: z(-20), planAb: z(-25)}, {seit, jetzt}), true);
+	assert.equal(imFenster({ab: null, planAb: z(10)}, {seit, jetzt}), true);
+	assert.equal(imFenster({ab: z(11), planAb: z(5)}, {seit, jetzt}), false);
+	assert.equal(imFenster({ab: z(-91)}, {seit, jetzt}), false);
+	assert.equal(imFenster({}, {seit, jetzt}), false);
+	assert.equal(imFenster(null, {seit, jetzt}), false);
+});
+
+test('fahrtAmHalt: die Fahrt aus der Auswahl, nur im Fenster und in Richtung Ziel', () => {
+	const seit = jetzt - 90 * MIN;
+	const l = zurFN(-20);
+	const f = fahrtAmHalt(l, SZ, {seit, jetzt, ziel: FN, tripId: 'hin'});
+	assert.deepEqual(f, {zug: 'RE 4', tripId: 'hin', planAb: z(-20), ab: z(-20), ort: STUTTGART});
+	// Außerhalb des Fensters, Gegenrichtung (Ziel im Zuglauf nicht, aber mit Ort), Halt nicht im Lauf, ausgefallen.
+	assert.equal(fahrtAmHalt(zurFN(-150), SZ, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
+	assert.equal(fahrtAmHalt(zurueck(-5), SZ, {seit, jetzt, ziel: {...FN, ort: FRIEDRICHSHAFEN}, tripId: 'x'}), null);
+	assert.equal(fahrtAmHalt(l, {id: 'x_de:09162:100', name: 'München Hbf'}, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
+	const aus = zurFN(-20);
+	aus.halte[0].ausfall = true;
+	assert.equal(fahrtAmHalt(aus, SZ, {seit, jetzt, ziel: FN, tripId: 'x'}), null);
+	// Ohne Ort des Ziels lässt sich die Richtung nicht prüfen: Sie gilt.
+	assert.equal(fahrtAmHalt(zurueck(-5), SZ, {seit, jetzt, ziel: FN, tripId: 'x'})?.tripId, 'x');
+});
+
+test('weiterMitFahrt: ohne Abfahrtszeit kein Plan und keine Suche; Halte ohne Zeit werden nicht abgesucht', async () => {
+	const q = quelle();
+	assert.equal(await weiterMitFahrt(q, {fahrt: {...fahrt, ab: null, planAb: null}, halt: H('A'), lauf: laufAE(), erlaubt: erlaubtAlle}), null);
+	assert.deepEqual(q.abrufe, []);
+	const l = laufAE();
+	for (const k of ['an', 'planAn', 'ab', 'planAb']) l.halte[1][k] = null;
+	const gefragt = [];
+	await ueberZuglauf(l, 0, async (h) => { gefragt.push(h.name); return []; });
+	assert.deepEqual(gefragt, ['Bahnhof C', 'Bahnhof D']);
+});
+
+test('korrekturQuelle: ein Zeitbudget für alle Abrufe, danach wirft sie', async () => {
+	assert.equal(KORREKTUR_FRIST_MS, 25_000);
+	const {messen} = messenFake();
+	let gezaehlt = 0, signale = [];
+	// Eine langsame Quelle, die das Signal nicht beachtet.
+	const langsam = (ms, wert) => new Promise((ja) => setTimeout(() => ja(wert), ms));
+	const q = korrekturQuelle({
+		messen, suchenZaehlen: async (n) => { gezaehlt += n; },
+		abfahrten: async (h, ab, s) => { signale.push(s); return langsam(10, []); },
+		zuglauf: async (t, s) => { signale.push(s); return langsam(200, {halte: []}); },
+		haltSuchen: async () => null,
+		verbindungen: async (v, n, z, a, s) => langsam(200, []),
+	}, H('E'), {fristMs: 60});
+	assert.deepEqual(await q.abfahrten('h', 1), []);
+	const start = Date.now();
+	await assert.rejects(q.zuglauf('t'), QuelleFehler);
+	assert.ok(Date.now() - start < 150, 'wartet nicht auf die langsame Quelle');
+	// Das Signal der Quelle trägt die Frist mit.
+	assert.ok(signale.every((s) => s instanceof AbortSignal));
+	// Nach Ablauf kein weiterer Abruf; die begonnene Suche zählt.
+	await assert.rejects(q.verbindungen('v', 1), QuelleFehler);
+	assert.equal(gezaehlt, 0);
 });

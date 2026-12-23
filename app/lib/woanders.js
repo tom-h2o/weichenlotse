@@ -8,6 +8,8 @@ export const FENSTER_VOR_MIN = 10;
 export const FENSTER_MAX_ZURUECK_MIN = 180;
 // So nah am Einstieg muss ein Halt des Zuglaufs liegen, damit seine Planabfahrt ihn ausweist.
 const EINSTIEG_NAH_KM = 1;
+// So weit vom Einstieg muss der Halt liegen, an dem sich die Richtung zeigt.
+export const RICHTUNG_AB_KM = 5;
 const ms = (t) => new Date(t).getTime();
 const abfahrt = (e) => ms(e.ab ?? e.planAb);
 
@@ -40,8 +42,15 @@ export function kandidaten(eintraege, eingabe, {seit, jetzt}) {
 	if (!gesucht) return [];
 	return eintraege
 		.filter((e) => (zugSchluessel(e.zug).includes(gesucht) || zugSchluessel(e.nummer).includes(gesucht))
-			&& !e.ausfall && abfahrt(e) >= ms(seit) && abfahrt(e) <= jetzt + FENSTER_VOR_MIN * 60000)
+			&& !e.ausfall && imFenster(e, {seit, jetzt}))
 		.sort((a, b) => abfahrt(a) - abfahrt(b));
+}
+
+// Liegt die Abfahrt (Echtzeit vor Plan) im Fenster von seit bis jetzt + 10 min? e: Abfahrt, Abschnitt oder Halt.
+export function imFenster(e, {seit, jetzt}) {
+	const t = e?.ab ?? e?.planAb;
+	if (!t) return false;
+	return ms(t) >= ms(seit) && ms(t) <= jetzt + FENSTER_VOR_MIN * 60000;
 }
 
 // Der Einstieg im Zuglauf: unter den Halten mit derselben Planabfahrt wie die Abfahrt der nächstgelegene. Liegt keiner
@@ -69,8 +78,11 @@ export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	if (i < 0) return true;
 	const weiter = halte.slice(i + 1);
 	if (!weiter.length) return false;
-	const naechster = weiter.find((h) => h.ort);
-	return !naechster || abstandKm(naechster.ort, zielOrt) < abstandKm(haltOrt, zielOrt);
+	const mitOrt = weiter.filter((h) => h.ort);
+	if (!mitOrt.length) return true;
+	// Kurze Abstände (S-Bahn in der Stadt) sagen wenig: Es zählt der erste Halt mindestens 5 km weiter, sonst der letzte.
+	const naechster = mitOrt.find((h) => abstandKm(h.ort, haltOrt) >= RICHTUNG_AB_KM) ?? mitOrt.at(-1);
+	return abstandKm(naechster.ort, zielOrt) < abstandKm(haltOrt, zielOrt);
 }
 
 // Der neue Plan nach der Korrektur: die fertigen Abschnitte bis zur aktuellen Stelle, danach die neuen (Format von
@@ -111,7 +123,12 @@ export const ZUGLAEUFE_MAX = 2;
 export const UEBER_ZUGLAUF_MAX = 2;
 export const KORREKTUR_ABRUFE_MAX = 6;
 const ankunft = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
-const frueher = (...zeiten) => Math.min(...zeiten.filter(Boolean).map(ms));
+// Die frühere von zwei Zeiten; ohne Zeit null.
+const frueher = (...zeiten) => {
+	const da = zeiten.filter(Boolean).map(ms);
+	return da.length ? Math.min(...da) : null;
+};
+const amHalt = (h) => frueher(h.an, h.planAn) ?? frueher(h.ab, h.planAb);
 
 // Ein Abschnitt im Format von uebernehmen: aus verbindungen() (von/vonId) oder aus einer Option der Lage (von als Halt).
 export function neuerAbschnitt(a) {
@@ -150,12 +167,13 @@ export async function ueberZuglauf(lauf, abHaltIndex, suchenJeHalt, max = UEBER_
 	if (abHaltIndex < 0) return null;
 	const danach = [...halte.keys()].filter((j) => j > abHaltIndex && !halte[j].ausfall);
 	if (!danach.length) return null;
-	const stellen = danach.slice(0, Math.max(0, max));
+	// Gesucht wird ab der Ankunft der Fahrt am Halt: ohne Zeit dort nicht.
+	const stellen = danach.filter((j) => amHalt(halte[j]) != null).slice(0, Math.max(0, max));
 	const ergebnisse = await Promise.all(stellen.map((j) => suchenJeHalt(halte[j], j)));
 	let beste = null;
 	stellen.forEach((j, n) => {
 		const h = halte[j];
-		const da = frueher(h.an, h.planAn) || frueher(h.ab, h.planAb);
+		const da = amHalt(h);
 		for (const v of ergebnisse[n] ?? []) {
 			const erster = v.abschnitte?.[0];
 			if (!erster || v.abschnitte.some((a) => a.ausfall)) continue;
@@ -172,12 +190,14 @@ export async function ueberZuglauf(lauf, abHaltIndex, suchenJeHalt, max = UEBER_
 // lauf: Zuglauf der Fahrt, wenn schon geholt. Lässt sich nichts bauen (Einstieg nicht im Zuglauf): null.
 // quelle: korrekturQuelle oder gleichwertig; ein Fehler der Quelle wirft.
 export async function weiterMitFahrt(quelle, {fahrt, halt, lauf = null, erlaubt}) {
-	const v = weiterAb(await quelle.verbindungen(halt.id, frueher(fahrt.ab, fahrt.planAb)), fahrt.tripId, erlaubt);
+	const ab = frueher(fahrt.ab, fahrt.planAb);
+	if (ab == null) return null;
+	const v = weiterAb(await quelle.verbindungen(halt.id, ab), fahrt.tripId, erlaubt);
 	if (v) return v.abschnitte.map(neuerAbschnitt);
 	const l = {...(lauf ?? await quelle.zuglauf(fahrt.tripId)), tripId: fahrt.tripId};
 	const i = einstiegIm(l, fahrt, fahrt.ort, halt);
 	const max = Math.min(UEBER_ZUGLAUF_MAX, quelle.rest ?? UEBER_ZUGLAUF_MAX);
-	const r = i < 0 ? null : await ueberZuglauf(l, i, (h) => quelle.verbindungen(h.id, frueher(h.an, h.planAn) || frueher(h.ab, h.planAb)), max);
+	const r = i < 0 ? null : await ueberZuglauf(l, i, (h) => quelle.verbindungen(h.id, amHalt(h)), max);
 	if (!r) return null;
 	const [erster, ...rest] = r.verbindung?.abschnitte ?? [];
 	// Geht die Verbindung in der Fahrt weiter, ist das ein Abschnitt: bis zu deren Ausstieg.
@@ -221,21 +241,44 @@ export async function fahrtenSuchen(quelle, {eingabe, halt, ziel, seit, jetzt}) 
 	});
 }
 
+// Eine Fahrt aus der Auswahl, mit ihrem Zuglauf nachgeprüft: Sie hält am Halt, fährt dort im Fenster ab und in
+// Richtung Ziel (Ort des Ziels aus ziel.ort oder dem Zuglauf; ohne ihn gilt die Richtung). Sonst null.
+export function fahrtAmHalt(lauf, halt, {seit, jetzt, ziel, tripId}) {
+	const halte = lauf?.halte ?? [];
+	const h = halte[einstiegIm(lauf, {}, null, halt)];
+	if (!h || h.ausfall || !imFenster(h, {seit, jetzt})) return null;
+	const fahrt = {zug: lauf.zug, tripId, planAb: h.planAb, ab: h.ab, ort: h.ort ?? null};
+	const zielOrt = ziel?.ort ?? halte.find((x) => x.ort && gleicherHalt(x, ziel))?.ort ?? null;
+	return inRichtung(fahrt, lauf, fahrt.ort, zielOrt) ? fahrt : null;
+}
+
 // Fehler der Quelle während einer Korrektur: Die Aktion sagt das, der Plan bleibt.
 export class QuelleFehler extends Error {}
 
-// Die Abrufe einer Korrektur: jeder über messen, jede Verbindungssuche zählt aufs Tagesbudget, höchstens max.
-// Antwortet die Quelle nicht, oder wären es mehr, wirft der Abruf QuelleFehler. q: die Funktionen aus quellen.js und
-// speicher.js; ziel: Zielhalt der Reise. rest: wie viele Abrufe noch gehen.
-export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel, max = KORREKTUR_ABRUFE_MAX) {
+// Die Abrufe einer Korrektur: jeder über messen, jede Verbindungssuche zählt aufs Tagesbudget, höchstens max, alle
+// zusammen höchstens fristMs. Antwortet die Quelle nicht, wären es mehr oder ist die Frist um, wirft der Abruf
+// QuelleFehler; die Frist bricht laufende Abrufe ab. q: die Funktionen aus quellen.js und speicher.js; ziel: Zielhalt
+// der Reise. rest: wie viele Abrufe noch gehen.
+export const KORREKTUR_FRIST_MS = 25_000;
+export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
+	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS} = {}) {
 	let rest = max;
+	const frist = AbortSignal.timeout(fristMs);
+	const um = new Promise((_, nein) => frist.addEventListener('abort', () => nein(new QuelleFehler('Zeitbudget der Korrektur um')), {once: true}));
+	um.catch(() => {});
 	const holen = async (fn, suche = false) => {
+		if (frist.aborted) throw new QuelleFehler('Zeitbudget der Korrektur um');
 		if (rest <= 0) throw new QuelleFehler('Zu viele Abrufe für eine Korrektur');
 		rest -= 1;
-		const r = await messen(fn);
-		if (suche) await suchenZaehlen(1);
-		if (!r.ok) throw new QuelleFehler(r.fehler ?? 'Quelle antwortet nicht');
-		return r.daten;
+		// Eine begonnene Suche zählt aufs Tagesbudget, auch wenn die Frist sie abbricht.
+		const gezaehlt = suche ? suchenZaehlen(1) : null;
+		try {
+			const r = await Promise.race([messen((signal) => fn(AbortSignal.any([signal, frist]))), um]);
+			if (!r.ok) throw new QuelleFehler(r.fehler ?? 'Quelle antwortet nicht');
+			return r.daten;
+		} finally {
+			await gezaehlt;
+		}
 	};
 	return {
 		get rest() { return rest; },

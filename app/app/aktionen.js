@@ -11,13 +11,13 @@ import {
 import {einladen, NAME_VERGEBEN} from '../lib/einladung.js';
 import * as passkey from '../lib/passkey.js';
 import * as push from '../lib/push.js';
-import {anlegen, ticketZuordnen} from '../lib/anlegen.js';
+import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
-	zurueckAnbieten, seitAm, einstiegIm, korrekturPlan, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, erlaubtFuer,
+	zurueckAnbieten, seitAm, imFenster, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, erlaubtFuer,
 	neuerAbschnitt, korrekturAntwort, bahnhofVerbindungen, verbindungKennung, haltEingabe,
 } from '../lib/woanders.js';
 import {messen, abfahrten, zuglauf, haltSuchen, verbindungen} from '../lib/quellen.js';
@@ -224,13 +224,14 @@ async function mitFahrt(quelle, reise, lage, fahrt, halt, lauf) {
 }
 
 // Der gemeinsame Schluss: speichern wie „Die nehme ich“ (Weiterverfolgung, Suchen verworfen), in einem Schreiben, damit
-// kein halber Plan stehen bleibt. Die gebuchte Verbindung bleibt; fehlt sie einer alten Reise, ist es der Plan bis
-// jetzt. Im Verlauf steht nur, was die Quelle lieferte, nie die Eingabe. Eine offene Rückfrage gilt als beantwortet.
+// kein halber Plan stehen bleibt, und nur, wenn sich die Reise seit der frischen Lage nicht geändert hat. Die gebuchte
+// Verbindung bleibt; fehlt sie einer alten Reise, ist es der Plan bis jetzt (gebuchteZuege). Im Verlauf steht nur, was
+// die Quelle lieferte, nie die Eingabe. Eine offene Rückfrage gilt als beantwortet. false: nichts geschrieben.
 async function korrigieren(id, reise, lage, neue, vermerk) {
 	const abschnitte = korrekturPlan(reise, lage, neue);
 	const zustand = {...reise.zustand, suchen: {}, verfolgt: weiterverfolgen(reise, lage)};
-	const planUrsprung = reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte;
-	await reiseAendern(id, {daten: {...datenVon(reise), abschnitte, planUrsprung}, zustand});
+	const daten = {...datenVon(reise), abschnitte, planUrsprung: gebuchteZuege(reise)};
+	if (await reiseAendern(id, {daten, zustand}, {nurFassung: reise.fassung}) == null) return false;
 	await vermerken(id, 'korrigiert', {...vermerk, zuege: neue.map((a) => a.zug), ankunft: neue.at(-1).planAn});
 	const antwort = korrekturAntwort(lage.frage, {plan: lage.plan, fragen: reise.zustand?.fragen}, abschnitte[abschnitte.length - neue.length]);
 	if (antwort) {
@@ -238,6 +239,7 @@ async function korrigieren(id, reise, lage, neue, vermerk) {
 		await vermerken(id, 'antwort', {schluessel: lage.frage.schluessel, zug: lage.frage.zug, antwort, korrigiert: true});
 	}
 	await neuRechnen(id);
+	return true;
 }
 
 // „Im Zug“: Felder zug, halt (Id des Einstiegs) und haltName. Erst unter den Zügen, die die App schon kennt, sonst live
@@ -253,19 +255,22 @@ export async function woandersZugAktion(id, formular) {
 	const {reise, lage} = frisch;
 	const jetzt = Date.now();
 
-	const bekannt = halt.name ? zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, bahnhof: halt.name}) : null;
-	const ergebnis = bekannt?.abschnitte?.length
+	const seit = seitAm(lage, halt, jetzt);
+	// Ein bekannter Zug zählt nur, wenn er im selben Fenster abfuhr wie die Abfahrten live; sonst wird live gesucht.
+	const gefunden = halt.name ? zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, bahnhof: halt.name}) : null;
+	const bekannt = gefunden?.abschnitte?.length && imFenster(gefunden.abschnitte[0], {seit, jetzt}) ? gefunden : null;
+	const ergebnis = bekannt
 		? {neue: bekannt.abschnitte.map(neuerAbschnitt), vermerk: {art: 'zug', zug: bekannt.abschnitte[0].zug, halt: bekannt.abschnitte[0].von.name}}
 		: await live(async () => {
 			const quelle = quelleFuer(reise);
-			const fahrten = await fahrtenSuchen(quelle, {eingabe, halt, ziel: reise.zielHalt, seit: seitAm(lage, halt, jetzt), jetzt});
+			const fahrten = await fahrtenSuchen(quelle, {eingabe, halt, ziel: reise.zielHalt, seit, jetzt});
 			if (!fahrten.length) return 'kein';
 			// Mehrere, oder eine, deren Richtung sich nicht prüfen ließ: Die Seite zeigt die Auswahl aus derselben Abfrage.
 			if (fahrten.length > 1 || !fahrten[0].geprueft) return 'wahl';
 			return mitFahrt(quelle, reise, lage, fahrten[0], halt, fahrten[0].lauf);
 		});
 	if (typeof ergebnis === 'string') redirect(woandersAdresse(id, {zug: eingabe, halt}, ergebnis));
-	await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk);
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(woandersAdresse(id, {zug: eingabe, halt}, 'fehler'));
 	redirect(`/reise/${id}`);
 }
 
@@ -286,18 +291,20 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 		const quelle = quelleFuer(reise);
 		const lauf = await quelle.zuglauf(fahrtId);
 		zug = zugEingabe(lauf.zug);
-		const h = lauf.halte[einstiegIm(lauf, {}, null, halt)];
-		if (!h || h.ausfall) return 'kein';
-		return mitFahrt(quelle, reise, lage, {zug: lauf.zug, tripId: fahrtId, planAb: h.planAb, ab: h.ab, ort: h.ort}, halt, lauf);
+		// Die Fahrt kommt vom Client: dieselben Regeln wie bei der Auswahl (Fenster, Richtung), ohne weiteren Abruf.
+		const jetzt = Date.now();
+		const fahrt = fahrtAmHalt(lauf, halt, {seit: seitAm(lage, halt, jetzt), jetzt, ziel: reise.zielHalt, tripId: fahrtId});
+		if (!fahrt) return 'kein';
+		return mitFahrt(quelle, reise, lage, fahrt, halt, lauf);
 	});
 	if (typeof ergebnis === 'string') redirect(woandersAdresse(id, {zug, halt}, ergebnis));
-	await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk);
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(woandersAdresse(id, {zug, halt}, 'fehler'));
 	redirect(`/reise/${id}`);
 }
 
 // „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofVerbindungen).
-// formular (als Formularaktion): kennung (verbindungKennung der angetippten) und haltName. Steht sie nicht mehr in der
-// Liste, zeigt die Seite die Liste neu.
+// formular (als Formularaktion): kennung (verbindungKennung der angetippten, Pflicht) und haltName. Steht sie nicht mehr
+// in der Liste, zeigt die Seite die Liste neu.
 export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
@@ -305,6 +312,8 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const kennung = formular?.get?.('kennung') ? String(formular.get('kennung')).slice(0, 1000) : null;
 	if (!halt || !Number.isInteger(n) || n < 0) redirect(woandersAdresse(id, {}, null));
 	const liste = `/reise/${id}/woanders?${new URLSearchParams({bahnhof: halt.id, ...(halt.name ? {name: halt.name} : {})})}`;
+	// Ohne Kennung lässt sich nicht prüfen, welche Verbindung angetippt wurde: nichts übernehmen.
+	if (!kennung) redirect(`${liste}&fehler=1`);
 	const frisch = await frischeLage(id, person);
 	if (frisch?.ende) redirect(`/reise/${id}`);
 	if (!frisch) redirect(`${liste}&fehler=1`);
@@ -313,14 +322,14 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const ergebnis = await live(async () => {
 		const jetzt = Date.now();
 		const gefunden = bahnhofVerbindungen(await quelleFuer(reise).verbindungen(halt.id, jetzt), jetzt);
-		const passt = (x) => Boolean(x) && (!kennung || verbindungKennung(x) === kennung);
-		const v = passt(gefunden[n]) ? gefunden[n] : kennung ? gefunden.find(passt) : null;
+		const passt = (x) => Boolean(x) && verbindungKennung(x) === kennung;
+		const v = passt(gefunden[n]) ? gefunden[n] : gefunden.find(passt);
 		if (!v) return 'weg';
 		return {neue: v.abschnitte.map(neuerAbschnitt), vermerk: {art: 'bahnhof', halt: v.abschnitte[0].von}};
 	});
 	if (ergebnis === 'fehler') redirect(`${liste}&fehler=1`);
 	if (typeof ergebnis === 'string') redirect(liste);
-	await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk);
+	if (!await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk)) redirect(`${liste}&fehler=1`);
 	redirect(`/reise/${id}`);
 }
 
