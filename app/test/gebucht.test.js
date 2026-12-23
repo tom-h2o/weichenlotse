@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, gebuchtLage} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
-import {gebuchtFortfuehren, suchPunkt} from '../lib/gebucht.js';
+import {gebuchtFortfuehren, suchPunkt, GNADENFRIST_MIN} from '../lib/gebucht.js';
 
 // Gebucht: ICE 105 Stuttgart → Ulm (14:02–14:58), Umstieg 6 min, RE 4 Ulm → Biberach → Friedrichshafen (15:04–16:18).
 const T = (h, m) => new Date(Date.UTC(2027, 1, 3, h, m)).toISOString();
@@ -259,4 +259,57 @@ test('ohne Lage: Züge aus dem gebuchten Plan laut Fahrplan, kein Absturz', () =
 	// Ohne planUrsprung (alte Reise): die Abschnitte sind die gebuchte Fahrt.
 	const alt = {...reise(), planUrsprung: undefined};
 	assert.equal(gebuchtFortfuehren(null, {reise: alt, lage: null, antworten: {}, jetzt: um(14, 0)}).abweichung, -1);
+});
+
+test('eine Runde ohne Zuglauf, dann kommen Daten zurück: Bruchstelle gefunden', () => {
+	const vorher = ohneWechsel(12, um(14, 30));
+	// Die Quelle antwortet nicht: Es gilt das zuletzt Bekannte, nichts steht fest.
+	const ohne = fortfuehren(vorher, reise(), [null, null], null, um(15, 6));
+	assert.equal(ohne.zuege[0].an, T(15, 10));
+	assert.equal(ohne.zuege[0].quelleAn, 'transitous');
+	assert.equal(ohne.umstiege[0].fest, false);
+	assert.equal(ohne.bruch.offen, true);
+	const zurueck = ohneWechsel(12, um(15, 15), {vorher: ohne});
+	assert.deepEqual(zurueck.bruch, {index: 1, art: 'umstieg', bahnhof: {id: U.id, name: U.name}, ab: T(15, 10), offen: false});
+	// Fehlt der Zuglauf des ICE schon in der ersten Runde, steht seine Fahrplanankunft nicht fest.
+	const erst = fortfuehren(null, reise(), [null, laufRe4()], null, um(15, 6));
+	assert.equal(erst.zuege[0].quelleAn, 'fahrplan');
+	assert.equal(erst.zuege[0].fest, false);
+	assert.equal(erst.umstiege[0].gehalten, null);
+	assert.equal(ohneWechsel(12, um(15, 15), {vorher: erst}).bruch.offen, false);
+});
+
+test('Zug ohne Echtzeit steht nach der Gnadenfrist von 60 min fest', () => {
+	assert.equal(GNADENFRIST_MIN, 60);
+	const ohneEchtzeit = (jetzt, vorher = null) => fortfuehren(vorher, reise(), [laufIce(0, {echtzeit: false}), laufRe4()], null, jetzt);
+	const frueh = ohneEchtzeit(um(15, 30));
+	assert.equal(frueh.zuege[0].quelleAn, 'fahrplan');
+	assert.equal(frueh.zuege[0].fest, false);
+	assert.equal(frueh.umstiege[0].fest, false);
+	assert.equal(frueh.umstiege[0].gehalten, null);
+	const spaet = ohneEchtzeit(um(15, 58), frueh);
+	assert.equal(spaet.zuege[0].fest, true);
+	assert.equal(spaet.umstiege[0].fest, true);
+	assert.equal(spaet.umstiege[0].gehalten, true);
+	// Hat der Zug irgendwo Echtzeit, hilft die Gnadenfrist einer Fahrplanzeit nicht.
+	const teil = laufIce(0);
+	teil.halte[1] = {...teil.halte[1], echtzeit: false};
+	teil.halte[0] = {...teil.halte[0], echtzeit: true};
+	teil.echtzeit = false;
+	assert.equal(fortfuehren(null, reise(), [teil, laufRe4()], null, um(17, 0)).zuege[0].fest, false);
+});
+
+test('eine Abfahrt laut Fahrplan wird nicht festgehalten', () => {
+	// Der RE 4 hat noch keine Echtzeit: Der Umstieg steht nicht fest, seine Abfahrt bleibt offen.
+	const re4 = laufRe4(0, {mehr: {echtzeit: false}});
+	const vorher = inUlm(0, um(15, 15), {re4});
+	assert.equal(vorher.zuege[0].fest, true);
+	assert.equal(vorher.zuege[1].quelleAb, 'fahrplan');
+	assert.equal(vorher.umstiege[0].fest, false);
+	assert.equal(vorher.umstiege[0].gehalten, null);
+	// Dann meldet die Quelle: Er fuhr mit +9.
+	const e = inUlm(0, um(15, 20), {vorher, re4: laufRe4(9)});
+	assert.equal(e.zuege[1].ab, T(15, 13));
+	assert.equal(e.umstiege[0].istMin, 15);
+	assert.equal(e.umstiege[0].fest, true);
 });
