@@ -291,12 +291,51 @@ test('Zug ohne Echtzeit steht nach der Gnadenfrist von 60 min fest', () => {
 	assert.equal(spaet.zuege[0].fest, true);
 	assert.equal(spaet.umstiege[0].fest, true);
 	assert.equal(spaet.umstiege[0].gehalten, true);
-	// Hat der Zug irgendwo Echtzeit, hilft die Gnadenfrist einer Fahrplanzeit nicht.
+});
+
+test('echte Abfahrt, Ankunft nur laut Fahrplan: Umstieg steht nach der Gnadenfrist fest', () => {
 	const teil = laufIce(0);
-	teil.halte[1] = {...teil.halte[1], echtzeit: false};
 	teil.halte[0] = {...teil.halte[0], echtzeit: true};
+	teil.halte[1] = {...teil.halte[1], echtzeit: false};
 	teil.echtzeit = false;
-	assert.equal(fortfuehren(null, reise(), [teil, laufRe4()], null, um(17, 0)).zuege[0].fest, false);
+	const runde = (jetzt, vorher = null) => fortfuehren(vorher, reise(), [teil, laufRe4()], null, jetzt);
+	const frueh = runde(um(15, 57));
+	assert.deepEqual([frueh.zuege[0].quelleAb, frueh.zuege[0].quelleAn], ['transitous', 'fahrplan']);
+	assert.equal(frueh.zuege[0].fest, false);
+	assert.equal(frueh.umstiege[0].fest, false);
+	const spaet = runde(um(15, 58), frueh);
+	assert.equal(spaet.zuege[0].fest, true);
+	assert.equal(spaet.umstiege[0].fest, true);
+	assert.equal(spaet.umstiege[0].gehalten, true);
+});
+
+test('eine Vorhersage aus einer früheren Runde steht nicht fest: Ankunft pünktlich vorhergesagt, dann +12', () => {
+	// 14:30: Der ICE soll pünktlich kommen. 15:06: kein Zuglauf. 15:15: Er kam mit +12.
+	const vorhersage = ohneWechsel(0, um(14, 30));
+	const ohne = fortfuehren(vorhersage, reise(), [null, null], null, um(15, 6));
+	assert.equal(ohne.zuege[0].an, T(14, 58));
+	assert.equal(ohne.zuege[0].fest, false);
+	assert.equal(ohne.umstiege[0].fest, false);
+	assert.equal(ohne.umstiege[0].gehalten, null);
+	// Ebenso ein Zuglauf, der die Echtzeit verloren hat.
+	const ohneEchtzeit = fortfuehren(vorhersage, reise(), [laufIce(0, {echtzeit: false}), laufRe4()], null, um(15, 6));
+	assert.equal(ohneEchtzeit.zuege[0].fest, false);
+	const e = ohneWechsel(12, um(15, 15), {vorher: ohne});
+	assert.deepEqual(e.bruch, {index: 1, art: 'umstieg', bahnhof: {id: U.id, name: U.name}, ab: T(15, 10), offen: false});
+	assert.equal(e.umstiege[0].gehalten, false);
+	assert.equal(ohneWechsel(12, um(15, 15), {vorher: ohneEchtzeit}).bruch.offen, false);
+});
+
+test('eine Vorhersage der Abfahrt steht nicht fest: Zuglauf des RE 4 fehlt, später +9', () => {
+	const vorhersage = ohneWechsel(5, um(14, 30));
+	const ohne = fortfuehren(vorhersage, reise(), [laufIce(5), null], null, um(15, 6));
+	assert.equal(ohne.zuege[0].fest, true);
+	assert.equal(ohne.zuege[1].ab, T(15, 4));
+	assert.equal(ohne.umstiege[0].fest, false);
+	const e = ohneWechsel(5, um(15, 20), {vorher: ohne, re4: laufRe4(9)});
+	assert.equal(e.zuege[1].ab, T(15, 13));
+	assert.equal(e.umstiege[0].istMin, 10);
+	assert.equal(e.umstiege[0].fest, true);
 });
 
 test('eine Abfahrt laut Fahrplan wird nicht festgehalten', () => {

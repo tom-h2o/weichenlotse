@@ -27,32 +27,36 @@ function zugVon(p) {
 	};
 }
 
-// Hat ein Zug gar keine Echtzeit, steht seine Zeit so lange nach dem Fahrplan fest: Dann kommt nichts Besseres mehr.
+// Ist eine Zeit nicht in dieser Runde als echt bestätigt, steht sie so lange danach fest: Dann kommt nichts Besseres mehr.
 export const GNADENFRIST_MIN = 60;
-// Eine Zeit steht fest, wenn sie vorbei ist und aus echten Daten stammt (Bahn, Transitous, geschätzt). Ein Fahrplanwert
-// nur, wenn der Zug gar keine Echtzeit hat, und erst nach der Gnadenfrist.
-function zeitFest(z, zeit, quelle, jetzt) {
-	if (echt(quelle)) return ms(zeit) <= jetzt;
-	return !echt(z.quelleAb) && !echt(z.quelleAn) && ms(zeit) + GNADENFRIST_MIN * 60000 <= jetzt;
-}
-const abFest = (z, jetzt) => zeitFest(z, z.ab, z.quelleAb, jetzt);
-// Ein Zug steht fest, wenn seine Ankunft feststeht. Einen Ausfall (ausfall, haltFehlt, ersatz) kennt der Eintrag nur aus
-// einer Meldung der Quelle: Er steht fest, wenn die Zeit am Ersatzhalt bzw. am Einstieg vorbei ist.
-const zugFest = (z, jetzt) => z.ausfall || z.haltFehlt ? ms(z.ersatz?.an ?? z.ab) <= jetzt : zeitFest(z, z.an, z.quelleAn, jetzt);
+const nachFrist = (zeit, jetzt) => ms(zeit) + GNADENFRIST_MIN * 60000 <= jetzt;
 
 // Der Zug dieser Runde, mit dem, was schon feststeht. Ein fester Zug bleibt ganz, wie er war. daten: Die Runde hatte
 // einen Zuglauf mit Ein- und Ausstieg; ohne ihn gilt das zuletzt Bekannte, ein gemeldeter Ausfall kommt hinzu.
 // abGehalten: Der Umstieg in ihn steht fest, damit auch seine Abfahrt, nach der er beurteilt wurde. Sonst bleibt eine
 // Zeit, die schon vorbei war und aus echten Daten stammte, wenn die Quelle später nur noch den Fahrplan kennt
 // (Transitous verliert die Echtzeit Stunden später oft).
+// Fest wird eine Zeit nur durch die Quelle dieser Runde: echt (Bahn, Transitous, geschätzt) und schon vorbei. Eine
+// behaltene Zeit aus früheren Runden kann eine Vorhersage gewesen sein; sie steht erst nach der Gnadenfrist fest.
+// Ein Ausfall (ausfall, haltFehlt, ersatz) steht fest, wenn die Quelle dieser Runde ihn meldet und die Zeit am
+// Ersatzhalt bzw. am Einstieg vorbei ist, sonst ebenso nach der Gnadenfrist.
+// Gibt den Zug und abFest zurück: ob seine Abfahrt feststeht, nach der der Umstieg in ihn beurteilt wird.
 function zugFortfuehren(alt, neu, daten, abGehalten, jetzt) {
-	if (!gleicherZug(alt, neu)) return {...neu, fest: zugFest(neu, jetzt)};
-	if (alt.fest) return alt;
-	const z = daten ? {...neu}
+	const gleich = gleicherZug(alt, neu);
+	if (gleich && alt.fest) return {zug: alt, abFest: true};
+	const z = !gleich || daten ? {...neu}
 		: {...alt, ausfall: alt.ausfall || neu.ausfall, haltFehlt: alt.haltFehlt || neu.haltFehlt, ersatz: alt.ersatz ?? neu.ersatz};
-	if (abGehalten || (!echt(z.quelleAb) && echt(alt.quelleAb) && ms(alt.ab) <= jetzt)) Object.assign(z, {ab: alt.ab, quelleAb: alt.quelleAb});
-	if (!echt(z.quelleAn) && echt(alt.quelleAn) && ms(alt.an) <= jetzt) Object.assign(z, {an: alt.an, quelleAn: alt.quelleAn});
-	return {...z, fest: zugFest(z, jetzt)};
+	if (gleich) {
+		if (abGehalten || (!echt(z.quelleAb) && echt(alt.quelleAb) && ms(alt.ab) <= jetzt)) Object.assign(z, {ab: alt.ab, quelleAb: alt.quelleAb});
+		if (!echt(z.quelleAn) && echt(alt.quelleAn) && ms(alt.an) <= jetzt) Object.assign(z, {an: alt.an, quelleAn: alt.quelleAn});
+	}
+	const bestaetigt = (zeit, quelle) => daten && echt(quelle) && ms(zeit) <= jetzt;
+	let fest;
+	if (z.ausfall || z.haltFehlt) {
+		const zeit = z.ersatz?.an ?? z.ab;
+		fest = ((neu.ausfall || neu.haltFehlt) && ms(zeit) <= jetzt) || nachFrist(zeit, jetzt);
+	} else fest = bestaetigt(neu.an, neu.quelleAn) || nachFrist(z.an, jetzt);
+	return {zug: {...z, fest}, abFest: fest || bestaetigt(neu.ab, neu.quelleAb) || nachFrist(z.ab, jetzt)};
 }
 
 // Der erste gebuchte Abschnitt, an dem die Fahrt nicht weitergegangen wäre. Offen, solange es nicht feststeht. Sie folgt
@@ -80,9 +84,10 @@ function bruchstelle(zuege, umstiege, jetzt) {
 // antworten: {frageSchluessel: 'ja' | 'nein' | 'anders'} – „anders“ („Anderer Zug …“) steht in zustand.antworten als
 // „nein“ und muss vom Aufrufer aus dem Protokoll (Vermerk „antwort“ mit anders) kommen. Antworten zählen nur für
 // Umstiege vor dem ersten Wechsel: „ja“ hält, „nein“ reißt, „anders“ lässt die Daten entscheiden.
-// Das Urteil bleibt, wo es fällt: Ein Zug steht fest, wenn er nach echten Daten angekommen ist (bzw. sein gemeldeter
-// Ausfall vorbei ist), ein Umstieg, wenn der ankommende Zug angekommen und der abfahrende abgefahren ist (zeitFest). Was feststeht (fest: true), ändert
-// spätere Daten nicht mehr; nur eine Antwort auf die Rückfrage schlägt auch dann die Daten. Die Bruchstelle folgt aus
+// Das Urteil bleibt, wo es fällt: Ein Zug steht fest, wenn die Quelle dieser Runde seine Ankunft als echt und vorbei
+// bestätigt (bzw. seinen Ausfall meldet und dessen Zeit vorbei ist), sonst nach der Gnadenfrist (zugFortfuehren). Ein
+// Umstieg steht fest, wenn der ankommende Zug feststeht und die Abfahrt des nächsten ebenso. Was feststeht (fest: true),
+// ändert spätere Daten nicht mehr; nur eine Antwort auf die Rückfrage schlägt auch dann die Daten. Die Bruchstelle folgt aus
 // diesen Zeilen: Eine offene verschwindet, wenn die Daten besser werden, eine feste bleibt.
 export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt}) {
 	if (vorher?.fertig) return vorher;
@@ -92,7 +97,8 @@ export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt})
 	const roh = quelle?.length === ursprung.length ? quelle : ursprung;
 	const alt = vorher?.zuege?.length === roh.length ? vorher : null;
 	const umstiegWarFest = (i) => Boolean(alt?.umstiege?.[i]?.fest && gleicherZug(alt.zuege[i], roh[i]) && gleicherZug(alt.zuege[i + 1], roh[i + 1]));
-	const zuege = roh.map((p, i) => zugFortfuehren(alt?.zuege[i], zugVon(p), Boolean(p.gefunden), i > 0 && umstiegWarFest(i - 1), jetzt));
+	const stand = roh.map((p, i) => zugFortfuehren(alt?.zuege[i], zugVon(p), Boolean(p.gefunden), i > 0 && umstiegWarFest(i - 1), jetzt));
+	const zuege = stand.map((x) => x.zug);
 
 	const zaehlt = (i) => abweichung < 0 || i < abweichung;
 	const umstiege = zuege.slice(0, -1).map((p, i) => {
@@ -103,7 +109,7 @@ export function gebuchtFortfuehren(vorher, {reise, lage, antworten = {}, jetzt})
 		// Endet der Anschluss erst unterwegs, fährt er hier ab: Der Umstieg zählt nach seinem Puffer.
 		const u = umstiegLage(p, n.ersatz ? {...n, ausfall: false} : n, jetzt, 0, antwort);
 		// Fest, wenn beide Seiten feststehen, nach denen er beurteilt wird: die Ankunft davor und die Abfahrt danach.
-		const fest = p.fest && abFest(n, jetzt);
+		const fest = p.fest && stand[i + 1].abFest;
 		return {
 			bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, p.planAn), istMin: u.pufferMin, stufe: u.stufeOhneTrend,
 			gehalten: antwort ? antwort === 'ja' : fest ? u.stufeOhneTrend !== 'nicht_erreichbar' : null,
