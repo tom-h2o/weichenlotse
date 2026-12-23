@@ -17,7 +17,7 @@ import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
-	zurueckAnbieten, seitAm, imFenster, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
+	zurueckAnbieten, seitAm, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
 	neuerAbschnitt, korrekturAntwort, bahnhofSuche, verbindungKennung, haltEingabe,
 } from '../lib/woanders.js';
 import {quelleFuer, live} from '../lib/woanders-quelle.js';
@@ -137,8 +137,9 @@ export async function antwortAktion(id, schluessel, formular) {
 
 // Anderer Zug, eingetippt: gilt wie „Anderer Zug …“ als „Nein“. Nach dem Neurechnen wird der Zug unter den
 // Verbindungen ab dem Bahnhof der Frage gesucht; ein Treffer wird übernommen wie mit „Die nehme ich“, auch ein
-// nicht erlaubter. Sonst geht es zu den Alternativen, mit der Eingabe für den Satz darüber. Die Eingabe wird
-// nicht gespeichert. Ist sie der gefragte Zug selbst, gilt sie als „Ja, drin“.
+// nicht erlaubter. Dabei gilt die Regel von „Ich bin woanders“ (Fenster ab seitAm am Bahnhof): Passen mehrere, zeigt
+// dessen Seite die Auswahl. Ohne Treffer geht es zu den Alternativen, mit der Eingabe für den Satz darüber. Die Eingabe
+// wird nicht gespeichert. Ist sie der gefragte Zug selbst, gilt sie als „Ja, drin“.
 export async function zugEintippenAktion(id, schluessel, formular) {
 	const person = await verlangt();
 	let reise = await reiseLaden(id, person);
@@ -162,7 +163,14 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 	reise = await reiseLaden(id, person);
 	if (!reise) redirect(`/reise/${id}`);
 	const bahnhof = folge.frage.bahnhof?.name ?? folge.frage.bahnhof;
-	const option = zugFinden(lage, eingabe, Date.now(), {suchen: reise.zustand?.suchen, suchenVorher, bahnhof, schluessel});
+	const jetzt = Date.now();
+	const fenster = {seit: seitAm(lage, {name: bahnhof}, jetzt), spaeter: true};
+	const option = zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, suchenVorher, bahnhof, schluessel, fenster});
+	if (option?.mehrere) {
+		// Die Auswahl öffnet als volle Seite. „Zurück“ soll die Reise ohne die beantwortete Frage zeigen.
+		revalidatePath(`/reise/${id}`);
+		redirect(woandersAdresse(id, {zug: eingabe, halt: option.mehrere[0].abschnitte[0].von}, 'wahl'));
+	}
 	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
 	await option_uebernehmen(id, reise, lage, option);
 	redirect(`/reise/${id}`);
@@ -252,8 +260,8 @@ export async function woandersZugAktion(id, formular) {
 
 	const seit = seitAm(lage, halt, jetzt);
 	// Ein bekannter Zug zählt nur, wenn er im selben Fenster abfuhr wie die Abfahrten live; sonst wird live gesucht.
-	const gefunden = halt.name ? zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, bahnhof: halt.name}) : null;
-	const bekannt = gefunden?.abschnitte?.length && imFenster(gefunden.abschnitte[0], {seit, jetzt}) ? gefunden : null;
+	const bekannt = halt.name ? zugFinden(lage, eingabe, jetzt, {suchen: reise.zustand?.suchen, bahnhof: halt.name, fenster: {seit}}) : null;
+	if (bekannt?.mehrere) weiter(woandersAdresse(id, {zug: eingabe, halt}, 'wahl'));
 	const ergebnis = bekannt
 		? {neue: bekannt.abschnitte.map(neuerAbschnitt), vermerk: {art: 'zug', zug: bekannt.abschnitte[0].zug, halt: bekannt.abschnitte[0].von.name}}
 		: await live(async () => {

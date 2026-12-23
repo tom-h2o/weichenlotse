@@ -1,10 +1,10 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
-import {zugSchluessel, frageSchluessel} from './rueckfrage.js';
+import {zugSchluessel, frageSchluessel, FENSTER_VOR_MIN} from './rueckfrage.js';
 import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL} from './lage.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
-export const FENSTER_VOR_MIN = 10;
+export {FENSTER_VOR_MIN};
 export const FENSTER_MAX_ZURUECK_MIN = 180;
 // So nah am Einstieg muss ein Halt des Zuglaufs liegen, damit seine Planabfahrt ihn ausweist.
 const EINSTIEG_NAH_KM = 1;

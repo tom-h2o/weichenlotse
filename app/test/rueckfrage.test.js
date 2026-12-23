@@ -346,15 +346,49 @@ const lageMitZuegen = {
 
 test('zugFinden: Schreibweise egal, Nummer in Klammern trifft auch', () => {
 	const id = (eingabe, t = um(138)) => zugFinden(lageMitZuegen, eingabe, t)?.id ?? null;
-	for (const e of ['re 4', 'RE4', '26414', ' RE 4 ']) assert.equal(id(e), 'a@Bahnhof C', e);
+	assert.equal(id('26414'), 'a@Bahnhof C');
+	for (const e of ['re 4', 'RE4', ' RE 4 ']) assert.equal(zugFinden(lageMitZuegen, e, um(138)).mehrere[0].id, 'a@Bahnhof C', e);
 	assert.equal(id('ice654'), 'b@Bahnhof C');
 	assert.equal(id('ICE 654'), 'b@Bahnhof C');
 	assert.equal(id('26416'), 'c@Bahnhof C');
 });
 
-test('zugFinden: bei zwei gleichnamigen der mit der Abfahrt am nächsten an jetzt', () => {
-	assert.equal(zugFinden(lageMitZuegen, 'RE 4', um(195)).id, 'c@Bahnhof C');
-	assert.equal(zugFinden(lageMitZuegen, 'RE 4', um(160)).id, 'a@Bahnhof C');
+// Fenster am Bahnhof der Frage: ab seit (bis jetzt + 10 min).
+const fenster = (seit, mehr = {}) => ({seit: um(seit), ...mehr});
+const zuege = (r) => r?.mehrere?.map((o) => o.id) ?? r?.id ?? null;
+
+test('zugFinden: mehrere gleichnamige (RE 4 im Takt): zur Wahl, nach Abfahrt sortiert, nicht der nächste an jetzt', () => {
+	assert.deepEqual(zuege(zugFinden(lageMitZuegen, 'RE 4', um(195))), ['a@Bahnhof C', 'c@Bahnhof C']);
+	assert.deepEqual(zuege(zugFinden(lageMitZuegen, 'RE 4', um(195), {fenster: fenster(105)})), ['a@Bahnhof C', 'c@Bahnhof C']);
+});
+
+test('zugFinden: im Fenster am Bahnhof zählt nur, was dort bis jetzt + 10 min abfuhr', () => {
+	const finde = (seit, t, mehr) => zuege(zugFinden(lageMitZuegen, 'RE 4', um(t), {fenster: fenster(seit, mehr)}));
+	// Der spätere (200) fährt erst in mehr als 10 min: nur der frühere.
+	assert.equal(finde(100, 150), 'a@Bahnhof C');
+	// Der frühere (140) fuhr vor „seit“: nur der spätere.
+	assert.equal(finde(150, 195), 'c@Bahnhof C');
+	// Die Grenzen zählen mit.
+	assert.deepEqual(finde(140, 190), ['a@Bahnhof C', 'c@Bahnhof C']);
+	// Keiner im Fenster.
+	assert.equal(finde(100, 120), null);
+	assert.equal(finde(201, 260), null);
+});
+
+test('zugFinden: passt keiner ins Fenster, mit spaeter der nächste, der erst noch fährt', () => {
+	const finde = (eingabe, seit, t) => zuege(zugFinden(lageMitZuegen, eingabe, um(t), {fenster: fenster(seit, {spaeter: true})}));
+	assert.equal(finde('RE 4', 30, 120), 'a@Bahnhof C');
+	assert.equal(finde('RB 7', 48, 138), 'd@Bahnhof C');
+	// Ein früherer als das Fenster wird dadurch nicht wieder gefunden.
+	assert.equal(finde('RE 4', 201, 260), null);
+	// Gibt es einen im Fenster, zählen die späteren nicht.
+	assert.equal(finde('RE 4', 100, 150), 'a@Bahnhof C');
+});
+
+test('zugFinden: derselbe Zug mit zwei Weiterfahrten ist ein Treffer, die erste Option', () => {
+	const o = opt('RE 4', 140, 'a');
+	const zweite = {...o, id: 'a+x@Bahnhof C', abschnitte: [...o.abschnitte, {...o.abschnitte[0], zug: 'RB 1', tripId: 'x'}]};
+	assert.equal(zugFinden({alternativen: [o], weitere: [zweite]}, 'RE 4', um(150), {fenster: fenster(60)}), o);
 });
 
 test('zugFinden: Weitere und nicht erlaubte treffen auch, sonst null', () => {
