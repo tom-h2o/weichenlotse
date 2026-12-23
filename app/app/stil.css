@@ -199,6 +199,20 @@ details.ticket > summary { font-weight: 600; min-height: 44px; display: flex; al
 details.ticket > summary::before { content: '▸'; }
 details.ticket[open] > summary::before { content: '▾'; }
 
+/* Rückblick: was die App angezeigt hat, eingeklappt; je Wechsel Uhrzeit und Kopfwort, darunter leise die Änderungen. */
+details.karte.angezeigt { padding-top: .35rem; padding-bottom: .35rem; }
+details.karte.angezeigt[open] { padding-bottom: 1rem; }
+details.angezeigt > summary { text-wrap: balance; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+details.angezeigt > summary::before { content: '▸'; }
+details.angezeigt[open] > summary::before { content: '▾'; }
+.angezeigt ol { list-style: none; margin: 0; padding: 0; }
+.angezeigt li { padding: .55rem 0; border-top: 1px solid var(--linie); }
+.angezeigt .kopfzeile { display: flex; gap: .6rem; align-items: baseline; }
+.angezeigt .wann { flex: none; min-width: 2.9rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.angezeigt .ampel { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 12px; }
+.angezeigt .unten { margin: .2rem 0 0 3.5rem; color: var(--leise); font-size: .85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.angezeigt p { margin: .5rem 0 0; }
+
 .ampel { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
 .ampel.sicher { background: var(--sicher-grund); color: var(--sicher); }
 .ampel.knapp { background: var(--knapp-grund); color: var(--knapp); }

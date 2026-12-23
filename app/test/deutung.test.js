@@ -4,7 +4,7 @@ import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr, ortszeit} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
 	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
-	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen} from '../lib/deutung.js';
+	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -584,6 +584,30 @@ test('anzeigeWechsel: Kopfwort wie auf der Seite, auch der Schritt von gefährde
 	assert.equal(anzeigeWechsel([{...ruhig, ticket: {zustand: 'eigene'}}])[0].ticket, 'pruefen');
 	// Ohne Plan (sehr alte Zeile): keine Ausnahme, Farbe aus der Ampel.
 	assert.deepEqual(anzeigeWechsel([{zeit: z(30), ankunft: {erwartet: z(180), ampel: 'knapp'}}])[0].kopf, {text: null, farbe: 'knapp'});
+});
+
+const wechsel = (mehr = {}) => ({zeit: z(30), erwartet: z(180), abweichungMin: 0, zugVersp: 0, zug: 'ICE 1', kopf: {text: 'Anschluss sicher', farbe: 'sicher'}, ticket: 'gilt', ...mehr});
+
+test('wechselZeilen: die erste Zeile zeigt alles, was vorhanden ist', () => {
+	assert.deepEqual(wechselZeilen([wechsel()]), [{zeit: z(30), kopf: {text: 'Anschluss sicher', farbe: 'sicher'}, unten: [`Ankunft ${uhr(z(180))} (±0)`, 'ICE 1 ±0', 'Zugbindung gilt']}]);
+	// Fehlendes bleibt weg.
+	assert.deepEqual(wechselZeilen([wechsel({erwartet: null, abweichungMin: null, zugVersp: null, ticket: null})])[0].unten, []);
+});
+
+test('wechselZeilen: darunter nur, was sich zur Zeile davor geändert hat', () => {
+	const unten = (mehr) => wechselZeilen([wechsel(), wechsel({zeit: z(35), ...mehr})])[1].unten;
+	assert.deepEqual(unten({erwartet: z(194), abweichungMin: 14}), [`Ankunft ${uhr(z(194))} (+14)`]);
+	assert.deepEqual(unten({ticket: 'aufgehoben'}), ['Zugbindung aufgehoben']);
+	assert.deepEqual(unten({zugVersp: 9}), ['ICE 1 +9']);
+	assert.deepEqual(unten({zug: 'RE 2'}), ['RE 2 ±0']);
+	assert.deepEqual(unten({kopf: {text: 'Anschluss in Fulda knapp', farbe: 'knapp'}}), []);
+	// Eine Ankunft, die es nicht mehr gibt, heißt „offen“.
+	assert.deepEqual(unten({erwartet: null, abweichungMin: null}), ['Ankunft offen']);
+});
+
+test('wechselZeilen: leere Liste; der Titel zählt die Wechsel', () => {
+	assert.deepEqual(wechselZeilen([]), []);
+	assert.equal(anzeigeTitel(3), 'Was die App angezeigt hat · 3 Wechsel');
 });
 
 test('suchpauseText: von wann die Alternativen sind und ab wann wieder gesucht wird', () => {

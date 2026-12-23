@@ -11,16 +11,15 @@ import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {spaeterText, Versatz} from '../../../teile.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
-import {anzeigeWechsel, versatz, woandersVerlauf, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
+import {anzeigeWechsel, wechselZeilen, anzeigeTitel, TICKET_WORT, woandersVerlauf, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
-const TICKET = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
 const ART = {
 	'ticket-zugeordnet': () => 'Ticket zugeordnet',
-	ticket: (d) => `Zugbindung: ${TICKET[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
+	ticket: (d) => `Zugbindung: ${TICKET_WORT[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
 	handschalter: (d) => d.an ? 'Von Hand eingetragen: laut Bahn aufgehoben' : 'Handschalter zurückgenommen',
 	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
@@ -166,7 +165,7 @@ export default async function Rueckblick({params}) {
 	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte, ziel: reise.ziel});
 
 	// Nur die Zeilen, in denen sich die Anzeige geändert hat; mit dem Kopfwort der Reiseseite.
-	const wechsel = anzeigeWechsel(lagen);
+	const wechsel = wechselZeilen(anzeigeWechsel(lagen));
 	const ankunft = reise.zustand.ankunft ?? null;
 	const geld = entschaedigung({reise, plan: letzte?.lage?.plan, ankunft, dticket});
 	const verfolgt = andereOptionen(reise.zustand.verfolgt);
@@ -242,27 +241,24 @@ export default async function Rueckblick({params}) {
 				)}
 			</div>
 
-			<h2>Was die App angezeigt hat</h2>
-			<div className="karte">
+			<details className="karte angezeigt">
+				<summary>{anzeigeTitel(wechsel.length)}</summary>
 				{!wechsel.length && <span className="leise">Noch keine Runde gerechnet.</span>}
 				{wechsel.length > 0 && (
-					<table>
-						<thead><tr><th>Uhrzeit</th><th>Ankunft</th><th>Zug</th><th>Anschluss</th><th>Zugbindung</th></tr></thead>
-						<tbody>
-							{wechsel.map((l, i) => (
-								<tr key={i}>
-									<td>{uhr(l.zeit)}</td>
-									<td>{l.erwartet ? <>{uhr(l.erwartet)} <span className="leise">({versatz(l.abweichungMin)})</span></> : 'offen'}</td>
-									<td>{l.zugVersp != null ? <>{versatz(l.zugVersp)}<br /><span className="leise">{l.zug}</span></> : ''}</td>
-									<td>{l.kopf.text ? <span className={`ampel ${l.kopf.farbe}`}>{l.kopf.text}</span> : ''}</td>
-									<td>{TICKET[l.ticket] ?? ''}</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
+					<ol>
+						{wechsel.map((w, i) => (
+							<li key={i}>
+								<div className="kopfzeile">
+									<span className="wann">{uhr(w.zeit)}</span>
+									{w.kopf.text && <span className={`ampel ${w.kopf.farbe}`}>{w.kopf.text}</span>}
+								</div>
+								{w.unten.length > 0 && <div className="unten">{w.unten.join(' · ')}</div>}
+							</li>
+						))}
+					</ol>
 				)}
 				{lagen.length > 0 && <p className="leise">{lagen.length} {lagen.length === 1 ? 'Runde' : 'Runden'} gerechnet, gezeigt sind nur die Wechsel.</p>}
-			</div>
+			</details>
 			<ReiseLoeschen id={id} />
 			<Leiste aktiv="reisen" />
 		</>

@@ -521,6 +521,26 @@ export function anzeigeWechsel(lagen) {
 	});
 }
 
+// Die Zugbindung in einem Wort, nach ticketZustand.
+export const TICKET_WORT = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
+
+export const anzeigeTitel = (anzahl) => `Was die App angezeigt hat · ${anzahl} Wechsel`;
+
+// Je Wechsel aus anzeigeWechsel: Uhrzeit, Kopfwort und darunter nur, was sich zur Zeile davor geändert hat.
+// Die erste Zeile zeigt alles, was vorhanden ist.
+export function wechselZeilen(wechsel) {
+	return wechsel.map((w, i) => {
+		const v = wechsel[i - 1];
+		const unten = [];
+		if (v ? uhr(v.erwartet) !== uhr(w.erwartet) : w.erwartet) {
+			unten.push(!w.erwartet ? 'Ankunft offen' : `Ankunft ${uhr(w.erwartet)}${w.abweichungMin != null ? ` (${versatz(w.abweichungMin)})` : ''}`);
+		}
+		if (w.zugVersp != null && (!v || v.zugVersp !== w.zugVersp || v.zug !== w.zug)) unten.push(`${w.zug ?? 'Zug'} ${versatz(w.zugVersp)}`);
+		if (TICKET_WORT[w.ticket] && v?.ticket !== w.ticket) unten.push(`Zugbindung ${TICKET_WORT[w.ticket]}`);
+		return {zeit: w.zeit, kopf: w.kopf, unten};
+	});
+}
+
 // Der Hinweis, wenn das Tageskontingent der Verbindungssuche aufgebraucht ist: von wann die gezeigten Alternativen sind
 // und ab wann wieder gesucht wird. null, solange gesucht wird.
 export function suchpauseText(lage) {
