@@ -95,7 +95,10 @@ const halt = (p) => ({
 	ausfall: Boolean(p.cancelled),
 	// Ohne Angabe gilt, was der Zug als Ganzes hat; NO_RT_DATA heißt: an diesem Halt nur Fahrplan.
 	echtzeit: echtzeitAmHalt(p),
+	ort: ortVon(p),
 });
+
+const ortVon = (p) => p.lat != null && p.lon != null ? `${p.lat},${p.lon}` : null;
 
 const abschnitt = (l) => ({
 	zug: l.displayName ?? l.routeShortName ?? null,
@@ -135,6 +138,37 @@ export async function zuglauf(tripId, signal) {
 	const l = (roh.legs || []).find((x) => x.tripId) || roh.legs?.[0];
 	const halte = l ? [l.from, ...(l.intermediateStops || []), l.to].map(halt) : [];
 	return {zug: l?.displayName ?? null, fern: FERN_ARTEN.has(l?.mode), halte, ausfall: Boolean(l?.cancelled), echtzeit: Boolean(l?.realTime)};
+}
+
+// Ein Eintrag aus v5/stoptimes. Der Zugname trägt bei Regionalzügen die Zugnummer: "MEX16 (19185)";
+// tripShortName ist "019185", bei Fernzügen "ICE 562".
+export function abfahrtEintrag(s) {
+	const nummer = zugnummern(s.tripShortName).at(-1);
+	return {
+		zug: s.displayName ?? s.routeShortName ?? null,
+		nummer: nummer ? String(Number(nummer)) : null,
+		tripId: s.tripId,
+		richtung: s.headsign ?? s.tripTo?.name ?? null,
+		ab: s.place.departure ?? null,
+		planAb: s.place.scheduledDeparture ?? null,
+		ausfall: Boolean(s.cancelled || s.tripCancelled),
+		ort: ortVon(s.place),
+	};
+}
+
+// So weit über „jetzt“ hinaus reicht die Abfrage der Abfahrten.
+const ABFAHRTEN_BIS_MIN = 10;
+
+// Die Zugabfahrten an einem Halt von ab (Zeitpunkt) bis jetzt + 10 min. Geprüft am 23.12.2026: time ist der Anfang
+// der Liste, auch in der Vergangenheit; window (Sekunden) liefert alles darin, n nur die Mindestzahl. Liste und
+// Fenster richten sich nach der Echtzeit. Die Liste kann über das Fenster hinausgehen.
+export async function abfahrten(haltId, ab, signal) {
+	const start = new Date(ab);
+	const sekunden = Math.ceil((Date.now() + ABFAHRTEN_BIS_MIN * 60000 - start.getTime()) / 1000);
+	const roh = await transitous('v5/stoptimes', {
+		stopId: haltId, time: start.toISOString(), window: String(Math.max(sekunden, 60)), n: '1', mode: ALLE_ZUEGE,
+	}, signal);
+	return (roh.stopTimes || []).map(abfahrtEintrag);
 }
 
 // Sucht zu einem Bahnhofsnamen aus dem geteilten Text den Halt bei Transitous.
