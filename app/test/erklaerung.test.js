@@ -66,6 +66,14 @@ test('Verspätung: +3/+9/+17 → Puffer 9/3/−5, Stufen knapp/gefaehrdet/nicht_
 	assert.deepEqual(s.stufen.map((x) => x.tendenz), ['wächst', 'wächst', 'wächst']);
 	assert.deepEqual(s.stufen.map((x) => x.umstieg.text), ['9 min', '3 min', '−5 min']);
 	assert.deepEqual(s.kurve.map((p) => [p.zeit, p.versp]), [['13:25', 0], ['13:35', 3], ['13:45', 9], ['13:55', 17]]);
+	// Das Bild beginnt beim Stand von „Unterwegs“: dieselbe Runde, gleiche Form wie die Stufen.
+	const {start} = s;
+	assert.deepEqual({versp: start.versp, puffer: start.puffer, stufe: start.stufe, ampel: start.ampel}, {versp: 0, puffer: 12, stufe: 'sicher', ampel: 'sicher'});
+	assert.deepEqual(start.umstieg, szene('unterwegs').seite.umstiege[0]);
+	assert.deepEqual(start.seite, szene('unterwegs').seite);
+	assert.deepEqual([start, ...s.stufen].map((x) => x.stand), ['Stand 13:25', 'Stand 13:35', 'Stand 13:45', 'Stand 13:55']);
+	assert.deepEqual([start, ...s.stufen].map((x) => x.seite.pille.wort),
+		['Anschluss sicher', 'Anschluss knapp', 'Anschluss gefährdet', 'Anschluss voraussichtlich nicht erreichbar']);
 	// Die Push-Meldung, wie lib/melden.js sie bei „voraussichtlich nicht erreichbar“ schickt.
 	assert.deepEqual(s.push, {
 		titel: 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar',

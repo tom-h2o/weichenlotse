@@ -5,7 +5,7 @@
 import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage} from '../lage.js';
 import {
 	kopf, kopfKurz, empfehlung, ticketAnsicht, ticketZustand, alternativeZeilen, umstiegZeile, frageAnsicht, antwortZeile,
-	gebuchtAnsicht, QUELLEN, WOANDERS_KNOPF,
+	gebuchtAnsicht, standZeile, QUELLEN, WOANDERS_KNOPF,
 } from '../deutung.js';
 import {fragenMerken, antwortFolge} from '../rueckfrage.js';
 import {gebuchtFortfuehren, suchPunkt, weiterWaehlen, weiterFortfuehren, vergleich} from '../gebucht.js';
@@ -99,15 +99,19 @@ export function szenen() {
 		push = m.neu.find((x) => x.schluessel.startsWith('nicht_erreichbar:')) ?? push;
 		lagen.push(lage);
 	}
-	const stufen = lagen.slice(1).map((lage) => {
+	// Je Runde, was das Bild zeigt; „Stand“ wie auf der Ankunftskarte der Reiseseite.
+	const stufe = (lage) => {
 		const u = lage.plan[0].umstieg;
 		return {
-			zeit: uhr(lage.zeit), zug: lage.plan[0].zug, versp: lage.zugVersp, puffer: u.pufferMin, stufe: u.stufe, ampel: u.ampel,
+			zeit: uhr(lage.zeit), stand: standZeile(lage.zeit, new Date(lage.zeit).getTime()).text,
+			zug: lage.plan[0].zug, versp: lage.zugVersp, puffer: u.pufferMin, stufe: u.stufe, ampel: u.ampel,
 			kopf: kopf(lage), quelle: QUELLEN[lage.plan[0].quelleAn], tendenz: lage.zugTendenz, umstieg: umstiegZeile(lage, 0), seite: seite(lage),
 		};
-	});
+	};
 	const verspaetung = {
-		stufen,
+		// start: der Stand von „Unterwegs“, mit dem das Bild beginnt; stufen: die Runden, in denen die Verspätung wächst.
+		start: stufe(lagen[0]),
+		stufen: lagen.slice(1).map(stufe),
 		kurve: lagen.map((l) => ({zeit: uhr(l.zeit), versp: l.zugVersp, quelle: QUELLEN[l.plan[0].quelleAn]})),
 		push: {titel: push.titel, text: push.text},
 	};

@@ -17,8 +17,23 @@ export const ERKLAERUNG_TEXTE = {
 	},
 	// Der DB Navigator, stilisiert: nur die Wörter, die man antippt.
 	navigator: {teilen: 'Teilen', app: 'Weichenlotse', anlegen: 'Reise anlegen'},
-	// Die Push-Meldung: Absender über Titel und Text (die kommen aus lib/melden.js).
-	push: {absender: 'Weichenlotse'},
+	// Die Push-Meldung: Absender und Zeit über Titel und Text (die kommen aus lib/melden.js).
+	push: {absender: 'Weichenlotse', wann: 'jetzt'},
+	// Beschriftungen in den Bildern, wie die App sie zeigt: Seite „Neue Reise“ (app/neu), Reiseseite (app/reise/[id]),
+	// Umstieg und „pünktlich“ (app/teile.js), „live“ (Startseite), „min Puffer“ (lib/deutung.js).
+	bild: {
+		neueReise: 'Neue Reise',
+		ankunft: (ziel) => `Ankunft ${ziel}`,
+		live: 'live',
+		puenktlich: 'pünktlich',
+		plan: 'Aktueller Plan',
+		ab: 'ab',
+		an: 'an',
+		umstieg: 'Umstieg',
+		min: 'min',
+		tendenz: {wächst: 'Verspätung steigt', sinkt: 'Verspätung sinkt'},
+		puffer: (min) => `${min} min Puffer`,
+	},
 	// Der Schalter der Reiseseite (app/schalter.js, Bitte aus app/reise/[id]/page.js), dort im JSX.
 	schalter: {
 		titel: 'Bahn hat Zugbindung aufgehoben',

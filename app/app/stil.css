@@ -701,3 +701,141 @@ body:has(.sg) footer { display: none; }
 @media (prefers-reduced-motion: reduce) {
 	.sg, .sg-szene, .sg-abschluss { transition: none; animation: none; }
 }
+
+/* Szenen der Erklärung (app/so-gehts/szenen.js). Die Grundregeln sind das Endbild; die Bewegung kommt aus Keyframes, die
+   Anfang und Ende ausdrücklich nennen, mit den Zeitpunkten --ein und --aus je Element. Nur transform und opacity. */
+/* Die Spalte der Bühne folgt der Breite, nicht dem längsten Text (sonst ragen die Szenen bei großer Schrift hinaus). */
+.sg-bild { grid-template-columns: minmax(0, 1fr); }
+.sg-sz {
+	width: 100%; overflow-wrap: break-word;
+	--sg-feder: cubic-bezier(.2, .9, .25, 1.15); --sg-ruhe: cubic-bezier(.2, .8, .2, 1);
+	--sg-weg: cubic-bezier(.4, 0, 1, 1); --sg-zeichnen: cubic-bezier(.45, 0, .2, 1);
+}
+.sg-hinein { animation: sg-hinein .55s var(--sg-ruhe) var(--ein) both; }
+.sg-plopp { animation: sg-plopp .45s var(--sg-feder) var(--ein) both; }
+.sg-druck { animation: sg-druck .3s ease var(--ein) both; }
+.sg-tipp {
+	position: absolute; left: 50%; top: 50%; width: 3em; height: 3em; margin: -1.5em; border-radius: 50%; pointer-events: none;
+	border: 2px solid color-mix(in srgb, var(--flaeche) 85%, transparent); background: color-mix(in srgb, var(--text) 24%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+	opacity: 0; animation: sg-tipp .8s var(--sg-ruhe) var(--ein) both;
+}
+/* Bildwechsel an einer Stelle: alle Bilder in einer Zelle, das letzte ist das Endbild. Die Arten (sg-pille, sg-blende)
+   ändern nur Name, Dauer und Verzug; höchstens zwei Klassen je Regel, damit ruhig und Pause unten gewinnen. */
+.sg-wechsel { display: inline-grid; align-items: center; }
+.sg-wechsel > * { grid-area: 1 / 1; opacity: 0; animation: sg-hinein-kurz .45s var(--sg-feder) var(--ein) both, sg-hinaus .28s var(--sg-weg) var(--aus) forwards; }
+.sg-wechsel > .zuletzt { opacity: 1; animation: sg-hinein-kurz .45s var(--sg-feder) var(--ein) both; }
+.sg-pille > * { animation-name: sg-plopp, sg-schrumpft; }
+.sg-pille > .zuletzt { animation-name: sg-plopp; }
+/* Überblenden: Das alte Bild bleibt, bis das neue ganz da ist. */
+.sg-blende > * { animation-name: sg-ein, sg-aus; animation-duration: .6s, .01s; animation-timing-function: ease; animation-delay: var(--ein), calc(var(--aus) + .6s); }
+.sg-blende > .zuletzt { animation-name: sg-ein; animation-duration: .6s; }
+.sg-rechts { justify-items: end; }
+/* Große Schrift: Pillen und Zeilen brechen um, die große Zahl wird höchstens so breit, wie der Bildschirm erlaubt. */
+.sg-sz .ampel { white-space: normal; overflow-wrap: anywhere; }
+.sg-sz .umstieg, .sg-sz .kopfzeile, .sg-mini-umstieg { flex-wrap: wrap; }
+.sg-sz .zeit { font-size: min(3.6rem, 16vw); }
+.sg-sz .rechnung { min-width: min(9rem, 100%); }
+
+/* 1 Reise anlegen: nachgebautes Gerät (wie .kb-geraet), darin übereinander die Bildschirme, die nacheinander kommen. */
+.sg-geraet { width: min(18rem, 100%); margin: 0 auto; padding: min(.5rem, 2vw); border-radius: 2.2rem; background: var(--text); box-shadow: 0 1.2rem 2.4rem rgb(20 30 40 / .16); }
+.sg-schirm { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; min-height: 27.5em; border-radius: 1.75rem; background: var(--grund); font-size: min(.8rem, 4.4vw); line-height: 1.35; isolation: isolate; }
+.sg-ebene { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; gap: .55em; padding: 1.25em .9em 1em; background: var(--grund); }
+.sg-leiste { display: flex; justify-content: space-between; align-items: center; gap: .625em; min-height: 2.375em; font-weight: 700; }
+.sg-zurueck { font-size: 1.75em; line-height: 1; color: var(--leise); font-weight: 400; }
+.sg-teilen { position: relative; display: inline-flex; align-items: center; gap: .375em; padding: .375em .812em; border-radius: 999px; background: var(--flaeche); box-shadow: var(--schatten); font-weight: 600; }
+.sg-teilen svg { width: 1.25em; height: 1.25em; }
+.sg-navi-kopf { display: grid; gap: .125em; padding: 0 .25em .25em; }
+.sg-navi-kopf strong { font-size: 1.5em; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.sg-navi-kopf span, .sg-feld span, .sg-mini-zug span, .sg-mini-umstieg small { color: var(--leise); }
+.sg-navi-weg { display: grid; gap: .625em; padding: .875em .938em; border-radius: 1.125em; background: var(--flaeche); box-shadow: var(--schatten); }
+.sg-navi-zug { display: grid; gap: .375em; margin-left: .25em; padding-left: .875em; border-left: 2px solid var(--linie); }
+.sg-navi-halt { display: flex; gap: .562em; min-width: 0; }
+.sg-navi-halt b { flex: none; font-variant-numeric: tabular-nums; }
+.sg-chip { justify-self: start; padding: .062em .562em; border: 1px solid var(--linie); border-radius: .5em; font-size: .9em; font-weight: 700; }
+.sg-navi-umstieg { color: var(--leise); font-size: .9em; }
+.sg-dunkel { padding: 0; background: rgb(10 14 18 / .4); }
+.sg-blatt-ebene { justify-content: flex-end; padding: 0; background: none; }
+.sg-blatt {
+	display: flex; flex-direction: column; gap: .5em; padding: .562em .875em 1.25em; border-radius: 1.375em 1.375em 0 0;
+	background: var(--flaeche); box-shadow: 0 -6px 20px rgb(0 0 0 / .14); transform: translateY(110%);
+	animation: sg-hoch .65s var(--sg-feder) var(--ein) both, sg-runter .38s var(--sg-weg) var(--aus) forwards;
+}
+.sg-griff { align-self: center; width: 2.75em; height: .312em; margin-bottom: .25em; border-radius: 1.25em; background: var(--linie); }
+.sg-apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: .688em; padding: .25em .125em .375em; }
+.sg-apps i { aspect-ratio: 1; border-radius: .875em; background: var(--linie); }
+.sg-aktion { position: relative; display: flex; align-items: center; gap: .625em; min-height: 2.875em; padding: .5em .75em; border-radius: .875em; background: color-mix(in srgb, var(--leise) 9%, transparent); font-weight: 600; }
+.sg-aktion > i { width: 55%; height: .688em; border-radius: 1.25em; background: var(--linie); }
+.sg-aktion .logo { width: 1.75em; height: 1.75em; margin: 0; }
+.sg-feld { display: grid; gap: .187em; padding: .75em .875em; border: 1px solid var(--linie); border-radius: 1em; background: var(--flaeche); font-variant-numeric: tabular-nums; }
+.sg-knopf {
+	position: relative; display: flex; justify-content: center; padding: .75em 1.25em; border-radius: 999px; font-weight: 650; color: var(--grund);
+	background: linear-gradient(180deg, color-mix(in srgb, var(--akzent) 85%, #fff), var(--akzent));
+}
+.sg-mini { display: grid; gap: .625em; padding: .875em .938em; border-radius: 1.125em; background: var(--flaeche); box-shadow: var(--schatten); }
+.sg-mini-zug { display: grid; gap: .062em; font-variant-numeric: tabular-nums; }
+.sg-mini-zug span { font-size: .9em; }
+.sg-mini-umstieg { display: flex; justify-content: space-between; align-items: center; gap: .625em; padding: .5em .688em; border-radius: .75em; background: color-mix(in srgb, var(--leise) 8%, transparent); }
+.sg-mini-umstieg small { display: block; font-size: .9em; }
+.sg-mini-umstieg .ampel { font-size: .9em; }
+/* Ablauf: Teilen, Share-Sheet, Weichenlotse, „Neue Reise“, „Reise anlegen“, die Reise. Am Ende bleibt nur die Reise. */
+.sg-navi { opacity: 0; animation: sg-aus .3s var(--sg-weg) var(--aus) both; }
+.sg-dunkel { opacity: 0; animation: sg-ein .3s ease var(--ein) both, sg-aus .35s ease var(--aus) forwards; }
+.sg-neu { opacity: 0; animation: sg-app .5s var(--sg-ruhe) var(--ein) both, sg-nach-links .4s var(--sg-weg) var(--aus) forwards; }
+.sg-reise { animation: sg-von-rechts .55s var(--sg-ruhe) var(--ein) both; }
+
+/* 2 Unterwegs: die Reiseseite. Der Strich der Empfehlung wächst, der Live-Punkt pulsiert (Ring per transform). */
+.empfehlung.sg-empfehlung { position: relative; border-left-color: transparent; }
+.sg-strich { position: absolute; left: -3px; top: 0; bottom: 0; width: 3px; background: var(--akzent); transform-origin: top; animation: sg-wachsen .45s var(--sg-ruhe) var(--ein) both; }
+.plakette.sg-live { position: relative; }
+.plakette.sg-live::before { animation: none; }
+.sg-puls { position: absolute; left: .6rem; top: 50%; width: .5rem; height: .5rem; margin-top: -.25rem; border-radius: 50%; background: var(--live); opacity: 0; animation: sg-puls 2s ease-out infinite; }
+.sg-h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 1.2rem .3rem .55rem; font-weight: 600; }
+
+/* 3 Verspätung: Push oben, darunter die Karte in der Farbe der Ampel (Flächen überblenden) und die Kurve. */
+.sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border-radius: 1.4rem; animation: sg-von-oben .6s var(--sg-feder) var(--ein) both; }
+.sg-push .logo { width: min(2.2rem, 11vw); height: min(2.2rem, 11vw); margin: .1rem 0 0; }
+.sg-push-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; font-size: .78rem; color: var(--leise); }
+.sg-push strong { display: block; line-height: 1.3; }
+.sg-push p { margin: .1rem 0 0; font-size: .95rem; line-height: 1.35; }
+.karte.sg-ampelkarte { position: relative; isolation: isolate; overflow: hidden; background: var(--flaeche); }
+.sg-flaechen { position: absolute; inset: 0; z-index: -1; display: grid; align-items: stretch; }
+.sg-flaechen > * { display: grid; }
+.sg-flaechen i { padding: 0; }
+.sg-einheit { margin: 0 0 0 .3rem; font-size: 1.1rem; font-weight: 650; letter-spacing: 0; color: var(--leise); }
+.sg-versp .quelle { margin: 0; vertical-align: .3rem; }
+.sg-stufe { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.sg-kurve { margin: -.2rem -.25rem .2rem; }
+.sg-kurve svg { display: block; width: 100%; height: auto; }
+.sg-kurve .kurve-linie { animation: none; stroke-dasharray: none; }
+.sg-kurve .kurve-runde { animation: none; opacity: 1; }
+.sg-kurve-raster { position: absolute; inset: 0; }
+.sg-deckel { position: absolute; top: 0; background: var(--flaeche); transform-origin: right; transform: scaleX(0); animation: sg-deckel .65s var(--sg-zeichnen) var(--ein) both; }
+.sg-ping { position: absolute; width: 1rem; height: 1rem; margin: -.5rem; border-radius: 50%; border: 2px solid var(--reihe-ziel); opacity: 0; animation: sg-ping .7s ease-out var(--ein) both; }
+
+@keyframes sg-ein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sg-aus { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sg-hinein { from { opacity: 0; transform: translateY(.7rem); } to { opacity: 1; transform: none; } }
+@keyframes sg-hinein-kurz { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
+@keyframes sg-hinaus { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-.5em); } }
+@keyframes sg-plopp { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes sg-schrumpft { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.85); } }
+@keyframes sg-druck { 0%, 100% { transform: none; } 45% { transform: scale(.94); } }
+@keyframes sg-tipp { 0% { opacity: 0; transform: scale(1.7); } 35% { opacity: 1; transform: none; } 55% { opacity: 1; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes sg-hoch { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes sg-runter { from { transform: none; } to { transform: translateY(110%); } }
+@keyframes sg-app { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes sg-nach-links { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-30%); } }
+@keyframes sg-von-rechts { from { opacity: 0; transform: translateX(40%); } to { opacity: 1; transform: none; } }
+@keyframes sg-wachsen { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes sg-puls { from { opacity: .55; transform: none; } to { opacity: 0; transform: scale(2.8); } }
+@keyframes sg-von-oben { from { opacity: 0; transform: translateY(-70%) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes sg-deckel { from { transform: none; } to { transform: scaleX(0); } }
+@keyframes sg-ping { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: .9; } 100% { opacity: 0; transform: scale(2.4); } }
+
+/* Vor dem Start steht das erste Bild; ruhig und „Bewegung reduzieren“ zeigen das Endbild. Diese Regeln stehen zuletzt. */
+.sg-sz:not(.laeuft) * { animation-play-state: paused; }
+.sg-sz.ruhig * { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+	.sg-bild .sg-sz * { animation: none; }
+}
