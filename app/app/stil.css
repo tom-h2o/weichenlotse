@@ -430,6 +430,35 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .nicht-im-plan { opacity: .78; }
 .vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
+/* Rückblick: Die gebuchte Fahrt. Planzeiten leise, tatsächliche deutlich, die Bruchstelle rot, Umstiege als kleine Zeilen. */
+.gf-zug { padding: .35rem 0; }
+.gebuchte-fahrt > div:first-child > .gf-zug { padding-top: 0; }
+.gf-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .55rem; }
+.gf-strecke { color: var(--leise); font-size: .9rem; overflow-wrap: anywhere; }
+.gf-zeiten { display: grid; grid-template-columns: minmax(4.8rem, auto) 1fr; gap: .1rem .75rem; margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
+.gf-zeiten dt { color: var(--leise); font-size: .85rem; align-self: baseline; }
+.gf-zeiten dd { margin: 0; min-width: 0; }
+.gf-plan { color: var(--leise); font-size: .9rem; }
+.gf-ist { font-weight: 600; }
+.gf-leise { color: var(--leise); font-size: .85rem; margin-top: .25rem; overflow-wrap: anywhere; }
+.gf-bruch { color: var(--unw); background: var(--unw-grund); font-weight: 700; font-size: .95rem; border-radius: 12px; padding: .4rem .75rem; margin: .5rem 0; }
+.gf-umstieg { flex-wrap: wrap; gap: .15rem .75rem; }
+.gf-umstieg > span { min-width: 0; overflow-wrap: anywhere; }
+.gf-min { font-variant-numeric: tabular-nums; }
+.gf-teil { border-top: 1px solid var(--linie); margin-top: .75rem; padding-top: .75rem; }
+.gebuchte-fahrt .gf-teil h3 { margin: 0 0 .4rem; }
+.gf-teil h3 + div > .gf-zug { padding-top: 0; }
+/* Bezeichnung und Wert bleiben nebeneinander; eng wird, bricht die Bezeichnung um. */
+.gf-ergebnis .zeile { flex-wrap: nowrap; padding: .15rem 0; }
+.gf-ergebnis .zeile > span:first-child { min-width: 0; color: var(--leise); font-size: .9rem; }
+/* Der Wert: Uhrzeit und Abweichung in einer Zeile, Herkunft oder „(angenommen)“ klein darunter. */
+.gf-wert { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gf-zusatz { color: var(--leise); font-size: .85rem; }
+.gf-zusatz .quelle { margin-left: 0; }
+.gf-wert .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.gf-ergebnis p { margin: .3rem 0 0; }
+.gf-ergebnis p:first-child { margin-top: 0; }
+.gf-differenz { font-weight: 700; }
 .vorschlag { margin: .6rem 0; padding: .55rem .75rem; border: 1.5px dashed var(--linie); border-radius: 12px; font-size: .9rem; }
 
 /* Verspätungskurve im Rückblick. Reihenfarben geprüft (Blau/Orange, CVD ΔE ≥ 26) auf heller und dunkler Fläche. */

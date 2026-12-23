@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
-import {uhr} from '../lib/zeit.js';
+import {uhr, ortszeit} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
 	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
-	woandersSeite, woandersVerbindungZeilen} from '../lib/deutung.js';
+	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen} from '../lib/deutung.js';
 import {z, H, halt, reise, laeufe, leg, suchen, jetzt, reiseZubringer, laeufeZubringer} from './fixtures.js';
 
 const lageMit = (r, l, s = suchen(), j = jetzt, verlauf = []) => berechne({reise: r, laeufe: l, suchen: s, bahn: {}, verlauf, jetzt: j});
@@ -988,4 +988,204 @@ test('woandersVerbindungZeilen: Ankunft, Abweichung zum Plan, Umstiege, erlaubt 
 	});
 	assert.equal(woandersVerbindungZeilen({abschnitte: [...v.abschnitte, v.abschnitte[1]]}, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').umstiege, '2 Umstiege');
 	assert.equal(woandersVerbindungZeilen(v, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').grund, 'nur Nahverkehr');
+});
+
+// ---------- Rückblick: Die gebuchte Fahrt ----------
+// Das Beispiel aus dem Entwurf: ICE 105 Stuttgart → Ulm, Umstieg, RE 4 Ulm → Friedrichshafen. Zeiten in deutscher Ortszeit.
+const L = (h, m) => ortszeit(2027, 2, 3, h, m).toISOString();
+const SG = {id: 'x_s', name: 'Stuttgart Hbf'}, UG = {id: 'x_u', name: 'Ulm Hbf'}, FG = {id: 'x_f', name: 'Friedrichshafen Stadt'};
+const zugE = (mehr) => ({tripId: null, quelleAb: 'transitous', quelleAn: 'transitous', ausfall: false, haltFehlt: false, ersatz: null, fest: true, abFest: true, ...mehr});
+const ICE105 = (mehr = {}) => zugE({zug: 'ICE 105', von: SG, nach: UG, planAb: L(14, 2), ab: L(14, 5), planAn: L(14, 58), an: L(15, 9), ...mehr});
+const RE4G = (mehr = {}) => zugE({zug: 'RE 4', von: UG, nach: FG, planAb: L(15, 4), ab: L(15, 6), planAn: L(16, 18), an: L(16, 21), ...mehr});
+const plan105 = [
+	{zug: 'ICE 105', von: SG, nach: UG, planAb: L(14, 2), planAn: L(14, 58)},
+	{zug: 'RE 4', von: UG, nach: FG, planAb: L(15, 4), planAn: L(16, 18)},
+];
+const IC2013 = {zug: 'IC 2013', von: UG, nach: FG, planAb: L(15, 30), planAn: L(16, 35)};
+const weiterRE4 = (mehr = {}) => ({
+	fuer: {index: 1, halt: 'x_u', ab: L(15, 9)},
+	abschnitte: [zugE({zug: 'RE 4', von: UG, nach: FG, planAb: L(16, 4), ab: L(16, 4), planAn: L(17, 18), an: L(17, 19)})],
+	umstiege: [], ankunft: L(17, 19), unbestimmt: false, angekommen: true, ...mehr,
+});
+const bruchUlm = (mehr = {}) => ({index: 1, art: 'umstieg', bahnhof: UG, ab: L(15, 9), offen: false, ...mehr});
+const umstiegUlm = (mehr = {}) => ({bahnhof: UG, planMin: 6, istMin: -5, stufe: 'nicht_erreichbar', gehalten: false, fest: true, ...mehr});
+// Gewechselt in Ulm: statt RE 4 der IC 2013, angekommen 16:40.
+const beispiel = (mehr = {}) => ({
+	zuege: [ICE105(), RE4G()], umstiege: [umstiegUlm()], abweichung: 1, bruch: bruchUlm(),
+	weiter: weiterRE4(), suchen: 1, fertig: true, ...mehr,
+});
+const reiseBeispiel = (mehr = {}) => ({
+	abschnitte: [plan105[0], IC2013], planUrsprung: plan105, status: 'beendet', ankunft: L(16, 18), zustand: {ankunft: L(16, 40)}, ...mehr,
+});
+const texte = (a) => a.ergebnis.zeilen.map((z) => z.text);
+// Ohne Wechsel, alles pünktlich.
+const puenktlich = (mehr = {}) => ({
+	zuege: [ICE105({ab: L(14, 2), an: L(14, 58)}), RE4G({ab: L(15, 4), an: L(16, 18)})],
+	umstiege: [umstiegUlm({istMin: 6, stufe: 'sicher', gehalten: true})], abweichung: -1, bruch: null, weiter: null, suchen: 0, fertig: true, ...mehr,
+});
+const reiseOhneWechsel = (mehr = {}) => ({abschnitte: plan105, planUrsprung: plan105, status: 'beendet', ankunft: L(16, 18), zustand: {ankunft: L(16, 18)}, ...mehr});
+
+test('gebuchtAnsicht: pünktlich ohne Wechsel – Züge, Umstieg, „hat gehalten“, kein Vergleich, kein Weiterkommen', () => {
+	const a = gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: []});
+	assert.deepEqual(a.zuege.map(({zug, strecke, geplant, tatsaechlich, bruch, gewechselt}) => ({zug, strecke, geplant, tatsaechlich, bruch, gewechselt})), [
+		{zug: 'ICE 105', strecke: 'Stuttgart Hbf → Ulm Hbf', geplant: '14:02 – 14:58', tatsaechlich: '14:02 – 14:58', bruch: null, gewechselt: null},
+		{zug: 'RE 4', strecke: 'Ulm Hbf → Friedrichshafen Stadt', geplant: '15:04 – 16:18', tatsaechlich: '15:04 – 16:18', bruch: null, gewechselt: null},
+	]);
+	assert.equal(a.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 6 min geplant · 6 min tatsächlich');
+	assert.equal(a.zuege[1].umstieg, null);
+	assert.equal(a.weiter, null);
+	assert.deepEqual(texte(a), ['Die gebuchte Fahrt hat gehalten.']);
+	assert.equal(a.hinweis, null);
+});
+
+test('gebuchtAnsicht: ohne Wechsel verspätet – „hat gehalten“ und die Abweichung', () => {
+	const e = puenktlich({zuege: [ICE105({ab: L(14, 2), an: L(14, 58)}), RE4G()]});
+	assert.deepEqual(texte(gebuchtAnsicht({eintrag: e, reise: reiseOhneWechsel(), ankunft: L(16, 21), protokoll: []})),
+		['Die gebuchte Fahrt hat gehalten.', 'Mit der gebuchten Fahrt: 16:21 (+3 min)']);
+});
+
+test('gebuchtAnsicht: Beispiel aus dem Entwurf – Bruch, Weiterkommen, Wechsel, Vergleich', () => {
+	const a = gebuchtAnsicht({eintrag: beispiel(), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(a.zuege.map(({zug, geplant, tatsaechlich, bruch, gewechselt}) => ({zug, geplant, tatsaechlich, bruch, gewechselt})), [
+		{zug: 'ICE 105', geplant: '14:02 – 14:58', tatsaechlich: '14:05 – 15:09', bruch: null, gewechselt: null},
+		{zug: 'RE 4', geplant: '15:04 – 16:18', tatsaechlich: '15:06 – 16:21', bruch: 'Anschluss verpasst', gewechselt: 'hier bist du gewechselt: IC 2013 ab Ulm Hbf'},
+	]);
+	assert.equal(a.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 6 min geplant · −5 min tatsächlich');
+	assert.equal(a.weiter.titel, 'So wärst du weitergekommen');
+	assert.deepEqual(a.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:04 → Friedrichshafen Stadt 17:19']);
+	assert.deepEqual(texte(a), ['Mit der gebuchten Fahrt: 17:19 (+61 min)', 'Tatsächlich angekommen: 16:40 (+22 min)', 'Durch das Umplanen 39 min früher']);
+	assert.equal(a.hinweis, null);
+});
+
+test('gebuchtAnsicht: Differenz später und gleich', () => {
+	const r = reiseBeispiel();
+	assert.equal(texte(gebuchtAnsicht({eintrag: beispiel(), reise: r, ankunft: L(17, 31), protokoll: []})).at(-1), 'Durch das Umplanen 12 min später');
+	assert.equal(texte(gebuchtAnsicht({eintrag: beispiel(), reise: r, ankunft: L(17, 19), protokoll: []})).at(-1), 'Gleich schnell wie die gebuchte Fahrt');
+});
+
+test('gebuchtAnsicht: angenommene Ankunft trägt „(angenommen)“, auch aus dem Protokoll', () => {
+	const a = gebuchtAnsicht({eintrag: beispiel(), reise: reiseBeispiel(), ankunft: L(16, 40), angenommen: true, protokoll: []});
+	assert.equal(texte(a)[1], 'Tatsächlich angekommen: 16:40 (+22 min) (angenommen)');
+	const p = [{zeit: L(16, 50), art: 'angekommen', daten: {ankunft: L(16, 40), angenommen: true}}];
+	assert.equal(texte(gebuchtAnsicht({eintrag: beispiel(), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: p}))[1], 'Tatsächlich angekommen: 16:40 (+22 min) (angenommen)');
+});
+
+test('gebuchtAnsicht: unbestimmt – Satz statt Weiterkommen und Vergleich', () => {
+	const a = gebuchtAnsicht({eintrag: beispiel({weiter: null, ohneSuche: true}), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.equal(a.weiter, null);
+	assert.deepEqual(texte(a), ['Wann du mit der gebuchten Fahrt angekommen wärst, ließ sich nicht bestimmen.']);
+	// Riss auch das Weiterkommen: ebenso.
+	const b = gebuchtAnsicht({eintrag: beispiel({weiter: weiterRE4({unbestimmt: true, angekommen: false})}), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(texte(b), ['Wann du mit der gebuchten Fahrt angekommen wärst, ließ sich nicht bestimmen.']);
+});
+
+test('gebuchtAnsicht: noch offen – „wird noch verfolgt“ statt einer Zeit, solange die Reise nicht beendet ist', () => {
+	const offen = beispiel({fertig: false, weiter: weiterRE4({angekommen: false})});
+	const laeuft = reiseBeispiel({status: 'bereit', zustand: {ankunft: L(16, 40), eigeneReiseFertig: true}});
+	const a = gebuchtAnsicht({eintrag: offen, reise: laeuft, ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(texte(a), ['Mit der gebuchten Fahrt: wird noch verfolgt']);
+	assert.ok(a.weiter, 'das Weiterkommen steht schon da');
+	// Offene Bruchstelle: ebenso.
+	const b = gebuchtAnsicht({eintrag: beispiel({fertig: false, weiter: null, suchen: 0, bruch: bruchUlm({offen: true})}), reise: laeuft, ankunft: null, protokoll: []});
+	assert.deepEqual(texte(b), ['Mit der gebuchten Fahrt: wird noch verfolgt']);
+	assert.equal(b.zuege[1].bruch, 'Anschluss voraussichtlich verpasst');
+});
+
+test('gebuchtAnsicht: beendete Reise gilt als abgeschlossen – nie „wird noch verfolgt“, ungesicherte Ankunft als Prognose', () => {
+	const offen = beispiel({fertig: false, weiter: weiterRE4({angekommen: false})});
+	const a = gebuchtAnsicht({eintrag: offen, reise: reiseBeispiel({status: 'beendet'}), ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(texte(a), ['Mit der gebuchten Fahrt: 17:19 Prognose (+61 min)', 'Tatsächlich angekommen: 16:40 (+22 min)', 'Durch das Umplanen 39 min früher']);
+	assert.equal(a.ergebnis.zeilen[0].zusatz, 'Prognose');
+	// Ohne Weiterkommen bei offener Bruchstelle: nicht zu bestimmen.
+	const b = gebuchtAnsicht({eintrag: beispiel({fertig: false, weiter: null, suchen: 0, bruch: bruchUlm({offen: true})}), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(texte(b), ['Wann du mit der gebuchten Fahrt angekommen wärst, ließ sich nicht bestimmen.']);
+});
+
+test('gebuchtAnsicht: Zeiten aus dem Fahrplan tragen „laut Fahrplan“, ungesicherte Zeiten „Prognose“', () => {
+	const e = beispiel({
+		zuege: [ICE105(), RE4G({quelleAb: 'fahrplan', ab: L(15, 4), fest: false})],
+		weiter: weiterRE4({abschnitte: [zugE({zug: 'RE 4', von: UG, nach: FG, planAb: L(16, 4), ab: L(16, 4), planAn: L(17, 18), an: L(17, 18), quelleAn: 'fahrplan'})], ankunft: L(17, 18)}),
+	});
+	const a = gebuchtAnsicht({eintrag: e, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.deepEqual(a.zuege[0].lautFahrplan, {ab: false, an: false});
+	assert.deepEqual(a.zuege[1].lautFahrplan, {ab: true, an: false});
+	assert.equal(a.zuege[0].prognose, false);
+	assert.equal(a.zuege[1].prognose, true);
+	assert.deepEqual(a.weiter.zeilen[0].lautFahrplan, {ab: false, an: true});
+	assert.equal(texte(a)[0], 'Mit der gebuchten Fahrt: 17:18 laut Fahrplan (+60 min)');
+});
+
+test('gebuchtAnsicht: eigener Weg – auf der gebuchten Fahrt geblieben, an der Bruchstelle weiter ohne Suche', () => {
+	const e = beispiel({abweichung: -1, weiter: null, suchen: 0});
+	const a = gebuchtAnsicht({eintrag: e, reise: reiseOhneWechsel({zustand: {ankunft: L(16, 55)}}), ankunft: L(16, 55), protokoll: []});
+	assert.equal(a.zuege[1].bruch, 'Anschluss verpasst');
+	assert.equal(a.weiter, null);
+	assert.deepEqual(texte(a), ['Ab Ulm Hbf bist du deinen eigenen Weg weitergefahren.']);
+});
+
+test('gebuchtAnsicht: Ausfall – „fällt aus“ bzw. „hält nicht in …“ an der Bruchstelle', () => {
+	const aus = beispiel({zuege: [ICE105(), RE4G({ausfall: true})], umstiege: [umstiegUlm({istMin: -3, gehalten: null})], bruch: {index: 1, art: 'ausfall', bahnhof: UG, ab: L(15, 9), offen: false}});
+	const a = gebuchtAnsicht({eintrag: aus, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.equal(a.zuege[1].bruch, 'fällt aus');
+	assert.equal(a.zuege[1].tatsaechlich, null);
+	const nicht = beispiel({zuege: [ICE105(), RE4G({ausfall: true, haltFehlt: true})], bruch: {index: 1, art: 'ausfall', bahnhof: UG, ab: L(15, 9), offen: false}});
+	assert.equal(gebuchtAnsicht({eintrag: nicht, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []}).zuege[1].bruch, 'hält nicht in Friedrichshafen Stadt');
+	// Endet unterwegs: bis zum letzten bedienten Halt.
+	const unterwegs = beispiel({zuege: [ICE105(), RE4G({ausfall: true, ersatz: {id: 'x_b', name: 'Biberach (Riß)', an: L(15, 40)}})], bruch: {index: 1, art: 'ausfall', bahnhof: {id: 'x_b', name: 'Biberach (Riß)'}, ab: L(15, 40), offen: false}});
+	const u = gebuchtAnsicht({eintrag: unterwegs, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []}).zuege[1];
+	assert.deepEqual([u.bruch, u.tatsaechlich, u.notiz], ['fällt aus', '15:06 – 15:40', 'fuhr nur bis Biberach (Riß)']);
+});
+
+test('gebuchtAnsicht: Weiterkommen für eine andere Bruchstelle zählt nicht', () => {
+	const e = beispiel({weiter: weiterRE4({fuer: {index: 1, halt: 'x_u', ab: L(15, 30)}}), suchen: 1});
+	const a = gebuchtAnsicht({eintrag: e, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
+	assert.equal(a.weiter, null);
+	assert.doesNotMatch(texte(a).join(' '), /17:19/);
+});
+
+test('gebuchtAnsicht: „Anderer Zug“ ohne geänderten Plan zeigt den Wechsel am gefragten Zug', () => {
+	const p = [{zeit: L(15, 10), art: 'antwort', daten: {schluessel: 'k', zug: 'RE 4', antwort: 'nein', anders: true}}];
+	const a = gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: p});
+	assert.equal(a.zuege[1].gewechselt, 'hier bist du gewechselt: in einen anderen Zug');
+	const zurueck = [...p, {zeit: L(15, 12), art: 'antwort-zurueck', daten: {schluessel: 'k', zug: 'RE 4'}}];
+	assert.equal(gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: zurueck}).zuege[1].gewechselt, null);
+});
+
+test('gebuchtAnsicht: alte Reise ohne Eintrag – Züge aus planUrsprung mit den Zeiten der letzten Lage, Satz, kein Vergleich', () => {
+	const lage = {plan: [
+		{...plan105[0], ab: L(14, 5), an: L(15, 9), quelleAb: 'db', quelleAn: 'transitous'},
+		{...plan105[1], ab: L(15, 4), an: L(16, 18), echtzeit: false},
+	]};
+	const a = gebuchtAnsicht({eintrag: null, reise: reiseOhneWechsel({status: 'beendet'}), ankunft: L(16, 18), protokoll: [], letzteLage: lage});
+	assert.deepEqual(a.zuege.map((z) => [z.zug, z.tatsaechlich, z.lautFahrplan]), [
+		['ICE 105', '14:05 – 15:09', {ab: false, an: false}],
+		['RE 4', '15:04 – 16:18', {ab: true, an: true}],
+	]);
+	assert.equal(a.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 6 min geplant · −5 min tatsächlich');
+	assert.equal(a.hinweis, 'Für diese Reise wurde die gebuchte Fahrt noch nicht mitverfolgt.');
+	assert.deepEqual(texte(a), []);
+	assert.equal(a.weiter, null);
+	assert.ok(a.zuege.every((z) => !z.bruch && !z.prognose));
+});
+
+test('gebuchtAnsicht: alte Reise nach Wechsel nimmt lage.gebucht, ohne Lage und ohne planUrsprung laut Fahrplan', () => {
+	const lage = {plan: [{...plan105[0], ab: L(14, 5), an: L(15, 9)}, {...IC2013}], gebucht: {zuege: [
+		{...plan105[0], ab: L(14, 5), an: L(15, 9), quelleAb: 'transitous', quelleAn: 'transitous'},
+		{...plan105[1], ab: L(15, 6), an: L(16, 21), quelleAb: 'transitous', quelleAn: 'transitous'},
+	]}};
+	const a = gebuchtAnsicht({eintrag: null, reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: [], letzteLage: lage});
+	assert.deepEqual(a.zuege.map((z) => z.tatsaechlich), ['14:05 – 15:09', '15:06 – 16:21']);
+	assert.equal(a.zuege[1].gewechselt, 'hier bist du gewechselt: IC 2013 ab Ulm Hbf');
+	const b = gebuchtAnsicht({eintrag: null, reise: {abschnitte: plan105, status: 'beendet', zustand: {}}, ankunft: null, protokoll: [], letzteLage: null});
+	assert.deepEqual(b.zuege.map((z) => [z.zug, z.tatsaechlich, z.lautFahrplan]), [
+		['ICE 105', '14:02 – 14:58', {ab: true, an: true}],
+		['RE 4', '15:04 – 16:18', {ab: true, an: true}],
+	]);
+	assert.equal(b.hinweis, 'Für diese Reise wurde die gebuchte Fahrt noch nicht mitverfolgt.');
+});
+
+test('andereOptionen: „bisheriger Plan“ steht nicht mehr unter „Andere Optionen“', () => {
+	const verfolgt = [{name: 'bisheriger Plan', zuege: ['RE 4']}, {name: 'IC 2013', zuege: ['IC 2013']}];
+	assert.deepEqual(andereOptionen(verfolgt).map((e) => e.name), ['IC 2013']);
+	assert.deepEqual(andereOptionen(undefined), []);
 });

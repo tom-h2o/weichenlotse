@@ -9,9 +9,9 @@ import Kopieren from '../../../kopieren.js';
 import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
-import {spaeterText} from '../../../teile.js';
+import {spaeterText, Versatz} from '../../../teile.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
-import {anzeigeWechsel, versatz, woandersVerlauf} from '../../../../lib/deutung.js';
+import {anzeigeWechsel, versatz, woandersVerlauf, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
@@ -74,6 +74,89 @@ function Entschaedigung({e}) {
 	);
 }
 
+// Eine Zeit der gebuchten Fahrt: früher grün, später rot wie überall, mit „laut Fahrplan“, wenn sie nur von dort stammt.
+function GZeit({t, ohneZeichen = false}) {
+	if (!t) return null;
+	return <><span className={t.min > 0 ? 'spaet' : t.min < 0 ? 'frueh' : ''}>{t.zeit}</span>{t.lautFahrplan && !ohneZeichen && <span className="quelle">{W.lautFahrplan}</span>}</>;
+}
+
+// Planzeiten leise, tatsächliche Zeiten deutlich. Fahrplanzeiten tragen „laut Fahrplan“ (stammen beide daher, steht es
+// einmal am Ende), noch nicht feststehende „Prognose“.
+function GZug({z}) {
+	const beideFahrplan = z.lautFahrplan.ab && z.lautFahrplan.an && z.ist.an;
+	return (
+		<div className="gf-zug">
+			<div className="gf-kopf"><strong>{z.zug}</strong> <span className="gf-strecke">{z.strecke}</span>
+				{z.ausfall && <span className="ampel unwahrscheinlich">{z.ausfall}</span>}</div>
+			<dl className="gf-zeiten">
+				<dt>{W.geplant}</dt><dd className="gf-plan">{z.geplant}</dd>
+				{z.tatsaechlich && <><dt>{W.tatsaechlich}</dt>
+					<dd className="gf-ist">{z.ist.an ? <><GZeit t={z.ist.ab} ohneZeichen={beideFahrplan} /> – <GZeit t={z.ist.an} /></> : <>ab <GZeit t={z.ist.ab} /></>}
+						{z.prognose && <span className="quelle">{W.prognose}</span>}</dd></>}
+			</dl>
+			{z.notiz && <div className="gf-leise">{z.notiz}</div>}
+			{z.bruch && z.bruchArt === 'ausfall' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}
+			{z.gewechselt && <div className="gf-leise">{z.gewechselt}</div>}
+		</div>
+	);
+}
+
+function GUmstieg({u}) {
+	return (
+		<div className="umstieg gf-umstieg">
+			<span><strong>{W.umstieg}</strong> <span className="gf-strecke">{u.bahnhof}</span></span>
+			<span className="gf-min">{u.geplant && <>{u.geplant} {W.geplant}</>}{u.geplant && u.tatsaechlich && ' · '}
+				{u.tatsaechlich && <><span className={u.reisst ? 'spaet' : ''}>{u.tatsaechlich}</span> {u.istWort}</>}</span>
+		</div>
+	);
+}
+
+// Die gebuchte Fahrt: jeder Zug, die Umstiege dazwischen, die Bruchstelle, wie man weitergekommen wäre, und der
+// Vergleich mit der tatsächlichen Ankunft. Alles Gerechnete kommt aus gebuchtAnsicht.
+function GebuchteFahrt({a}) {
+	return (
+		<>
+			<h2>{GEBUCHT_TITEL}</h2>
+			<div className="karte gebuchte-fahrt">
+				{a.zuege.map((z, i) => (
+					<div key={i}>
+						{z.bruch && z.bruchArt === 'umstieg' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}
+						<GZug z={z} />
+						{z.umstieg && <GUmstieg u={z.umstieg} />}
+					</div>
+				))}
+				{a.weiter && (
+					<div className="gf-teil">
+						<h3>{a.weiter.titel}</h3>
+						{a.weiter.zeilen.map((w, i) => (
+							<div key={i}>
+								<GZug z={w} />
+								{a.weiter.umstiege[i] && <GUmstieg u={a.weiter.umstiege[i]} />}
+							</div>
+						))}
+					</div>
+				)}
+				{a.ergebnis.zeilen.length > 0 && (
+					<div className="gf-teil gf-ergebnis">
+						{a.ergebnis.zeilen.map((z, i) => z.label
+							? <div key={i} className="zeile">
+								<span>{z.label}</span>
+								{z.wert
+									? <span className="leise">{z.wert}</span>
+									: <span className="gf-wert">
+										<span><strong>{z.zeit}</strong> <Versatz min={z.versatzMin} /></span>
+										{(z.zusatz || z.angenommen) && <span className="gf-zusatz">{z.zusatz && <span className="quelle">{z.zusatz}</span>}{z.angenommen && ` ${W.angenommen}`}</span>}
+									</span>}
+							</div>
+							: <p key={i} className={z.differenzMin != null ? 'gf-differenz' : ''}>{z.text}</p>)}
+					</div>
+				)}
+				{a.hinweis && <p className="gf-teil leise">{a.hinweis}</p>}
+			</div>
+		</>
+	);
+}
+
 export default async function Rueckblick({params}) {
 	const person = await verlangt();
 	const {id} = await params;
@@ -86,7 +169,8 @@ export default async function Rueckblick({params}) {
 	const wechsel = anzeigeWechsel(lagen);
 	const ankunft = reise.zustand.ankunft ?? null;
 	const geld = entschaedigung({reise, plan: letzte?.lage?.plan, ankunft, dticket});
-	const verfolgt = reise.zustand.verfolgt ?? [];
+	const verfolgt = andereOptionen(reise.zustand.verfolgt);
+	const gebucht = gebuchtAnsicht({eintrag: reise.zustand.gebuchtFahrt ?? null, reise, ankunft, protokoll, letzteLage: letzte?.lage ?? null});
 	return (
 		<>
 			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
@@ -99,6 +183,8 @@ export default async function Rueckblick({params}) {
 						? <div>Die Beobachtung ist beendet. Laut Daten kam kein Zug des Plans am Ziel an, etwa weil er ausfiel.</div>
 						: <div>Die Reise läuft noch, eine Ankunft steht noch nicht fest.</div>}
 			</div>
+
+			<GebuchteFahrt a={gebucht} />
 
 			{geld && <Entschaedigung e={geld} />}
 

@@ -4,7 +4,8 @@
 import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
-import {ZUGBINDUNG_AB_MIN} from './lage.js';
+import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
+import {gebuchtAnkunft, vergleich, weiterGilt} from './gebucht.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -540,3 +541,179 @@ export const quelleAmHalt = (halt) => halt.quelle ?? null;
 
 export const zwischenhalteText = (anzahl, richtung) =>
 	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;
+
+// ---------- Rückblick: Die gebuchte Fahrt ----------
+
+export const GEBUCHT_TITEL = 'Die gebuchte Fahrt';
+export const WEITER_TITEL = 'So wärst du weitergekommen';
+export const GEBUCHT_UNBESTIMMT = 'Wann du mit der gebuchten Fahrt angekommen wärst, ließ sich nicht bestimmen.';
+export const GEBUCHT_ALT = 'Für diese Reise wurde die gebuchte Fahrt noch nicht mitverfolgt.';
+// Die kleinen Wörter des Abschnitts, für die Seite.
+export const GEBUCHT_WORTE = {geplant: 'geplant', tatsaechlich: 'tatsächlich', umstieg: 'Umstieg', lautFahrplan: 'laut Fahrplan', prognose: 'Prognose', angenommen: '(angenommen)'};
+const MIT_GEBUCHT = 'Mit der gebuchten Fahrt';
+const LAUT_FAHRPLAN = GEBUCHT_WORTE.lautFahrplan;
+const PROGNOSE = GEBUCHT_WORTE.prognose;
+
+const minText = (m) => `${m < 0 ? '−' : ''}${Math.abs(m)} min`;
+const plusText = (m) => m > 0 ? `+${m} min` : m < 0 ? `−${-m} min` : '±0 min';
+const echteQuelle = (q) => Boolean(q) && q !== 'fahrplan';
+// Fährt nie ab: ausgefallen, ohne einen Halt, an dem man noch aussteigen könnte (wie in gebucht.js).
+const faehrtNie = (p) => p.ausfall && !p.haltFehlt && !p.ersatz;
+
+// Die Optionen unter „Andere Optionen“: ohne den früheren Eintrag „bisheriger Plan“, der nur auf die Ankunft des
+// letzten Zugs schaute (eine Ankunft, die es so nie gegeben hätte). Den zeigt jetzt „Die gebuchte Fahrt“.
+export const andereOptionen = (verfolgt) => (verfolgt ?? []).filter((e) => e.name !== 'bisheriger Plan');
+
+// War die vermerkte Ankunft nur angenommen (Rückfrage ohne Antwort)?
+const ankunftAngenommen = (protokoll) => Boolean((protokoll ?? []).find((p) => p.art === 'angekommen')?.daten?.angenommen);
+
+// Ein Umstieg zwischen zwei gebuchten Zügen: geplante und tatsächliche Minuten. Stammen beide Seiten nur aus dem
+// Fahrplan, gibt es keine tatsächlichen Minuten zu nennen. Steht er noch nicht fest, ist es eine Prognose.
+function umstiegAnsicht({bahnhof, planMin, istMin, fest}, ankommend, abfahrend) {
+	const ist = istMin != null && (echteQuelle(ankommend.quelleAn) || echteQuelle(abfahrend.quelleAb)) ? istMin : null;
+	const wort = fest ? GEBUCHT_WORTE.tatsaechlich : PROGNOSE;
+	const name = bahnhof?.name ?? ankommend.nach?.name;
+	const teile = [planMin != null && `${minText(planMin)} geplant`, ist != null && `${minText(ist)} ${wort}`].filter(Boolean);
+	return {
+		bahnhof: name, geplant: planMin != null ? minText(planMin) : null, tatsaechlich: ist != null ? minText(ist) : null, istWort: wort,
+		reisst: ist != null && ist < 0, text: `Umstieg ${name}${teile.length ? `: ${teile.join(' · ')}` : ''}`,
+	};
+}
+
+// Eine Zeit mit ihrer Planzeit: die Uhrzeit, die Abweichung, und ob sie nur aus dem Fahrplan stammt.
+const zeitAnsicht = (ist, plan, quelle) => ({zeit: uhr(ist ?? plan), min: minuten(ist ?? plan, plan), lautFahrplan: quelle === 'fahrplan'});
+
+// Ein gebuchter Zug als Zeile. z: Form der Züge in gebucht.js (zugVon). sicher: Die Zeiten stehen fest (sonst Prognose).
+function zugAnsicht(z, sicher) {
+	const nie = faehrtNie(z);
+	const ab = nie ? null : zeitAnsicht(z.ab, z.planAb, z.quelleAb);
+	// Fällt der Ausstieg aus, endet die Fahrt am letzten bedienten Halt (ersatz): dessen Zeit, ohne Planzeit zum Vergleich.
+	const ende = z.ausfall || z.haltFehlt;
+	const an = nie ? null : !ende ? zeitAnsicht(z.an, z.planAn, z.quelleAn)
+		: z.ersatz?.an ? {zeit: uhr(z.ersatz.an), min: null, lautFahrplan: z.quelleAn === 'fahrplan'} : null;
+	return {
+		zug: z.zug, strecke: `${z.von.name} → ${z.nach.name}`,
+		geplant: `${uhr(z.planAb)} – ${uhr(z.planAn)}`,
+		tatsaechlich: !ab ? null : an ? `${ab.zeit} – ${an.zeit}` : `ab ${ab.zeit}`,
+		ist: {ab, an},
+		lautFahrplan: {ab: z.quelleAb === 'fahrplan', an: z.quelleAn === 'fahrplan'},
+		prognose: !nie && !sicher,
+		ausfall: z.haltFehlt ? `hält nicht in ${z.nach.name}` : z.ausfall ? 'fällt aus' : null,
+		notiz: z.ersatz?.name ? `fuhr nur bis ${z.ersatz.name}` : null,
+		bruch: null, bruchArt: null, umstieg: null, gewechselt: null,
+	};
+}
+
+// Wo man von der gebuchten Fahrt abgewichen ist: an dem gebuchten Zug, an dessen Stelle etwas anderes kam. d: erster
+// abweichender Abschnitt (abweichungVomGebuchten). Ohne geänderten Plan zählt eine noch gültige Antwort „Anderer Zug“
+// auf die Rückfrage nach einem gebuchten Zug. {index, text} oder null.
+function wechselStelle(reise, ursprung, d, protokoll) {
+	const abschnitte = reise.abschnitte ?? [];
+	if (d >= 0 && d < ursprung.length) {
+		// Gekürzt: Man ist aus demselben Zug früher ausgestiegen, weiter ging es mit dem nächsten Abschnitt.
+		const gekuerzt = gleicheFahrt(abschnitte[d], ursprung[d]);
+		const neu = gekuerzt ? abschnitte[d + 1] : abschnitte[d];
+		return {index: d, text: neu ? `hier bist du gewechselt: ${neu.zug} ab ${neu.von.name}`
+			: gekuerzt ? `hier bist du gewechselt: ausgestiegen in ${abschnitte[d].nach.name}` : 'hier bist du gewechselt'};
+	}
+	if (d >= 0) return null;
+	const letzte = new Map();
+	for (const p of protokoll ?? []) {
+		if ((p.art === 'antwort' || p.art === 'antwort-zurueck') && p.daten?.schluessel) letzte.set(p.daten.schluessel, p);
+	}
+	const anders = [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.zug);
+	const index = ursprung.findIndex((a) => anders.includes(a.zug));
+	return index < 0 ? null : {index, text: 'hier bist du gewechselt: in einen anderen Zug'};
+}
+
+// Eine Zeile mit Uhrzeit und Abweichung zur geplanten Ankunft der gebuchten Fahrt.
+function ankunftZeile(label, zeit, planAn, {zusatz = null, angenommen = false} = {}) {
+	const versatzMin = minuten(zeit, planAn);
+	return {
+		label, zeit: uhr(zeit), versatzMin, zusatz, angenommen,
+		text: `${label}: ${uhr(zeit)}${zusatz ? ` ${zusatz}` : ''} (${plusText(versatzMin)})${angenommen ? ` ${GEBUCHT_WORTE.angenommen}` : ''}`,
+	};
+}
+
+// Was am Ende des Abschnitts steht: ob die gebuchte Fahrt gehalten hat, wann man mit ihr angekommen wäre, und der
+// Vergleich mit der tatsächlichen Ankunft (nur wenn man abgewichen ist; vergleich in gebucht.js).
+function ergebnisZeilen(e, g, {ankunft, angenommen}) {
+	if (g.eigenerWeg) return [{text: `Ab ${e.bruch.bahnhof?.name ?? 'dort'} bist du deinen eigenen Weg weitergefahren.`}];
+	if (g.unbestimmt) return [{text: GEBUCHT_UNBESTIMMT}];
+	if (g.offen) return [{label: MIT_GEBUCHT, wert: 'wird noch verfolgt', text: `${MIT_GEBUCHT}: wird noch verfolgt`}];
+	const planAn = e.zuege.at(-1).planAn;
+	// Abgeschlossen, ohne dass die Ankunft feststand (Obergrenze): die letzte Prognose, nicht als bestätigt ausgegeben.
+	const prognose = Boolean(gebuchtAnkunft({...e, fertig: false})?.offen);
+	const zusatz = g.quelle === 'fahrplan' ? LAUT_FAHRPLAN : prognose ? PROGNOSE : null;
+	const gebucht = ankunftZeile(MIT_GEBUCHT, g.zeit, planAn, {zusatz});
+	const zeilen = e.bruch ? [] : [{text: 'Die gebuchte Fahrt hat gehalten.'}];
+	const v = vergleich(e, ankunft, angenommen);
+	if (!v) return minuten(g.zeit, planAn) !== 0 || e.bruch ? [...zeilen, gebucht] : zeilen;
+	const differenz = v.diffMin < 0 ? `Durch das Umplanen ${-v.diffMin} min früher`
+		: v.diffMin > 0 ? `Durch das Umplanen ${v.diffMin} min später` : 'Gleich schnell wie die gebuchte Fahrt';
+	return [...zeilen, gebucht, ankunftZeile('Tatsächlich angekommen', v.tatsaechlich, planAn, {angenommen: v.angenommen}),
+		{text: differenz, differenzMin: v.diffMin}];
+}
+
+// Alte Reisen ohne Eintrag: die gebuchten Züge mit den letzten bekannten Zeiten der letzten Lage (ohne Wechsel aus
+// lage.plan, nach einem Wechsel aus lage.gebucht), sonst laut Fahrplan. Ohne Bruchstelle und ohne Vergleich.
+function alteZuege(ursprung, d, lage) {
+	const quelle = (d < 0 ? lage?.plan : lage?.gebucht?.zuege) ?? [];
+	const zuege = ursprung.map((a) => {
+		const p = quelle.find((x) => x.zug === a.zug && x.planAb === a.planAb);
+		const q = (eigen) => !p ? 'fahrplan' : eigen ?? (p.echtzeit ? 'transitous' : 'fahrplan');
+		return {
+			...a, ab: p?.ab ?? a.planAb, an: p?.an ?? a.planAn, quelleAb: q(p?.quelleAb), quelleAn: q(p?.quelleAn),
+			ausfall: Boolean(p?.ausfall), haltFehlt: Boolean(p?.haltFehlt), ersatz: p?.ersatz ?? null,
+		};
+	});
+	const umstiege = zuege.slice(0, -1).map((p, i) => ({
+		bahnhof: p.nach, planMin: minuten(zuege[i + 1].planAb, p.planAn), istMin: minuten(zuege[i + 1].ab, p.an), fest: true,
+	}));
+	return {zuege, umstiege};
+}
+
+// Der Abschnitt „Die gebuchte Fahrt“ im Rückblick. eintrag: zustand.gebuchtFahrt (gebucht.js) oder null bei alten
+// Reisen; ankunft: zustand.ankunft; angenommen: Die Ankunft ist nur angenommen (sonst aus dem Vermerk im Protokoll);
+// protokoll: protokollVon; letzteLage: die zuletzt gespeicherte Lage (nur für alte Reisen).
+// Eine beendete Reise gilt als abgeschlossen: Dann wird nichts mehr verfolgt, es gilt das Bekannte.
+// {zuege: [{zug, strecke, geplant, tatsaechlich, ist, lautFahrplan, prognose, ausfall, notiz, bruch, bruchArt, umstieg,
+// gewechselt}], weiter: null | {titel, zeilen (wie zuege, mit text), umstiege}, ergebnis: {zeilen: [{text, …}]}, hinweis: null | text}
+export function gebuchtAnsicht({eintrag, reise, ankunft = null, protokoll = [], angenommen = ankunftAngenommen(protokoll), letzteLage = null}) {
+	const ursprung = reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte;
+	if (!eintrag?.zuege?.length) {
+		const d = reise.planUrsprung?.length ? abweichungVomGebuchten(reise.abschnitte, reise.planUrsprung) : -1;
+		const alt = alteZuege(ursprung, d, letzteLage);
+		const zuege = alt.zuege.map((z) => zugAnsicht(z, true));
+		zuege.forEach((z, i) => { z.umstieg = alt.umstiege[i] ? umstiegAnsicht(alt.umstiege[i], alt.zuege[i], alt.zuege[i + 1]) : null; });
+		const w = wechselStelle(reise, ursprung, d, protokoll);
+		if (w && zuege[w.index]) zuege[w.index].gewechselt = w.text;
+		return {zuege, weiter: null, ergebnis: {zeilen: []}, hinweis: GEBUCHT_ALT};
+	}
+
+	const e = reise.status === 'beendet' ? {...eintrag, fertig: true} : eintrag;
+	const g = gebuchtAnkunft(e);
+	const zuege = e.zuege.map((z) => zugAnsicht(z, z.fest && z.abFest));
+	zuege.forEach((z, i) => { z.umstieg = e.umstiege[i] ? umstiegAnsicht(e.umstiege[i], e.zuege[i], e.zuege[i + 1]) : null; });
+	const b = e.bruch;
+	if (b && zuege[b.index]) {
+		const z = e.zuege[b.index];
+		const text = b.art === 'umstieg' ? 'Anschluss verpasst' : z.haltFehlt ? `hält nicht in ${z.nach.name}` : 'fällt aus';
+		const vor = b.art === 'umstieg' ? 'Anschluss voraussichtlich verpasst' : z.haltFehlt ? `hält voraussichtlich nicht in ${z.nach.name}` : 'fällt voraussichtlich aus';
+		Object.assign(zuege[b.index], {bruch: b.offen ? vor : text, bruchArt: b.art, ausfall: null});
+	}
+	const w = wechselStelle(reise, ursprung, e.abweichung, protokoll);
+	if (w && zuege[w.index]) zuege[w.index].gewechselt = w.text;
+
+	const wv = weiterGilt(e) && !g.unbestimmt ? e.weiter : null;
+	const weiter = wv && {
+		titel: WEITER_TITEL,
+		// Die Züge wie die gebuchten, dazu der Weg in einer Zeile.
+		zeilen: wv.abschnitte.map((a) => ({
+			...zugAnsicht(a, a.fest && a.abFest),
+			text: `${a.zug} ${a.von.name} ${uhr(a.ab)} → ${a.nach.name} ${uhr(a.an)}`,
+		})),
+		umstiege: wv.abschnitte.slice(0, -1).map((a, i) => wv.umstiege?.[i] ? umstiegAnsicht(wv.umstiege[i], a, wv.abschnitte[i + 1]) : null),
+	};
+	return {zuege, weiter, ergebnis: {zeilen: ergebnisZeilen(e, g, {ankunft, angenommen})}, hinweis: null};
+}
