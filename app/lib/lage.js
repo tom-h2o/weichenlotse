@@ -346,7 +346,8 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 		if (aktuell.status === 'kommt') {
 			const unterwegs = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt;
 			const da = unterwegs ? plan[iAktuell - 1].an : nun;
-			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs ? plan[iAktuell - 1].an : null});
+			// Nach einer Korrektur ist man hier, die Ankunft des Zugs davor war an einem anderen Bahnhof.
+			orte.push({halt: aktuell.von, an: da, steht: true, seit: iAktuell > 0 && !unterwegs && !korrigiert(reise, iAktuell) ? plan[iAktuell - 1].an : null});
 		}
 		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true, seit: aktuell.an});
 		for (const h of aktuell.kommende) {
@@ -683,6 +684,8 @@ export function uebernehmen(reise, lage, alternative) {
 		zug: a.zug, fern: a.fern, tripId: a.tripId, von: a.von, nach: a.nach,
 		planAb: a.planAb, planAn: a.planAn, gleisAb: null, gleisAn: null, aufTicket: false, gewaehlt: true,
 	}));
+	// Ab dem korrigierten Startbahnhof: Auch der neue erste Zug hat keinen Umstieg vom Zug davor.
+	if (amStart && aktuell.korrektur) neu[0].korrektur = true;
 	// Weiterfahrt ab einem späteren Umstieg, an dem der Plan reißt: Der Plan bleibt bis dorthin.
 	const k = reise.abschnitte.findIndex((a, j) => j > i && gleicherHalt(reise.abschnitte[j - 1].nach, alternative.ausstieg));
 	if (!amStart && k > i && !lage.kommende.some((h) => gleicherHalt(h, alternative.ausstieg))) return [...reise.abschnitte.slice(0, k), ...neu];

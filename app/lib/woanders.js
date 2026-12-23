@@ -65,18 +65,19 @@ export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 	return !naechster || abstandKm(naechster.ort, zielOrt) < abstandKm(haltOrt, zielOrt);
 }
 
-// Der neue Plan nach der Korrektur: die fertigen Abschnitte, danach die neuen (Format von uebernehmen). Der erste neue
-// trägt die Markierung, mit der lib/lage.js dorthin keinen Umstieg rechnet. Der Abschnitt nach dem letzten fertigen
-// fällt weg (man ist nicht darin), außer er ist genau die gewählte Fahrt: Dann bleibt er, mit Ticket und Einstieg,
-// und endet am Ausstieg der neuen Verbindung.
+// Der neue Plan nach der Korrektur: die fertigen Abschnitte bis zur aktuellen Stelle, danach die neuen (Format von
+// uebernehmen). Der erste neue trägt die Markierung, mit der lib/lage.js dorthin keinen Umstieg rechnet. Was nach der
+// aktuellen Stelle kommt, fällt weg, auch ein verpasster Anschluss, der inzwischen angekommen ist, und der Zug, in dem
+// man laut App sitzt. Ausnahme: Ein Zug des Plans danach ist genau die gewählte Fahrt. Dann bleibt er, mit Ticket und
+// Einstieg, und endet am Ausstieg der neuen Verbindung.
 export function korrekturPlan(reise, lage, neue) {
-	const k = lage.plan.findLastIndex((p) => p.status === 'fertig');
+	const k = lage.plan.findLastIndex((p, i) => i <= lage.aktuell && p.status === 'fertig');
 	const davor = reise.abschnitte.slice(0, k + 1);
-	const naechster = reise.abschnitte[k + 1];
 	const [erster, ...rest] = neue;
-	if (naechster?.tripId && naechster.tripId === erster.tripId) {
-		const gleicherAusstieg = gleicherHalt(naechster.nach, erster.nach);
-		return [...davor, {...naechster, nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? naechster.gleisAn : null,
+	const drin = erster.tripId ? reise.abschnitte.find((a, i) => i > k && a.tripId === erster.tripId) : null;
+	if (drin) {
+		const gleicherAusstieg = gleicherHalt(drin.nach, erster.nach);
+		return [...davor, {...drin, nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? drin.gleisAn : null,
 			korrektur: true, gewaehlt: true}, ...rest];
 	}
 	return [...davor, {...erster, korrektur: true, gewaehlt: true}, ...rest];

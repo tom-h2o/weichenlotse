@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN} from '../lib/woanders.js';
-import {berechne} from '../lib/lage.js';
-import {z, H, reise, laeufe} from './fixtures.js';
+import {berechne, planLage, uebernehmen} from '../lib/lage.js';
+import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
 const MIN = 60000;
 const jetzt = new Date(z(0)).getTime();
@@ -196,4 +196,66 @@ test('zurueckAnbieten: nach einer Korrektur nur, wenn der gebuchte Zug dort abf�
 	// Im falschen Zug ab A statt im ICE 1: Der gebuchte ICE 1 fährt in A ab.
 	const imZug = {...reise(), planUrsprung: gebucht, abschnitte: [{...neu('RE 9', 't9', 'A', 10, 'E', 170), korrektur: true}]};
 	assert.equal(zurueckAnbieten(imZug, {}), true);
+});
+
+// Review: Der verpasste Anschluss ist inzwischen angekommen und gilt als „fertig“, gefahren ist ihn niemand.
+test('korrekturPlan: geschnitten wird an der aktuellen Stelle, ein verpasster Anschluss fällt weg', () => {
+	const r = reise();
+	const t = new Date(z(190)).getTime();
+	const l = berechne({reise: r, laeufe: laeufe(30), suchen: [], bahn: {}, verlauf: [], jetzt: t});
+	assert.deepEqual([l.plan.map((p) => p.status), l.aktuell, l.verpasst], [['fertig', 'fertig'], 0, {bahnhof: 'Bahnhof C'}]);
+	const plan = korrekturPlan(r, l, [neu('RE 4', 't4', 'C', 165, 'E', 210)]);
+	assert.deepEqual(plan.map((a) => [a.zug, Boolean(a.korrektur)]), [['ICE 1', false], ['RE 4', true]]);
+	const l4 = {halte: [halt('C', 163, 30), halt('E', 210, 30)], ausfall: false, echtzeit: true};
+	const nach = berechne({reise: {...r, abschnitte: plan}, laeufe: [laeufe(30)[0], l4], suchen: [], bahn: {}, verlauf: [], jetzt: t});
+	assert.equal(nach.verpasst, null);
+	assert.equal(nach.ankunft.geplatzt, false);
+	assert.equal(nach.aktuell, 1);
+	assert.equal(nach.plan[1].zug, 'RE 4');
+});
+
+test('korrekturPlan: sitzt man in einem späteren Zug des Plans, bleibt dieser mit Ticket', () => {
+	const r = reise();
+	r.abschnitte[1] = {...r.abschnitte[1], aufTicket: true, gleisAb: '3', gleisAn: '4'};
+	// Laut Daten verpasst: Der ICE kommt erst um 150 in C an, RE 2 fuhr um 135. Man sitzt aber im RE 2.
+	const l = berechne({reise: r, laeufe: laeufe(30), suchen: [], bahn: {}, verlauf: [], jetzt: new Date(z(140)).getTime()});
+	assert.deepEqual([l.aktuell, l.plan[0].status, l.verpasst], [0, 'läuft', {bahnhof: 'Bahnhof C'}]);
+	const plan = korrekturPlan(r, l, [neu('RE 2', 't2', 'C', 135, 'E', 180)]);
+	assert.deepEqual(plan, [{...r.abschnitte[1], korrektur: true, gewaehlt: true}]);
+});
+
+test('Korrektur am Bahnhof: keine Ankunft dort von einem anderen Bahnhof', () => {
+	const r = {...reise(), abschnitte: [reise().abschnitte[0], {...neu('RE 7', 't7', 'D', 150, 'E', 195), korrektur: true}]};
+	const t = new Date(z(125)).getTime();
+	const l7 = {halte: [halt('D', 148), halt('E', 195)], ausfall: false, echtzeit: true};
+	const ort = planLage(r, [laeufe(0)[0], l7], t).orte.find((o) => o.steht);
+	assert.equal(ort.halt.name, 'Bahnhof D');
+	assert.equal(ort.seit, null);
+	const suchen = [{halt: H('D'), zeit: z(125), verbindungen: [{abschnitte: [leg('RB 8', 't8', false, 'D', 140, 'E', 170)]}]}];
+	const l = berechne({reise: r, laeufe: [laeufe(0)[0], l7], suchen, bahn: {}, verlauf: [], jetzt: t});
+	const rb = [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'RB 8');
+	assert.equal(rb.seit, null);
+	// Ohne Markierung bleibt die Ankunft in C wie bisher.
+	const ohne = {...r, abschnitte: [r.abschnitte[0], {...r.abschnitte[1], korrektur: undefined}]};
+	assert.equal(planLage(ohne, [laeufe(0)[0], l7], t).orte.find((o) => o.steht).seit, z(120));
+});
+
+test('Korrektur am Bahnhof, dann „die nehme ich“ von dort: weiterhin kein Umstieg dorthin', () => {
+	const t = new Date(z(125)).getTime();
+	const r = {...reise(), abschnitte: [reise().abschnitte[0], {...neu('RE 7', 't7', 'D', 150, 'E', 195), korrektur: true}]};
+	const l7 = {halte: [halt('D', 148), halt('E', 195)], ausfall: false, echtzeit: true};
+	const suchen = [{halt: H('D'), zeit: z(125), verbindungen: [{abschnitte: [leg('RB 8', 't8', false, 'D', 126, 'E', 170)]}]}];
+	const l = berechne({reise: r, laeufe: [laeufe(0)[0], l7], suchen, bahn: {}, verlauf: [], jetzt: t});
+	const rb = [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'RB 8');
+	const plan = uebernehmen(r, l, rb);
+	assert.deepEqual(plan.map((a) => [a.zug, a.von.name, Boolean(a.korrektur)]), [['ICE 1', 'Bahnhof A', false], ['RB 8', 'Bahnhof D', true]]);
+	const l8 = {halte: [halt('D', 124), halt('E', 170)], ausfall: false, echtzeit: true};
+	const nach = berechne({reise: {...r, abschnitte: plan}, laeufe: [laeufe(0)[0], l8], suchen: [], bahn: {}, verlauf: [], jetzt: t});
+	assert.equal(nach.plan[0].umstieg, null);
+	assert.equal(nach.inGefahr, false);
+	assert.equal(nach.ankunft.ampel, 'sicher');
+	// Ohne Korrektur trägt „die nehme ich“ keine Markierung.
+	const l0 = berechne({reise: reise(), laeufe: laeufe(0), suchen: [{halt: H('C'), zeit: z(125), verbindungen: [{abschnitte: [leg('RB 8', 't8', false, 'C', 140, 'E', 170)]}]}], bahn: {}, verlauf: [], jetzt: t});
+	const rbC = [...l0.alternativen, ...l0.weitere].find((o) => o.abschnitte[0].zug === 'RB 8');
+	assert.ok(uebernehmen(reise(), l0, rbC).every((a) => !('korrektur' in a)));
 });

@@ -165,9 +165,9 @@ function Gebucht({g, id, jetzt, dticket, anbieten}) {
 					{p.umstieg && <Umstieg u={p.umstieg} />}
 				</div>
 			))}
-			{!anbieten ? null : g.zurueck
+			{anbieten && (g.zurueck
 				? <form action={zurueckAktion.bind(null, id)}><Knopf className="zweit">Zurück zur gebuchten Verbindung</Knopf></form>
-				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>}
+				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>)}
 		</details>
 	);
 }
