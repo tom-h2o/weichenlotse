@@ -9,7 +9,7 @@ const ort = (h) => h ? {id: h.id ?? null, name: h.name} : null;
 const echt = (quelle) => Boolean(quelle) && quelle !== 'fahrplan';
 const gleicherZug = (a, b) => Boolean(a && b) && a.zug === b.zug && a.planAb === b.planAb;
 // Fährt nie ab: ausgefallen, ohne Halt, an dem man noch aussteigen könnte (dann fuhr er ja).
-const faehrtNie = (p) => p.ausfall && !p.haltFehlt && !p.ersatz;
+export const faehrtNie = (p) => p.ausfall && !p.haltFehlt && !p.ersatz;
 
 // Ein Zug der gebuchten Fahrt, aus einem Eintrag von lage.plan bzw. lage.gebucht.zuege. Endet der Zug unterwegs (sein
 // Ausstieg fällt aus, der Einstieg nicht), steigt man am letzten Halt davor aus, den er bediente: wie bei „hält nicht“,
@@ -155,8 +155,10 @@ const suchSchluessel = (punkt) => ({index: punkt.index, halt: punkt.halt?.id ?? 
 // (Format von verbindungen() in quellen.js), deren erster Zug nicht vor punkt.ab abfährt (mit Verspätung). Nach einer
 // Bruchstelle ist die Zugbindung aufgehoben: Das Ticket schränkt nicht ein. Gemeldete Ausfälle scheiden aus.
 // punkt: suchPunkt(eintrag); er steht in fuer, damit ein Weiterkommen für eine andere Bruchstelle nicht zählt.
+// ziel: das gesuchte Ziel ({id, name}); es steht als fuer.ziel dabei. Der letzte Zug kann an einem Halt daneben enden
+// (Fußwege fallen in verbindungen() weg), deshalb zählt für ein geändertes Ziel fuer.ziel, nicht sein Ausstieg.
 // Die Züge haben die Form der gebuchten (zugVon); ihre Umstiege bewertet erst weiterFortfuehren.
-export function weiterWaehlen(verbindungen, punkt) {
+export function weiterWaehlen(verbindungen, punkt, ziel = null) {
 	if (!punkt?.ab) return null;
 	const ab = (a) => a.ab ?? a.planAb;
 	const an = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
@@ -172,7 +174,7 @@ export function weiterWaehlen(verbindungen, punkt) {
 			ausfall: false, haltFehlt: false, ersatz: null, fest: false, abFest: false,
 		};
 	});
-	return {fuer: suchSchluessel(punkt), abschnitte, umstiege: [], ankunft: abschnitte.at(-1).an, unbestimmt: false, angekommen: false};
+	return {fuer: {...suchSchluessel(punkt), ziel: ort(ziel)}, abschnitte, umstiege: [], ankunft: abschnitte.at(-1).an, unbestimmt: false, angekommen: false};
 }
 
 // Führt das Weiterkommen eine Runde weiter, mit allen Zügen und Umstiegen, nach denselben Regeln wie die gebuchte

@@ -1135,6 +1135,10 @@ test('gebuchtAnsicht: Zeiten aus dem Fahrplan tragen „laut Fahrplan“, ungesi
 	assert.deepEqual(a.zuege[1].lautFahrplan, {ab: true, an: false});
 	assert.equal(a.zuege[0].prognose, false);
 	assert.equal(a.zuege[1].prognose, true);
+	// Wie bei den Umstiegen: Die Zeile heißt „tatsächlich“ oder, solange sie nicht feststeht, „Prognose“.
+	assert.equal(a.zuege[0].istWort, 'tatsächlich');
+	assert.equal(a.zuege[1].istWort, 'Prognose');
+	assert.equal(a.weiter.zeilen[0].istWort, 'tatsächlich');
 	assert.deepEqual(a.weiter.zeilen[0].lautFahrplan, {ab: false, an: true});
 	assert.equal(texte(a)[0], 'Mit der gebuchten Fahrt: 17:18 laut Fahrplan (+60 min)');
 });

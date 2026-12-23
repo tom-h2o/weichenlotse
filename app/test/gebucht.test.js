@@ -408,13 +408,15 @@ const laufRb2 = (versp = 0, mehr = {}) => ({halte: [halt(Ld, null, T(15, 55), ve
 
 const imZug = (z) => [z.zug, z.von.name, z.ab, z.nach.name, z.an];
 const punktUlm = {index: 1, halt: {id: U.id, name: U.name}, ab: T(15, 10)};
-const gewaehlt = () => weiterWaehlen([vSpaet, vDirekt, vZuFrueh, vUmstieg], punktUlm);
+const zielF = {id: F.id, name: F.name};
+const gewaehlt = () => weiterWaehlen([vSpaet, vDirekt, vZuFrueh, vUmstieg], punktUlm, zielF);
 
 test('weiterWaehlen nimmt die früheste Ankunft ab der Zeit', () => {
 	const w = gewaehlt();
 	assert.deepEqual(w.abschnitte.map(imZug), [['RB 1', 'Ulm Hbf', T(15, 30), 'Laupheim West', T(15, 45)], ['RB 2', 'Laupheim West', T(15, 55), 'Friedrichshafen Stadt', T(16, 20)]]);
 	assert.equal(w.ankunft, T(16, 20));
-	assert.deepEqual(w.fuer, {index: 1, halt: U.id, ab: T(15, 10)});
+	// Das gesuchte Ziel steht mit in fuer: Der letzte Zug kann an einem Nachbarhalt enden (Fußwege fallen weg).
+	assert.deepEqual(w.fuer, {index: 1, halt: U.id, ab: T(15, 10), ziel: zielF});
 	assert.deepEqual(w.abschnitte[0], {
 		zug: 'RB 1', tripId: 'rb1', von: {id: U.id, name: U.name}, nach: {id: Ld.id, name: Ld.name},
 		planAb: T(15, 30), ab: T(15, 30), planAn: T(15, 45), an: T(15, 45), quelleAb: 'transitous', quelleAn: 'transitous',
@@ -493,7 +495,7 @@ test('weiterFortfuehren: angekommen, wenn die Ankunft des letzten Zugs und alle 
 	assert.equal(da.unbestimmt, false);
 	assert.equal(da.ankunft, T(16, 23));
 	assert.equal(da.abschnitte[1].quelleAn, 'transitous');
-	assert.deepEqual(da.fuer, {index: 1, halt: U.id, ab: T(15, 10)});
+	assert.deepEqual(da.fuer, {index: 1, halt: U.id, ab: T(15, 10), ziel: zielF});
 	// Ein Ergebnis bleibt, wie es ist.
 	assert.equal(weiterFortfuehren(da, [null, null], um(17, 0)), da);
 });

@@ -113,13 +113,18 @@ function weiterLaeufeHolen(eintrag) {
 // feststeht, bei einem Ausfall auch das, wonach gesucht wird (endet der Zug unterwegs, sein Ausfall dort, sonst die
 // Ankunft des Zugs davor), und höchstens SUCHEN_HOECHSTENS-mal je Reise (ein Fehlversuch der Quelle wird in einer
 // späteren Runde wiederholt). Findet die Suche nichts oder ist das Tagesbudget aufgebraucht, gibt es keine (ohneSuche).
-// Ein Weiterkommen für eine andere Stelle oder ein anderes Ziel (Anhängen, Entfernen, Ersetzen) fällt weg. laeufeWeiter:
-// die Zugläufe für das bisherige Weiterkommen (weiterLaeufeHolen). Gibt den Eintrag zurück und, wenn gesucht wurde, die Suche.
-async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufeWeiter, budget, jetzt}) {
+// Ein Weiterkommen für eine andere Stelle oder ein anderes Ziel (Anhängen, Entfernen, Ersetzen) fällt weg; das Ziel ist
+// das gesuchte (weiter.fuer.ziel), nicht der Ausstieg des letzten Zugs, der neben dem Ziel liegen kann. Ein Weiterkommen
+// von vor dieser Regel (ohne fuer.ziel) bleibt. laeufeWeiter: die Zugläufe für das bisherige Weiterkommen
+// (weiterLaeufeHolen). suchen: Nur der Takt sucht (gebuchtSuchen in runde), sonst wird nur weitergeführt.
+// Gibt den Eintrag zurück und, wenn gesucht wurde, die Suche.
+async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufeWeiter, budget, suchen, jetzt}) {
 	let e = gebuchtFortfuehren(vorher, {reise, lage, antworten, jetzt});
 	if (e.fertig) return {eintrag: e, suche: null};
-	if (e.weiter && (!weiterGilt(e) || !gleicherHalt(e.weiter.abschnitte.at(-1)?.nach, reise.zielHalt))) e = {...e, weiter: null};
+	const zielGleich = (fuer) => !fuer?.ziel || gleicherHalt(fuer.ziel, reise.zielHalt);
+	if (e.weiter && (!weiterGilt(e) || !zielGleich(e.weiter.fuer))) e = {...e, weiter: null};
 	if (e.weiter) return {eintrag: {...e, weiter: weiterFortfuehren(e.weiter, laeufeWeiter, jetzt)}, suche: null};
+	if (!suchen) return {eintrag: e, suche: null};
 	const punkt = suchPunkt(e);
 	const b = e.bruch;
 	const hier = e.zuege[b?.index];
@@ -130,15 +135,17 @@ async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufeWeiter, 
 	const suche = {halt: punkt.halt.name, ok: r.ok, ms: r.ms, ...(r.ok ? {anzahl: r.daten.length} : {fehler: r.fehler, status: r.status})};
 	e = {...e, suchen: e.suchen + 1};
 	if (!r.ok) return {eintrag: e, suche};
-	const weiter = weiterWaehlen(r.daten, punkt);
+	const weiter = weiterWaehlen(r.daten, punkt, reise.zielHalt);
 	return {eintrag: weiter ? {...e, weiter: weiterFortfuehren(weiter, null, jetzt)} : {...e, ohneSuche: true}, suche};
 }
 
 // Ändert die Person die Reise, während die Runde rechnet (Wahl, Antwort, Ticket), gilt die Runde nicht: Sie kennt den
 // neuen Plan nicht. Dann schreibt und meldet sie nichts und gibt verworfen: true zurück.
 // alleOrte: von Hand ausgelöst, sucht sofort von allen Orten, egal wie alt die letzte Suche ist.
+// gebuchtSuchen: Die Runde darf an der Bruchstelle der gebuchten Fahrt suchen. Nur der Takt (api/takt) setzt es; eine
+// Runde, die die Person auslöst (Seite, Korrektur, Antwort, Auffrischen), führt die gebuchte Fahrt nur weiter.
 // beendet: Die Reise ist für die Person zu Ende (fuerDichBeendet), auch wenn ihr Status noch nicht „beendet“ ist.
-export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) {
+export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuchtSuchen = false} = {}) {
 	const start = Date.now();
 	const zustand = {runde: 0, unruhig: false, suchen: {}, verfolgt: [], ...reise.zustand};
 	zustand.runde += 1;
@@ -352,7 +359,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false} = {}) 
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
 	// Die gebuchte Fahrt für den Rückblick. Ihre Suche zählt aufs Tagesbudget, aber nicht zu den Suchen ab den Halten.
 	const {eintrag: gebuchtFahrt, suche: gebuchtSuche} = await gebuchtMitfuehren(zustand.gebuchtFahrt ?? null, {
-		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter: await laeufeWeiterHolen, budget, jetzt,
+		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter: await laeufeWeiterHolen, budget, suchen: gebuchtSuchen, jetzt,
 	});
 	zustand.gebuchtFahrt = gebuchtFahrt;
 	if (gebuchtSuche) { suchenGemacht += 1; budget -= 1; }

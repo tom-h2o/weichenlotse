@@ -137,7 +137,10 @@ async function reiseMit(abschnitte, zustand = null) {
 	if (zustand) await s.reiseAendern(id, {zustand});
 	return id;
 }
-const rundeUm = async (id, jetzt) => runde(await s.reiseLaden(id), {jetzt: Date.parse(jetzt)});
+// Wie der Takt (Zeitgeber): nur er sucht an der Bruchstelle der gebuchten Fahrt. vonHand: eine Runde, die die Person
+// auslöst (Seite, Korrektur, Antwort, Auffrischen).
+const rundeUm = async (id, jetzt) => runde(await s.reiseLaden(id), {jetzt: Date.parse(jetzt), gebuchtSuchen: true});
+const vonHand = async (id, jetzt) => runde(await s.reiseLaden(id), {jetzt: Date.parse(jetzt)});
 const eintrag = async (id) => (await s.reiseLaden(id)).zustand.gebuchtFahrt;
 
 test('ohne Wechsel: Runde legt zustand.gebuchtFahrt an, keine Suche', async () => {
@@ -273,7 +276,7 @@ test('Weiterkommen für eine andere Stelle gilt nicht: verworfen, gesucht wird n
 	let e = await eintrag(id);
 	assert.equal(netzwerk.ab(KOELN).length, 1);
 	assert.equal(e.suchen, 2);
-	assert.deepEqual(e.weiter.fuer, {index: 1, halt: KOELN.id, ab: T(11, 30)});
+	assert.deepEqual(e.weiter.fuer, {index: 1, halt: KOELN.id, ab: T(11, 30), ziel: {id: BONN.id, name: BONN.name}});
 	// Keine Suche mehr übrig: Das alte Weiterkommen fällt weg, die Ankunft ist unbestimmt.
 	const id2 = await reiseMit([X7], {gebuchtFahrt: {weiter: alt, suchen: 2}});
 	await rundeUm(id2, T(11, 35));
@@ -426,4 +429,65 @@ test('weiterverfolgen legt keinen Eintrag „bisheriger Plan“ mehr an', () => 
 	assert.deepEqual(v.map((e) => e.name), ['ab Hannover Hbf', 'ab Hamburg Hbf']);
 	assert.equal(v.some((e) => e.name === 'bisheriger Plan'), false);
 	assert.deepEqual(v[1], {name: 'ab Hamburg Hbf', zuege: ['RE 9'], tripId: 'k2', ziel: BONN, ankunft: T(12, 20), beiWahl: T(12, 20), angekommen: false});
+});
+
+test('Nur der Takt sucht an der Bruchstelle: eine Runde von Hand führt die gebuchte Fahrt nur weiter', async () => {
+	const netzwerk = netz({...laeufeWechsel(), w4: RE4[0].legs[0]}, {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	await vonHand(id, T(11, 35));
+	let e = await eintrag(id);
+	assert.equal(e.bruch.offen, false);
+	assert.equal(netzwerk.ab(KOELN).length, 0);
+	assert.equal(e.suchen, 0);
+	assert.equal(e.weiter, null);
+	assert.equal(e.ohneSuche, undefined);
+	assert.equal(gebuchtAnkunft(e).offen, true);
+	// Die nächste Runde des Takts sucht.
+	await rundeUm(id, T(11, 36));
+	e = await eintrag(id);
+	assert.deepEqual(netzwerk.ab(KOELN), [{von: KOELN.id, zeit: T(11, 30)}]);
+	assert.equal(e.suchen, 1);
+	assert.equal(e.weiter.ankunft, T(12, 30));
+	// Danach führt auch eine Runde von Hand das Weiterkommen weiter: Sein Zuglauf wird geholt.
+	const zuege = netzwerk.trip.length;
+	await vonHand(id, T(11, 45));
+	e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(netzwerk.trip.slice(zuege).filter((t) => t === 'w4').length, 1);
+	assert.equal(e.weiter.abschnitte[0].abFest, true);
+});
+
+const BEUEL = {id: 'de-DELFI_de:05314:61200', name: 'Bonn-Beuel'};
+
+test('Weiterkommen endet an einem Halt neben dem Ziel (Fußweg fällt weg): Es bleibt, keine zweite Suche', async () => {
+	const w4 = leg('w4', 'RE 4', KOELN, BEUEL, T(11, 40), T(12, 25));
+	const netzwerk = netz({...laeufeWechsel(), w4}, {[KOELN.id]: [{legs: [w4]}]});
+	const id = await reiseMit([X7]);
+	await rundeUm(id, T(11, 35));
+	assert.equal((await eintrag(id)).weiter.abschnitte.at(-1).nach.name, BEUEL.name);
+	await rundeUm(id, T(11, 40));
+	await rundeUm(id, T(11, 45));
+	const e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.suchen, 1);
+	assert.equal(e.weiter.ankunft, T(12, 25));
+	assert.equal(gebuchtAnkunft(e).unbestimmt, false);
+});
+
+test('Weiterkommen von vor der Änderung (ohne gesuchtes Ziel) gilt weiter', async () => {
+	const w4 = RE4[0].legs[0];
+	const netzwerk = netz({...laeufeWechsel(), w4}, {[KOELN.id]: RE4});
+	const id = await reiseMit([X7]);
+	await rundeUm(id, T(11, 35));
+	const {ziel, ...fuer} = (await eintrag(id)).weiter.fuer;
+	assert.deepEqual(ziel, {id: BONN.id, name: BONN.name});
+	const reise = await s.reiseLaden(id);
+	const gebuchtFahrt = {...reise.zustand.gebuchtFahrt, weiter: {...reise.zustand.gebuchtFahrt.weiter, fuer}};
+	await s.reiseAendern(id, {zustand: {...reise.zustand, gebuchtFahrt}});
+	await rundeUm(id, T(11, 40));
+	const e = await eintrag(id);
+	assert.equal(netzwerk.ab(KOELN).length, 1);
+	assert.equal(e.suchen, 1);
+	assert.deepEqual(e.weiter.fuer, fuer);
+	assert.equal(e.weiter.ankunft, T(12, 30));
 });

@@ -23,7 +23,9 @@ async function takt() {
 	if (!reisen.length) return Response.json({aktiv: 0});
 	// Der Zeitgeber wartet nur kurz auf eine Antwort; die Runden laufen danach zu Ende.
 	after(async () => {
-		for (const reise of reisen) await runde(reise).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
+		// Nur der Takt sucht an der Bruchstelle der gebuchten Fahrt: Sie liegt in der Vergangenheit, und Runden von Hand
+		// bleiben so in ihrer Zeit.
+		for (const reise of reisen) await runde(reise, {gebuchtSuchen: true}).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
 	});
 	return Response.json({aktiv: reisen.length}, {status: 202});
 }

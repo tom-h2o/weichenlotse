@@ -80,7 +80,7 @@ function GZeit({t, ohneZeichen = false}) {
 }
 
 // Planzeiten leise, tatsächliche Zeiten deutlich. Fahrplanzeiten tragen „laut Fahrplan“ (stammen beide daher, steht es
-// einmal am Ende), noch nicht feststehende „Prognose“.
+// einmal am Ende). Noch nicht feststehende Zeiten heißen „Prognose“ statt „tatsächlich“ (istWort, wie bei den Umstiegen).
 function GZug({z}) {
 	const beideFahrplan = z.lautFahrplan.ab && z.lautFahrplan.an && z.ist.an;
 	return (
@@ -89,9 +89,8 @@ function GZug({z}) {
 				{z.ausfall && <span className="ampel unwahrscheinlich">{z.ausfall}</span>}</div>
 			<dl className="gf-zeiten">
 				<dt>{W.geplant}</dt><dd className="gf-plan">{z.geplant}</dd>
-				{z.tatsaechlich && <><dt>{W.tatsaechlich}</dt>
-					<dd className="gf-ist">{z.ist.an ? <><GZeit t={z.ist.ab} ohneZeichen={beideFahrplan} /> – <GZeit t={z.ist.an} /></> : <>ab <GZeit t={z.ist.ab} /></>}
-						{z.prognose && <span className="quelle">{W.prognose}</span>}</dd></>}
+				{z.tatsaechlich && <><dt>{z.istWort}</dt>
+					<dd className="gf-ist">{z.ist.an ? <><GZeit t={z.ist.ab} ohneZeichen={beideFahrplan} /> – <GZeit t={z.ist.an} /></> : <>ab <GZeit t={z.ist.ab} /></>}</dd></>}
 			</dl>
 			{z.notiz && <div className="gf-leise">{z.notiz}</div>}
 			{z.bruch && z.bruchArt === 'ausfall' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}

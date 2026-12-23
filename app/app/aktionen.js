@@ -15,6 +15,7 @@ import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon, weiterverfolgen} from '../lib/runde.js';
+import {fuerDichBeendet} from '../lib/gebucht.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
 	zurueckAnbieten, seitAm, fahrtAmHalt, fahrtHinweis, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
@@ -86,10 +87,11 @@ async function option_uebernehmen(id, reise, lage, option) {
 }
 
 // "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.
+// Ist die Reise für die Person zu Ende (eine alte Seite), ändert sich nichts mehr; die Reiseseite führt zum Rückblick.
 export async function nehmenAktion(id, optionId) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
-	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
+	const lage = reise && !fuerDichBeendet(reise) && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	const option = optionInLage(lage, optionId);
 	if (!reise || !option) redirect(`/reise/${id}`);
 
@@ -215,12 +217,12 @@ async function liveIm(start, reise, fn) {
 	return live(() => fn(quelleFuer(reise, {fristMs})));
 }
 
-// Vor einer Korrektur: angemeldet, die eigene Reise, beobachtet.
+// Vor einer Korrektur: angemeldet, die eigene Reise, beobachtet und für die Person nicht zu Ende.
 async function korrekturReise(id) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	if (reise.status !== 'bereit') redirect(`/reise/${id}`);
+	if (reise.status !== 'bereit' || fuerDichBeendet(reise)) redirect(`/reise/${id}`);
 	return person;
 }
 
@@ -420,7 +422,7 @@ export async function passkeyAnmeldenFertig(antwort) {
 export async function neuBerechnenAktion(id) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
-	if (!reise || reise.status !== 'bereit') return {fehler: 'Diese Reise wird gerade nicht beobachtet.'};
+	if (!reise || reise.status !== 'bereit' || fuerDichBeendet(reise)) return {fehler: 'Diese Reise wird gerade nicht beobachtet.'};
 	const seit = Date.now() - new Date(reise.zustand?.vonHand || 0).getTime();
 	if (seit < 60_000) return {warten: Math.ceil((60_000 - seit) / 1000)};
 	const zustand = {...reise.zustand, vonHand: new Date().toISOString()};
@@ -453,7 +455,7 @@ const ZIEHEN_SPERRE_MS = 20_000;
 export async function auffrischenAktion(id) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
-	if (!reise || reise.status !== 'bereit') return {nurAnzeige: true};
+	if (!reise || reise.status !== 'bereit' || fuerDichBeendet(reise)) return {nurAnzeige: true};
 	const jetzt = Date.now();
 	if (jetzt < new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS) return {nurAnzeige: true};
 	const letzte = (await letzteLagen(id, 1))[0];

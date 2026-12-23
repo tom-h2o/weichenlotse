@@ -5,7 +5,7 @@ import {uhr, minuten} from './zeit.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
-import {gebuchtAnkunft, vergleich, weiterGilt} from './gebucht.js';
+import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -577,8 +577,6 @@ const PROGNOSE = GEBUCHT_WORTE.prognose;
 const minText = (m) => `${m < 0 ? '−' : ''}${Math.abs(m)} min`;
 const plusText = (m) => m > 0 ? `+${m} min` : m < 0 ? `−${-m} min` : '±0 min';
 const echteQuelle = (q) => Boolean(q) && q !== 'fahrplan';
-// Fährt nie ab: ausgefallen, ohne einen Halt, an dem man noch aussteigen könnte (wie in gebucht.js).
-const faehrtNie = (p) => p.ausfall && !p.haltFehlt && !p.ersatz;
 
 // Die Optionen unter „Andere Optionen“: ohne den früheren Eintrag „bisheriger Plan“, der nur auf die Ankunft des
 // letzten Zugs schaute (eine Ankunft, die es so nie gegeben hätte). Den zeigt jetzt „Die gebuchte Fahrt“.
@@ -618,6 +616,8 @@ function zugAnsicht(z, sicher) {
 		ist: {ab, an},
 		lautFahrplan: {ab: z.quelleAb === 'fahrplan', an: z.quelleAn === 'fahrplan'},
 		prognose: !nie && !sicher,
+		// Das Wort vor den Zeiten, wie bei den Umstiegen (umstiegAnsicht): fest „tatsächlich“, sonst „Prognose“.
+		istWort: !nie && !sicher ? PROGNOSE : GEBUCHT_WORTE.tatsaechlich,
 		ausfall: z.haltFehlt ? `hält nicht in ${z.nach.name}` : z.ausfall ? 'fällt aus' : null,
 		notiz: z.ersatz?.name ? `fuhr nur bis ${z.ersatz.name}` : null,
 		bruch: null, bruchArt: null, umstieg: null, gewechselt: null,
@@ -697,7 +697,7 @@ function alteZuege(ursprung, d, lage) {
 // Reisen; ankunft: zustand.ankunft; angenommen: Die Ankunft ist nur angenommen (sonst aus dem Vermerk im Protokoll);
 // protokoll: protokollVon; letzteLage: die zuletzt gespeicherte Lage (nur für alte Reisen).
 // Eine beendete Reise gilt als abgeschlossen: Dann wird nichts mehr verfolgt, es gilt das Bekannte.
-// {zuege: [{zug, strecke, geplant, tatsaechlich, ist, lautFahrplan, prognose, ausfall, notiz, bruch, bruchArt, umstieg,
+// {zuege: [{zug, strecke, geplant, tatsaechlich, istWort, ist, lautFahrplan, prognose, ausfall, notiz, bruch, bruchArt, umstieg,
 // gewechselt}], weiter: null | {titel, zeilen (wie zuege, mit text), umstiege}, ergebnis: {zeilen: [{text, …}]}, hinweis: null | text}
 export function gebuchtAnsicht({eintrag, reise, ankunft = null, protokoll = [], angenommen = ankunftAngenommen(protokoll), letzteLage = null}) {
 	const ursprung = reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte;
