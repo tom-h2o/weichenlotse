@@ -4,15 +4,15 @@
 // zug, halt, name und wahl, kein oder fehler; „Am Bahnhof“ bahnhof und name.
 import {cache, Suspense} from 'react';
 import Link from 'next/link';
-import Form from 'next/form';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, letzteLagen, suchenZaehlen} from '../../../../lib/speicher.js';
+import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
 import {sichtbareLage} from '../../../../lib/lage.js';
 import {zugEingabe} from '../../../../lib/rueckfrage.js';
-import {messen, abfahrten, zuglauf, haltSuchen, halteSuchen, verbindungen} from '../../../../lib/quellen.js';
+import {messen, halteSuchen} from '../../../../lib/quellen.js';
 import {
-	vorbelegterHalt, seitAm, fahrtenSuchen, korrekturQuelle, QuelleFehler, bahnhofVerbindungen, verbindungKennung, erlaubtFuer, haltEingabe,
+	vorbelegterHalt, seitAm, fahrtenSuchen, bahnhofSuche, bahnhofZeilen, woandersVorbelegung, verbindungKennung, erlaubtFuer, haltEingabe,
 } from '../../../../lib/woanders.js';
+import {quelleFuer, live} from '../../../../lib/woanders-quelle.js';
 import {
 	woandersTexte, woandersSeite, woandersFehler, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
 } from '../../../../lib/deutung.js';
@@ -20,6 +20,7 @@ import {woandersZugAktion, woandersFahrtAktion, woandersBahnhofAktion} from '../
 import {Versatz, Zeit} from '../../../teile.js';
 import {Knopf} from '../../../knopf.js';
 import {HaltFeld} from '../anhaengen/haltfeld.js';
+import {BahnhofSuche} from './suche.js';
 
 // Überschrift des Blatts, auf die das <dialog> mit aria-labelledby zeigt.
 export const BLATT_TITEL = 'blatt-titel';
@@ -45,21 +46,8 @@ function angaben(p) {
 	};
 }
 
-const quelleFuer = (reise) => korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt);
-
-// Führt die Live-Abrufe aus. Antwortet die Quelle nicht: null.
-async function live(fn) {
-	try {
-		return await fn();
-	} catch (e) {
-		if (e instanceof QuelleFehler) return null;
-		throw e;
-	}
-}
-
 // Wechsel innerhalb von „Ich bin woanders“. Im Blatt bleibt er im Blatt, ohne neuen Verlaufseintrag. Auf der vollen Seite
 // lädt er die Seite neu: Eine Navigation der App würde von dort aus abgefangen und das Blatt über der Seite öffnen.
-const Suche = ({imBlatt, ...props}) => imBlatt ? <Form replace scroll={false} {...props} /> : <form method="get" {...props} />;
 const Wechsel = ({imBlatt, ...props}) => imBlatt ? <Link replace scroll={false} {...props} /> : <a {...props} />;
 
 // Die Fahrten zur Auswahl (wahl=1): dieselbe Suche wie in woandersZugAktion, mit dem Fenster ab dem Einstieg.
@@ -67,7 +55,7 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 	const fahrten = await live(() => {
 		const jetzt = Date.now();
 		return fahrtenSuchen(quelleFuer(reise), {eingabe: zug, halt, ziel: reise.zielHalt, seit: seitAm(lage, halt, jetzt), jetzt});
-	});
+	}, null);
 	if (!fahrten) return <p className="karte fehler">{woandersFehler}</p>;
 	if (!fahrten.length) return <p className="karte leise">{woandersKeinZug(zug, halt, reise.zielHalt)}</p>;
 	return (
@@ -109,23 +97,19 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 	);
 }
 
-// Die nächsten Verbindungen ab dem Bahnhof: dieselbe Suche und Auswahl wie in woandersBahnhofAktion, damit Stelle und
+// Die nächsten Verbindungen ab dem Bahnhof: dieselbe Suche wie in woandersBahnhofAktion (bahnhofSuche), damit Stelle und
 // Kennung passen. Erlaubte zuerst, darunter die nur ohne Zugbindung. schonGesagt: Der Fehlersatz steht schon oben.
+// Ohne eigene Suspense-Grenze: Der Knopf „Verbindungen zeigen“ wartet so, bis die Liste da ist (siehe suche.js).
 async function BahnhofListe({id, reise, lage, halt, schonGesagt}) {
-	const liste = await live(async () => {
-		const jetzt = Date.now();
-		return bahnhofVerbindungen(await quelleFuer(reise).verbindungen(halt.id, jetzt), jetzt);
-	});
+	const liste = await live(() => bahnhofSuche(quelleFuer(reise), halt.id, Date.now()), null);
 	if (!liste) return schonGesagt ? null : <p className="karte fehler">{woandersFehler}</p>;
 	if (!liste.length) return <p className="karte leise">{woandersSeite.keineVerbindung}</p>;
-	const pruefen = lage ? erlaubtFuer(reise, lage) : () => ({erlaubt: true, vermerk: null});
-	const zeilen = liste.map((v, i) => ({v, i, e: pruefen(v)}));
+	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage) : null);
 	const ziel = reise.zielHalt?.name ?? reise.ziel;
 	const karte = ({v, i, e}) => <Verbindung key={verbindungKennung(v)} id={id} v={v} i={i} halt={halt} e={e} lage={lage} ziel={ziel} />;
-	const gesperrt = zeilen.filter((z) => !z.e.erlaubt);
 	return (
 		<>
-			{zeilen.filter((z) => z.e.erlaubt).map(karte)}
+			{erlaubt.map(karte)}
 			{gesperrt.length > 0 && (
 				<section>
 					<h3>{GESPERRT_TITEL}</h3>
@@ -146,15 +130,16 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 	if (!reise || reise.status !== 'bereit') return imBlatt ? <>{titel}<p className="leise einzug">{woandersSeite.nichtBeobachtet}</p></> : null;
 
 	const a = angaben(suche);
-	const vermutet = vorbelegterHalt(reise, lage);
-	const einstieg = a.halt ?? vermutet;
-	// Getippt, aber keinen Vorschlag gewählt: der erste Treffer zählt, wie beim Anhängen.
+	// Getippt, aber keinen Vorschlag gewählt: der erste Treffer zählt, wie beim Anhängen. Antwortet die Suche nicht,
+	// steht der Fehlersatz, nicht „keinen Bahnhof gefunden“.
 	let bahnhof = a.bahnhof;
+	let sucheFehlt = false;
 	if (!bahnhof && a.text.length >= 2) {
 		const r = await messen((signal) => halteSuchen(a.text, signal));
-		if (r.ok && r.daten[0]) bahnhof = haltEingabe(r.daten[0].id, r.daten[0].name);
+		if (!r.ok) sucheFehlt = true;
+		else if (r.daten[0]) bahnhof = haltEingabe(r.daten[0].id, r.daten[0].name);
 	}
-	const amBahnhof = bahnhof ?? a.halt ?? vermutet;
+	const {einstieg, amBahnhof} = woandersVorbelegung({bahnhof, halt: a.halt, vermutet: vorbelegterHalt(reise, lage)});
 	const t = woandersTexte;
 
 	return (
@@ -191,17 +176,14 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 
 			<section aria-labelledby="woanders-am-bahnhof">
 				<h2 id="woanders-am-bahnhof">{t.amBahnhof}</h2>
-				<Suche imBlatt={imBlatt} className="karte woanders-form" action={`/reise/${id}/woanders`}>
+				<BahnhofSuche imBlatt={imBlatt} className="karte woanders-form" action={`/reise/${id}/woanders`}
+					knopf={woandersSeite.zeigen} warten={woandersSeite.sucht}>
 					<HaltFeld key={amBahnhof?.id ?? 'leer'} id="woanders-bahnhof" felder={{halt: 'bahnhof', ort: null}}
 						name={amBahnhof?.name ?? a.text} halt={amBahnhof?.id ?? ''} beschriftung={t.amBahnhof} />
-					<Knopf className="breit zweit" warten={woandersSeite.sucht}>{woandersSeite.zeigen}</Knopf>
-				</Suche>
-				{!bahnhof && a.text.length >= 2 && <p className="karte leise">{woandersSeite.keinBahnhof}</p>}
-				{bahnhof && (
-					<Suspense key={bahnhof.id} fallback={<Warten />}>
-						<BahnhofListe id={id} reise={reise} lage={lage} halt={bahnhof} schonGesagt={a.fehler} />
-					</Suspense>
-				)}
+				</BahnhofSuche>
+				{sucheFehlt && !a.fehler && <p className="karte fehler" role="status">{woandersFehler}</p>}
+				{!sucheFehlt && !bahnhof && a.text.length >= 2 && <p className="karte leise">{woandersSeite.keinBahnhof}</p>}
+				{bahnhof && <BahnhofListe id={id} reise={reise} lage={lage} halt={bahnhof} schonGesagt={a.fehler} />}
 			</section>
 		</>
 	);

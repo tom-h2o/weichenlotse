@@ -311,6 +311,25 @@ export const bahnhofVerbindungen = (verbindungen, jetzt) => (verbindungen ?? [])
 // Woran die Aktion die angetippte Verbindung wiedererkennt: die Zugfolge und die Planabfahrt.
 export const verbindungKennung = (v) => `${v.abschnitte.map((a) => a.tripId).join('+')}@${v.abschnitte[0]?.planAb}`;
 
+// Die Suche „Am Bahnhof“, für Seite und Aktion dieselbe: ein Abruf ab dem Bahnhof, dann bahnhofVerbindungen. So stimmen
+// Stelle und Kennung der angetippten Verbindung. quelle: korrekturQuelle.
+export async function bahnhofSuche(quelle, haltId, jetzt) {
+	return bahnhofVerbindungen(await quelle.verbindungen(haltId, jetzt), jetzt);
+}
+
+// Die Verbindungen „Am Bahnhof“ für die Anzeige: erlaubte und gesperrte getrennt, je mit ihrer Stelle i in der Liste der
+// Suche (die Aktion findet sie daran wieder). pruefen: erlaubtFuer; ohne (keine Lage) gilt jede als erlaubt.
+export function bahnhofZeilen(liste, pruefen) {
+	const zeilen = (liste ?? []).map((v, i) => ({v, i, e: pruefen ? pruefen(v) : {erlaubt: true, vermerk: null}}));
+	return {erlaubt: zeilen.filter((z) => z.e.erlaubt), gesperrt: zeilen.filter((z) => !z.e.erlaubt)};
+}
+
+// Womit die beiden Bahnhofsfelder vorbelegt sind. Einstieg („Im Zug“): der Halt aus der Adresse, sonst die Vermutung
+// (vorbelegterHalt). „Am Bahnhof“: der dort gewählte Bahnhof, sonst der Einstieg aus der Adresse, sonst die Vermutung.
+export function woandersVorbelegung({bahnhof = null, halt = null, vermutet = null} = {}) {
+	return {einstieg: halt ?? vermutet ?? null, amBahnhof: bahnhof ?? halt ?? vermutet ?? null};
+}
+
 // Ein Halt aus dem Formular oder einer Adresse: Id und Name gekürzt, nie roh weiterverwendet. Ohne Id null.
 const kuerzen = (roh, n) => [...String(roh ?? '').toWellFormed().trim()].slice(0, n).join('');
 export function haltEingabe(id, name) {

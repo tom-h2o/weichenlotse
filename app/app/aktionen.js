@@ -5,7 +5,7 @@ import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen,
-	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen, suchenZaehlen,
+	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen,
 } from '../lib/speicher.js';
 import {einladen, NAME_VERGEBEN} from '../lib/einladung.js';
@@ -17,10 +17,10 @@ import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon} from '../lib/runde.js';
 import {antwortFolge, optionInLage, aenderbar, antwortFenster, zugFinden, zugEingabe, eingabeIstGefragterZug, lageNachRunde} from '../lib/rueckfrage.js';
 import {
-	zurueckAnbieten, seitAm, imFenster, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, erlaubtFuer,
-	neuerAbschnitt, korrekturAntwort, bahnhofVerbindungen, verbindungKennung, haltEingabe,
+	zurueckAnbieten, seitAm, imFenster, fahrtAmHalt, korrekturPlan, fahrtenSuchen, weiterMitFahrt, erlaubtFuer,
+	neuerAbschnitt, korrekturAntwort, bahnhofSuche, verbindungKennung, haltEingabe,
 } from '../lib/woanders.js';
-import {messen, abfahrten, zuglauf, haltSuchen, verbindungen} from '../lib/quellen.js';
+import {quelleFuer, live} from '../lib/woanders-quelle.js';
 import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
@@ -209,18 +209,6 @@ async function korrekturReise(id) {
 	return person;
 }
 
-const quelleFuer = (reise) => korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt);
-
-// Führt die Live-Abrufe aus. Antwortet die Quelle nicht: 'fehler'.
-async function live(fn) {
-	try {
-		return await fn();
-	} catch (e) {
-		if (e instanceof QuelleFehler) return 'fehler';
-		throw e;
-	}
-}
-
 // Die neuen Abschnitte ab einer Fahrt, mit dem Vermerk. Lässt sich nichts bauen: 'kein'.
 async function mitFahrt(quelle, reise, lage, fahrt, halt, lauf) {
 	const neue = await weiterMitFahrt(quelle, {fahrt, halt, lauf, erlaubt: erlaubtFuer(reise, lage)});
@@ -309,7 +297,7 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 	weiter(`/reise/${id}`);
 }
 
-// „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofVerbindungen).
+// „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofSuche).
 // formular (als Formularaktion): kennung (verbindungKennung der angetippten, Pflicht) und haltName. Steht sie nicht mehr
 // in der Liste, zeigt die Seite die Liste neu.
 export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
@@ -328,7 +316,7 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 
 	const ergebnis = await live(async () => {
 		const jetzt = Date.now();
-		const gefunden = bahnhofVerbindungen(await quelleFuer(reise).verbindungen(halt.id, jetzt), jetzt);
+		const gefunden = await bahnhofSuche(quelleFuer(reise), halt.id, jetzt);
 		const passt = (x) => Boolean(x) && verbindungKennung(x) === kennung;
 		const v = passt(gefunden[n]) ? gefunden[n] : gefunden.find(passt);
 		if (!v) return 'weg';

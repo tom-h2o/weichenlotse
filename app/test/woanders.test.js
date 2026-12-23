@@ -4,7 +4,7 @@ import {abfahrten, abfahrtEintrag, zuglauf} from '../lib/quellen.js';
 import {abstandKm, seitAm, vorbelegterHalt, kandidaten, inRichtung, korrekturPlan, zurueckAnbieten, FENSTER_ZURUECK_MIN, FENSTER_MAX_ZURUECK_MIN, FENSTER_VOR_MIN,
 	weiterAb, ueberZuglauf, einstiegIm, erlaubtFuer, neuerAbschnitt, fahrtenSuchen, weiterMitFahrt, korrekturQuelle, QuelleFehler, korrekturAntwort,
 	bahnhofVerbindungen, verbindungKennung, haltEingabe, ZUGLAEUFE_MAX, UEBER_ZUGLAUF_MAX, KORREKTUR_ABRUFE_MAX,
-	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS} from '../lib/woanders.js';
+	imFenster, fahrtAmHalt, KORREKTUR_FRIST_MS, bahnhofSuche, bahnhofZeilen, woandersVorbelegung} from '../lib/woanders.js';
 import {berechne, planLage, uebernehmen} from '../lib/lage.js';
 import {z, H, halt, reise, laeufe, leg} from './fixtures.js';
 
@@ -643,4 +643,37 @@ test('korrekturQuelle: eine begonnene Suche, die die Frist abbricht, zählt aufs
 	assert.ok(Date.now() - start < 200);
 	assert.equal(gezaehlt, 1);
 	assert.equal(q.rest, KORREKTUR_ABRUFE_MAX - 1);
+});
+
+test('bahnhofSuche: eine Suche ab dem Bahnhof, gefiltert wie bahnhofVerbindungen (Seite und Aktion teilen sie)', async () => {
+	const ok = vb(['RE 7', 't7', false, 'C', 40, 'E', 90]);
+	const weg = vb(['RE 8', 't8', false, 'C', -10, 'E', 70]);
+	const aufrufe = [];
+	const quelle = {verbindungen: async (id, zeit) => { aufrufe.push([id, zeit]); return [weg, ok]; }};
+	assert.deepEqual(await bahnhofSuche(quelle, 'x_de:C', jetzt), [ok]);
+	assert.deepEqual(aufrufe, [['x_de:C', jetzt]]);
+});
+
+test('bahnhofZeilen: erlaubte und gesperrte getrennt, je mit ihrer Stelle in der Liste; ohne Lage alle erlaubt', () => {
+	const a = vb(['RE 7', 't7', false, 'C', 40, 'E', 90]);
+	const b = vb(['ICE 5', 'i5', true, 'C', 45, 'E', 80]);
+	const c = vb(['RE 9', 't9', false, 'C', 50, 'E', 95]);
+	const pruefen = (v) => v.abschnitte[0].fern ? {erlaubt: false, vermerk: 'Zugbindung gilt'} : {erlaubt: true, vermerk: null};
+	assert.deepEqual(bahnhofZeilen([a, b, c], pruefen), {
+		erlaubt: [{v: a, i: 0, e: {erlaubt: true, vermerk: null}}, {v: c, i: 2, e: {erlaubt: true, vermerk: null}}],
+		gesperrt: [{v: b, i: 1, e: {erlaubt: false, vermerk: 'Zugbindung gilt'}}],
+	});
+	assert.deepEqual(bahnhofZeilen([a, b], null), {
+		erlaubt: [{v: a, i: 0, e: {erlaubt: true, vermerk: null}}, {v: b, i: 1, e: {erlaubt: true, vermerk: null}}], gesperrt: [],
+	});
+	assert.deepEqual(bahnhofZeilen([], pruefen), {erlaubt: [], gesperrt: []});
+});
+
+test('woandersVorbelegung: Einstieg aus der Adresse vor der Vermutung; am Bahnhof gewählter Bahnhof, dann Einstieg, dann Vermutung', () => {
+	const B = {id: 'b', name: 'Ulm'}, E = {id: 'e', name: 'Stuttgart'}, V = {id: 'v', name: 'Plochingen'};
+	assert.deepEqual(woandersVorbelegung({bahnhof: B, halt: E, vermutet: V}), {einstieg: E, amBahnhof: B});
+	assert.deepEqual(woandersVorbelegung({bahnhof: null, halt: E, vermutet: V}), {einstieg: E, amBahnhof: E});
+	assert.deepEqual(woandersVorbelegung({bahnhof: B, halt: null, vermutet: V}), {einstieg: V, amBahnhof: B});
+	assert.deepEqual(woandersVorbelegung({bahnhof: null, halt: null, vermutet: V}), {einstieg: V, amBahnhof: V});
+	assert.deepEqual(woandersVorbelegung({bahnhof: null, halt: null, vermutet: null}), {einstieg: null, amBahnhof: null});
 });
