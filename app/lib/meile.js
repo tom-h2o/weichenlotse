@@ -7,14 +7,17 @@ import {mitFuss, tagOrt} from './zeit.js';
 // Länger zu Fuß geht nach dem letzten Bus niemand freiwillig: Solche Verbindungen fallen weg.
 export const FUSS_AM_ENDE_BIS_MIN = 15;
 
-// Hat die Reise eine letzte Meile? Auch, wenn sie nach einer Wahl gerade ohne Bus auskommt.
-export const mitBus = (reise) => [...(reise?.abschnitte ?? []), ...(reise?.planUrsprung ?? [])].some(istStadt);
+// Hat die Reise eine letzte Meile? Auch, wenn sie nach einer Wahl gerade ohne Bus auskommt, oder wenn vom letzten Zug
+// nur ein Fußweg zur Haltestelle führt: Auch dann kann der Bus die Alternative sein.
+const aufDerMeile = (a) => istStadt(a) || a.fussDanachMin > 0;
+export const mitBus = (reise) => [...(reise?.abschnitte ?? []), ...(reise?.planUrsprung ?? [])].some(aufDerMeile);
 
 // Der Bahnhof, an dem die letzte Meile beginnt: aus der gebuchten Fahrt, damit er nach einer Wahl gleich bleibt.
 export function uebergabe(reise) {
 	for (const plan of [reise?.planUrsprung, reise?.abschnitte]) {
 		const i = (plan ?? []).findIndex(istStadt);
 		if (i >= 0) return i > 0 ? plan[i - 1].nach : plan[0].von;
+		if (plan?.at(-1)?.fussDanachMin > 0) return plan.at(-1).nach;
 	}
 	return null;
 }
@@ -44,6 +47,14 @@ export function wartetIn(abschnitte, i) {
 // Der Start einer Suche mit Bussen: Koordinaten, damit der Weg zur Haltestelle mitkommt. Sonst die Halt-ID.
 // halte: alle Halte mit ort, die gerade bekannt sind (Zugläufe, gespeicherter Plan).
 export const suchStart = (halt, halte) => (halte ?? []).find((h) => h?.ort && gleicherHalt(h, halt))?.ort ?? halt.id;
+
+// Der Start einer Suche auf einer Reise mit letzter Meile: Koordinaten nur, wo ein Bus der erste Abschnitt sein darf (am
+// Übergabebahnhof und dahinter). Sonst die Halt-ID wie bei jeder Zugreise: Ab Koordinaten rechnet die Auskunft auch vor
+// einem Zug einen Fußweg und ließe die nächsten Minuten aus.
+export function suchOrt(halt, reise, laeufe) {
+	const meile = [reise.abschnitte, reise.planUrsprung].flatMap((a) => a ?? []).filter(istStadt).flatMap((a) => [a.von, a.nach]);
+	return [uebergabe(reise), ...meile].some((h) => gleicherHalt(h, halt)) ? suchStart(halt, halteVon(reise, laeufe)) : halt.id;
+}
 
 // Alle Halte einer Reise und ihrer Zugläufe, für suchStart.
 export const halteVon = (reise, laeufe) => [

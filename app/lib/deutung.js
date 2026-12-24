@@ -1,7 +1,9 @@
 // Deutung: aus der berechneten Lage entstehen die Wörter und Zahlen, die Seite und Push zeigen.
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
-import {uhr, minuten} from './zeit.js';
+import {uhr, tag, minuten} from './zeit.js';
+import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen} from './verkehr.js';
+import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
@@ -24,12 +26,15 @@ export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.v
 // Das Stufenwort in der Plakette eines Umstiegs oder einer Alternative.
 export const STUFE_PILLE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
 
+// Die Minuten eines Umstiegs, mit dem Fußweg zur Haltestelle: „13 min, dazu 4 min zu Fuß“.
+export const pufferText = (u) => `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min${dazuFuss(u.fussMin)}`;
+
 // Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
 // Die erste zutreffende Zeile gilt.
 export function umstiegZeile(lage, i) {
 	const u = lage.plan[i].umstieg;
 	const naechster = lage.plan[i + 1];
-	const puffer = `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min`;
+	const puffer = pufferText(u);
 	const ausgang = (wort, notiz = null) => ({text: puffer, wort, farbe: 'unbekannt', notiz});
 	if (u.verpasst) return ausgang('verpasst');
 	if (u.bestaetigt) return ausgang('geschafft', 'laut deiner Antwort');
@@ -81,7 +86,7 @@ export function antwortZeile(zustand, lage) {
 			&& !(f.art === 'weiter' && antworten[k] === 'ja' && !imPlan(f)))
 		.sort((a, b) => ab(b[1]) - ab(a[1]))[0] ?? [];
 	if (!f) return null;
-	const text = antworten[schluessel] === 'ja' ? `Du sitzt im ${f.zug}.` : `Du bist nicht im ${f.zug}.`;
+	const text = antworten[schluessel] === 'ja' ? `Du sitzt ${woerter(f.zug).im}.` : `Du bist nicht ${woerter(f.zug).im}.`;
 	return {schluessel, text, aendern: aenderbar(fragen, antworten, schluessel)};
 }
 
@@ -91,15 +96,16 @@ export function frageAnsicht(frage) {
 	const grund = frage.art === 'weiter' ? `Nach dem verpassten Anschluss war ${frage.zug}${um} die Weiterfahrt.`
 		: frage.art === 'umstieg' ? `${frage.zug} ist${um} abgefahren, der Umstieg war unsicher.` : null;
 	const bahnhof = frage.bahnhof?.name ?? frage.bahnhof;
+	const w = woerter(frage.zug);
 	return {
 		text: frage.text,
 		kontext: grund && `${grund} Mit deiner Antwort rechnet die App weiter.`,
 		ja: 'Ja, drin',
 		nein: bahnhof ? `Nein, noch in ${bahnhof}` : 'Nein',
 		// Für Seiten von vor dem Eingabefeld.
-		anders: 'Anderer Zug …',
-		feld: 'z. B. RE 4',
-		feldLabel: 'Anderer Zug',
+		anders: `${w.anderer} …`,
+		feld: w.beispiel,
+		feldLabel: w.anderer,
 		uebernehmen: 'Übernehmen',
 	};
 }
@@ -123,6 +129,8 @@ export const woandersTexte = {
 	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
 	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
 };
+// Auf einer Reise mit letzter Meile kann man auch im Bus sitzen oder an einer Haltestelle stehen.
+export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
 // Die Reise hat sich zwischen Runde und Speichern geändert (etwa durch eine Runde nebenher): nichts übernommen.
 export const woandersGeaendert = 'Die Reise hat sich gerade geändert. Bitte noch einmal versuchen.';
@@ -140,12 +148,13 @@ const haltname = (halt) => halt?.name ?? halt ?? null;
 // geplanten Ankunft der Lage, Umstiege, und wie bei den Alternativen erlaubt oder gesperrt. e: {erlaubt, vermerk}.
 export function woandersVerbindungZeilen(v, e, lage, ziel) {
 	const letzter = v.abschnitte.at(-1);
-	const ankunft = letzter.an ?? letzter.planAn;
+	const ankunft = ankunftAmZiel(letzter);
 	const umstiege = v.abschnitte.length - 1;
 	return {
 		an: `an ${ziel} ${uhr(ankunft)}`,
 		versatzMin: lage?.ankunft?.plan ? minuten(ankunft, lage.ankunft.plan) : null,
 		umstiege: umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`,
+		...(letzter.fussDanachMin > 0 ? {fuss: dannFuss(letzter)} : {}),
 		grund: e.erlaubt ? e.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${e.vermerk}`,
 		pille: e.erlaubt ? null : {text: 'nicht erlaubt', farbe: 'unbekannt'},
 		knopf: e.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
@@ -169,7 +178,7 @@ export function woandersWahlZeile(k, halt) {
 
 // Der Eintrag im Verlauf (Protokoll 'korrigiert'): {art: 'zug', zug, halt} oder {art: 'bahnhof', halt}.
 export function woandersVerlauf(d) {
-	if (d?.art === 'zug' && d.zug && d.halt) return `Korrigiert: im ${d.zug} ab ${d.halt}`;
+	if (d?.art === 'zug' && d.zug && d.halt) return `Korrigiert: ${woerter(d.zug).im} ab ${d.halt}`;
 	if (d?.art === 'bahnhof' && d.halt) return `Korrigiert: am Bahnhof ${d.halt}`;
 	return 'Korrigiert';
 }
@@ -180,6 +189,10 @@ export function zugFehltZeile(lage, zug) {
 	if (typeof zug !== 'string' || !zug.trim()) return null;
 	return ZUG_FEHLT_TEXT(zug, lage?.verpasst?.bahnhof ?? null);
 }
+
+// Unter „Danach anhängen“: die Fahrten einer Verbindung in einer Zeile und der Umstieg, mit den Fußwegen.
+export const fahrtenZeile = (abschnitte) => `${abschnitte.map((a) => a.zug).join(', dann ')}${dannFuss(abschnitte.at(-1))}`;
+export const umstiegBeimAnhaengen = (min, fussMin, ort) => `${min - (fussMin ?? 0)} min Umstieg in ${ort}${dazuFuss(fussMin)}`;
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
 
@@ -193,7 +206,7 @@ function anlassDerAnkunft(lage) {
 		if (hier?.ausfall && !hier.haltFehlt) return {art: 'ausfall', zug: hier.zug};
 		if (lage.verpasst) return {art: 'verpasst', bahnhof: lage.verpasst.bahnhof};
 		const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
-		if (fehlt) return {art: 'halt_fehlt', zug: fehlt.zug, bahnhof: fehlt.nach.name};
+		if (fehlt) return {art: 'halt_fehlt', zug: fehlt.zug, bahnhof: fehlt.nach.name, satz: haeltNicht(fehlt, fehlt.nach.name), lautBahn: !istStadt(fehlt)};
 		// Fällt ein kommender Anschlusszug aus, ist das der Grund, nicht die Stufe des Umstiegs.
 		const k = plan.findIndex((p, i) => i >= aktuell && i < plan.length - 1 && p.umstieg?.ausfall);
 		if (k >= 0) return {art: 'ausfall', zug: plan[k + 1].zug};
@@ -216,7 +229,7 @@ export function kopf(lage) {
 		: x.art === 'sicher' ? x.text
 		: x.art === 'ausfall' ? `${x.zug} fällt aus`
 		: x.art === 'verpasst' ? `Anschluss in ${x.bahnhof} verpasst`
-		: x.art === 'halt_fehlt' ? `${x.zug} hält laut Bahn nicht in ${x.bahnhof}`
+		: x.art === 'halt_fehlt' ? x.satz
 		: `Anschluss in ${x.bahnhof} ${STUFE_KURZ[x.stufe]}${x.eigene ? ' (eigene Rechnung)' : ''}`;
 	return {text, farbe: farbeDesAnlasses(x)};
 }
@@ -228,7 +241,7 @@ export function kopfKurz(lage) {
 		: x.art === 'sicher' ? [x.text]
 		: x.art === 'ausfall' ? [`${x.zug} fällt aus`]
 		: x.art === 'verpasst' ? ['Anschluss verpasst', `in ${x.bahnhof}`]
-		: x.art === 'halt_fehlt' ? [`${x.zug} hält nicht`, `in ${x.bahnhof} · laut Bahn`]
+		: x.art === 'halt_fehlt' ? [`${x.zug} hält nicht`, `in ${x.bahnhof}${x.lautBahn ? ' · laut Bahn' : ''}`]
 		: [STUFE_TEXT[x.stufe], `in ${x.bahnhof}${x.eigene ? ' · eigene Rechnung' : ''}`];
 	return {wort, zusatz, farbe: farbeDesAnlasses(x)};
 }
@@ -249,6 +262,17 @@ export function standZeile(zeit, jetzt, fehler) {
 export const HALT_FEHLT_TITEL = 'Halt';
 export const HALT_FEHLT_TEXT = 'Diesen Halt gibt es im aktuellen Plan nicht mehr.';
 
+// Nach dem letzten Bus des Tages. Fahrgastrechte gibt es dafür nicht, also auch keinen Hinweis darauf.
+const keinBusMehr = (lage) => `Heute fährt ${lage.letzteMeile.kein} mehr bis ${lage.letzteMeile.ziel}.`;
+
+// Der Knopf, der die letzte Meile abnimmt, wenn man heute nicht mehr bis zur Haltestelle kommt: Bis zum Bahnhof fahren
+// oft noch Züge. Nicht, wenn man schon im Bus sitzt oder saß.
+export function nurBisBahnhof(lage) {
+	const m = lage.letzteMeile;
+	if (!m || (lage.plan ?? []).slice(0, (lage.aktuell ?? 0) + 1).some((p) => istStadt(p) && p.status !== 'kommt')) return null;
+	return `Nur bis ${m.bahnhof} planen`;
+}
+
 // Die Ankunftskarte: geplant, Abstand, und was rechts steht, ohne etwas als gewählt auszugeben, was es nicht ist.
 export function ankunftsKarte(lage) {
 	const a = lage.ankunft;
@@ -259,7 +283,12 @@ export function ankunftsKarte(lage) {
 		rechts = {art: gewaehlt ? 'gewaehlt' : 'erwartet', zeit: a.erwartet ?? null};
 		if (gewaehlt) unter = 'mit gewählter Verbindung';
 		// Die Ankunft des Plans gilt nur, wenn man im gefragten Zug sitzt.
-		if (lage.frage?.art === 'umstieg') unter = `falls du im ${lage.frage.zug} sitzt`;
+		if (lage.frage?.art === 'umstieg') unter = `falls du ${woerter(lage.frage.zug).im} sitzt`;
+	} else if (lage.letzteMeile?.kein) {
+		// Die nächste Weiterfahrt geht erst am nächsten Tag: Ihre Uhrzeit allein sähe nach heute aus.
+		rechts = {art: 'offen', zeit: null};
+		const w = a.weiter;
+		unter = `${keinBusMehr(lage)}${w ? ` Erst wieder ${tag(w.erster.ab)} um ${uhr(w.erster.ab)}: ${w.zuege.join(', ')} ab ${w.bahnhof.name}, an ${uhr(w.ankunft)}.` : ''}`;
 	} else if (a.weiter || a.erwartet) {
 		rechts = {art: 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
 		if (a.weiter) {
@@ -356,6 +385,14 @@ export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
 // Die Anlässe der Empfehlung, die einen Zug zum Nehmen nennen.
 const MIT_HANDLUNG = ['verpasst', 'ausfall', 'halt_fehlt', 'nicht_erreichbar', 'schneller'];
 
+// Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
+function kommendeUmstiege(lage) {
+	const plan = lage.plan ?? [], aktuell = lage.aktuell ?? 0;
+	return plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, i: aktuell + k}))
+		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
+}
+const nichtErreichbar = (lage) => kommendeUmstiege(lage).find((x) => x.stufe === 'nicht_erreichbar');
+
 // Die Handlung zum Satz der Empfehlung, als Knopf darunter: nur für eine Option der Lage, die das Ticket erlaubt.
 // null: kein Knopf. Der Text nennt den ersten Zug, in den man einsteigt. zweit: Der Satz schickt zuerst noch zum
 // geplanten Anschluss, der Knopf ist nur der zweite Weg.
@@ -366,7 +403,7 @@ export function handlung(lage) {
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
 	const zweit = anlass === 'nicht_erreichbar';
-	return {optionId: option.id, zug, text: zweit ? `Ist er weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
+	return {optionId: option.id, zug, text: zweit ? `Ist ${woerter(nichtErreichbar(lage)?.zug.zug).er} weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
 }
 
 // Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.
@@ -374,6 +411,7 @@ export function alternativenLeer(lage) {
 	if (lage.frage) return 'Erst die Frage oben beantworten, dann rechnet die App weiter.';
 	const alternativen = lage.alternativen ?? [];
 	if (alternativen.some((o) => o.erlaubt)) return null;
+	if (lage.letzteMeile?.kein) return keinBusMehr(lage);
 	if (!(lage.inGefahr ?? lage.ankunft.geplatzt)) return 'Keine schnellere Verbindung. Du bist richtig unterwegs.';
 	return alternativen.length ? 'Keine erlaubte Weiterfahrt gefunden.' : 'Keine Weiterfahrt gefunden.';
 }
@@ -396,7 +434,7 @@ export function alternativeZeilen(o, lage) {
 	const stufe = stufeVon(o);
 	const stufenWort = STUFE_PILLE[stufe] ?? stufe;
 	const details = [
-		`${o.pufferMin} min Puffer`,
+		`${o.pufferMin} min Puffer${dazuFuss(o.abschnitte?.[0]?.fussMin)}`,
 		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
 		o.folge && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
 		o.letzte && stufeVon(o) !== 'sicher' && 'letzte gefundene Verbindung heute',
@@ -408,7 +446,9 @@ export function alternativeZeilen(o, lage) {
 		grund: o.erlaubt ? o.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${o.vermerk}`,
 		knopf: o.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
 		ausstieg: o.erlaubt ? null : `Aussteigen in ${o.ausstieg.name}`,
-		an: `an ${lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
+		an: `an ${lage.reiseziel ?? lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
+		// Der Weg von der letzten Haltestelle zum Ziel, hinter den Fahrten.
+		fuss: dannFuss(o.abschnitte?.at(-1)),
 		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
 		details,
 		// seit: Man steht schon an diesem Bahnhof.
@@ -442,11 +482,12 @@ export function empfehlung(lage) {
 	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12. Eine Lage von vor dem
 	// Umbau kennt die Weiterfahrt nicht als Feld, nur ihre Ankunft: Dann nicht behaupten, es gebe keine.
 	const alteWeiterfahrt = a.weiter === undefined && a.geplatzt && a.erwartet;
-	const ohneWeiter = (vorn = null) => alteWeiterfahrt
+	const keinBus = lage.letzteMeile?.kein ? keinBusMehr(lage) : null;
+	const ohneWeiter = (vorn = null) => keinBus ? mit([vorn, keinBus].filter(Boolean).join(' '), 'kein_bus') : alteWeiterfahrt
 		? mit([vorn, `Die Weiterfahrt steht unten, frühestens an ${uhr(a.erwartet)}.`].filter(Boolean).join(' '), 'weiter_unten')
 		: mit([vorn, KEINE_WEITERFAHRT].filter(Boolean).join(' '), 'keine_weiterfahrt');
 	const frei = w?.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
-	const nimm = (vorn, anlass, zusatzFrei = '') => w
+	const nimm = (vorn, anlass, zusatzFrei = '') => w && !keinBus
 		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}${zusatzFrei}.`, anlass)
 		: ohneWeiter(vorn);
 
@@ -456,15 +497,13 @@ export function empfehlung(lage) {
 		const i = plan.findIndex((p) => p.umstieg?.bahnhof?.name === lage.verpasst.bahnhof);
 		return nimm(`${plan[(i >= 0 ? i : aktuell) + 1]?.zug ?? 'Der Anschluss'} ist weg.`, 'verpasst');
 	}
-	// Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
-	const kommende = plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, i: aktuell + k}))
-		.filter((x) => x.u).map((x) => ({...x, stufe: stufeVon(x.u), zug: plan[x.i + 1]}));
+	const kommende = kommendeUmstiege(lage);
 	const nicht = kommende.find((x) => x.stufe === 'nicht_erreichbar');
 
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	if (fehlt) {
-		const vorn = `${fehlt.zug} hält laut Bahn nicht in ${fehlt.nach.name}.`;
-		if (!w) return ohneWeiter(vorn);
+		const vorn = `${haeltNicht(fehlt, fehlt.nach.name)}.`;
+		if (!w || keinBus) return ohneWeiter(vorn);
 		if (fehlt.ersatz && gleicherHalt(w.bahnhof, fehlt.ersatz)) {
 			return mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt');
 		}
@@ -475,13 +514,16 @@ export function empfehlung(lage) {
 	if (nicht) {
 		// Der Anschlusszug fällt aus: nicht zu ihm schicken.
 		if (nicht.u.ausfall) return nimm(`${nicht.zug.zug} fällt aus.`, 'ausfall', frei);
+		const dort = woerter(nicht.zug.zug);
+		const hin = `In ${nicht.u.bahnhof.name} ${dort.zum} gehen${gleisText(nicht.zug)}.`;
+		if (keinBus) return mit(`${hin} Ist ${dort.er} weg, fährt heute ${lage.letzteMeile.kein} mehr bis ${lage.letzteMeile.ziel}.`, 'kein_bus');
 		if (!w) return ohneWeiter();
-		return mit(`In ${nicht.u.bahnhof.name} zum ${nicht.zug.zug} gehen${gleisText(nicht.zug)}. Ist er weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
+		return mit(`${hin} Ist ${dort.er} weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
 	}
 	const gefahr = kommende.find((x) => x.stufe === 'gefaehrdet');
 	if (gefahr) {
-		const zeit = gefahr.u.pufferMin != null ? ` ${gefahr.u.pufferMin} min zum Umsteigen.` : '';
-		return mit(`In ${gefahr.u.bahnhof.name} zügig zum ${gefahr.zug.zug}${gleisText(gefahr.zug)}.${zeit}`, 'gefaehrdet');
+		const zeit = gefahr.u.pufferMin != null ? ` ${gefahr.u.pufferMin} min zum Umsteigen${dazuFuss(gefahr.u.fussMin)}.` : '';
+		return mit(`In ${gefahr.u.bahnhof.name} zügig ${woerter(gefahr.zug.zug).zum}${gleisText(gefahr.zug)}.${zeit}`, 'gefaehrdet');
 	}
 	if (a.geplatzt) return ohneWeiter();
 
@@ -498,9 +540,10 @@ export function empfehlung(lage) {
 		return mit(`In ${hier.von.name} auf ${hier.zug} warten${gleisText(hier)}, ab ${uhr(hier.ab)}.`, 'warten');
 	}
 	const naechster = kommende[0];
-	if (!naechster) return mit(`Bis ${hier.nach.name} sitzen bleiben.`, 'sicher');
+	if (!naechster) return mit(`Bis ${hier.nach.name} sitzen bleiben${dannFuss(hier)}.`, 'sicher');
 	const bis = `Bis ${naechster.u.bahnhof.name} sitzen bleiben, dann`;
-	if (naechster.stufe === 'knapp') return mit(`${bis} zügig in ${naechster.zug.zug}${gleisText(naechster.zug)}. ${naechster.u.pufferMin} min.`, 'knapp');
+	if (naechster.stufe === 'knapp') return mit(`${bis} zügig in ${naechster.zug.zug}${gleisText(naechster.zug)}. ${naechster.u.pufferMin} min${dazuFuss(naechster.u.fussMin)}.`, 'knapp');
+	if (naechster.u.fussMin > 0) return mit(`${bis} ${naechster.u.fussMin} min zu Fuß ${woerter(naechster.zug.zug).zum}${gleisText(naechster.zug)}.`, 'sicher');
 	return mit(`${bis} ${naechster.zug.zug}${gleisText(naechster.zug)}.`, 'sicher');
 }
 
@@ -589,14 +632,15 @@ const ankunftAngenommen = (protokoll) => Boolean((protokoll ?? []).find((p) => p
 // Fahrplan, gibt es keine tatsächlichen Minuten zu nennen. Steht er noch nicht fest, ist es eine Prognose.
 function umstiegAnsicht({bahnhof, planMin, istMin: gerechnet, stufe, fest}, ankommend, abfahrend) {
 	// Aus den Zeiten, die daneben stehen (gespeicherte Minuten waren früher auf Sekunden gerundet).
-	const istMin = gerechnet == null ? null : minuten(abfahrend.ab, ankommend.an);
+	const fuss = fussZwischen(ankommend, abfahrend);
+	const istMin = gerechnet == null ? null : minuten(abfahrend.ab, ankommend.an) - fuss;
 	const ist = istMin != null && (echteQuelle(ankommend.quelleAn) || echteQuelle(abfahrend.quelleAb)) ? istMin : null;
 	const wort = fest ? GEBUCHT_WORTE.tatsaechlich : PROGNOSE;
 	const name = bahnhof?.name ?? ankommend.nach?.name;
 	const teile = [planMin != null && `${minText(planMin)} geplant`, ist != null && `${minText(ist)} ${wort}`].filter(Boolean);
 	return {
-		bahnhof: name, geplant: planMin != null ? minText(planMin) : null, tatsaechlich: ist != null ? minText(ist) : null, istWort: wort,
-		reisst: ist != null && (ist < 0 || (ist === 0 && stufe === 'nicht_erreichbar')), text: `Umstieg ${name}${teile.length ? `: ${teile.join(' · ')}` : ''}`,
+		bahnhof: name, geplant: planMin != null ? minText(planMin) : null, tatsaechlich: ist != null ? minText(ist) : null, istWort: wort, fuss: dazuFuss(fuss),
+		reisst: ist != null && (ist < 0 || (ist === 0 && stufe === 'nicht_erreichbar')), text: `Umstieg ${name}${teile.length ? `: ${teile.join(' · ')}${dazuFuss(fuss)}` : ''}`,
 	};
 }
 
@@ -620,6 +664,8 @@ function zugAnsicht(z, sicher) {
 		prognose: !nie && !sicher,
 		// Das Wort vor den Zeiten, wie bei den Umstiegen (umstiegAnsicht): fest „tatsächlich“, sonst „Prognose“.
 		istWort: !nie && !sicher ? PROGNOSE : GEBUCHT_WORTE.tatsaechlich,
+		// Der Fußweg vom letzten Ausstieg zum Ziel.
+		danach: z.fussDanachMin > 0 ? `dann ${z.fussDanachMin} min zu Fuß` : null,
 		ausfall: z.haltFehlt ? `hält nicht in ${z.nach.name}` : z.ausfall ? 'fällt aus' : null,
 		notiz: z.ersatz?.name ? `fuhr nur bis ${z.ersatz.name}` : null,
 		bruch: null, bruchArt: null, umstieg: null, gewechselt: null,
@@ -645,7 +691,7 @@ function wechselStelle(reise, ursprung, d, protokoll) {
 	}
 	const anders = [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.zug);
 	const index = ursprung.findIndex((a) => anders.includes(a.zug));
-	return index < 0 ? null : {index, text: 'hier bist du gewechselt: in einen anderen Zug'};
+	return index < 0 ? null : {index, text: `hier bist du gewechselt: ${woerter(ursprung[index].zug).inAnderen}`};
 }
 
 // Eine Zeile mit Uhrzeit und Abweichung zur geplanten Ankunft der gebuchten Fahrt.
@@ -663,7 +709,7 @@ function ergebnisZeilen(e, g, {ankunft, angenommen}) {
 	if (g.eigenerWeg) return [{text: `Ab ${e.bruch.bahnhof?.name ?? 'dort'} bist du deinen eigenen Weg weitergefahren.`}];
 	if (g.unbestimmt) return [{text: GEBUCHT_UNBESTIMMT}];
 	if (g.offen) return [{label: MIT_GEBUCHT, wert: 'wird noch verfolgt', text: `${MIT_GEBUCHT}: wird noch verfolgt`}];
-	const planAn = e.zuege.at(-1).planAn;
+	const planAn = planAnkunft(e.zuege.at(-1));
 	// Abgeschlossen, ohne dass die Ankunft feststand (Obergrenze): die letzte Prognose, nicht als bestätigt ausgegeben.
 	const prognose = Boolean(gebuchtAnkunft({...e, fertig: false})?.offen);
 	const zusatz = g.quelle === 'fahrplan' ? LAUT_FAHRPLAN : prognose ? PROGNOSE : null;
@@ -690,7 +736,7 @@ function alteZuege(ursprung, d, lage) {
 		};
 	});
 	const umstiege = zuege.slice(0, -1).map((p, i) => ({
-		bahnhof: p.nach, planMin: minuten(zuege[i + 1].planAb, p.planAn), istMin: minuten(zuege[i + 1].ab, p.an), fest: true,
+		bahnhof: p.nach, planMin: minuten(zuege[i + 1].planAb, p.planAn) - fussZwischen(p, zuege[i + 1]), istMin: minuten(zuege[i + 1].ab, p.an), fest: true,
 	}));
 	return {zuege, umstiege};
 }
@@ -705,10 +751,10 @@ function weiterWieGefahren(eintrag, reise, ankunft, lage) {
 	const benannt = (h) => ({...h, name: bekannte.find((b) => gleicherHalt(b, {id: h.id}))?.name ?? h.name});
 	const abschnitte = w.abschnitte.map((a) => {
 		const p = plan.find((x) => x.gefunden && !x.ausfall && !x.haltFehlt && gleicheFahrt(x, a) && gleicherHalt(x.nach, a.nach));
-		const zeiten = p && {ab: p.ab, an: p === plan.at(-1) ? ankunft ?? p.an : p.an, quelleAb: p.quelleAb ?? a.quelleAb, quelleAn: p.quelleAn ?? a.quelleAn};
+		const zeiten = p && {ab: p.ab, an: p === plan.at(-1) && !p.fussDanachMin ? ankunft ?? p.an : p.an, quelleAb: p.quelleAb ?? a.quelleAb, quelleAn: p.quelleAn ?? a.quelleAn};
 		return {...a, ...zeiten, von: benannt(a.von), nach: benannt(a.nach)};
 	});
-	return {...eintrag, weiter: {...w, abschnitte, ankunft: abschnitte.at(-1).an}};
+	return {...eintrag, weiter: {...w, abschnitte, ankunft: ankunftAmZiel(abschnitte.at(-1))}};
 }
 
 // Der Abschnitt „Die gebuchte Fahrt“ im Rückblick. eintrag: zustand.gebuchtFahrt (gebucht.js) oder null bei alten

@@ -145,8 +145,9 @@ export function planParameter(von, nach, zeit, anzahl, {ankunft = false, nurNah 
 
 // Die Fahrten einer Verbindung mit ihren Fußwegen: fussMin davor, fussDanachMin nach der letzten. Ein Weg vor einem Zug
 // zählt nur, wenn er zu einem anderen Bahnhof führt: Den Weg zwischen zwei Gleisen nennt die App auch sonst nicht.
-// start: der Halt, an dem man steht, wenn mit Koordinaten gesucht wurde.
-function mitFusswegen(legs, start) {
+// start: der Halt, an dem man steht, wenn mit Koordinaten gesucht wurde. ziel: Hält die letzte Fahrt dort, gibt es
+// danach keinen Weg mehr (dieselbe Haltestelle hat bei Transitous teils zwei IDs).
+function mitFusswegen(legs, start, ziel) {
 	const abschnitte = [];
 	let fuss = 0, davor = start;
 	for (const l of legs) {
@@ -157,16 +158,16 @@ function mitFusswegen(legs, start) {
 		abschnitte.push(a);
 		fuss = 0; davor = {id: a.nachId, name: a.nach};
 	}
-	if (fuss > 0 && abschnitte.length) abschnitte.at(-1).fussDanachMin = fuss;
+	if (fuss > 0 && abschnitte.length && !(ziel && gleicherHalt(davor, ziel))) abschnitte.at(-1).fussDanachMin = fuss;
 	return abschnitte;
 }
 
-// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous. Mit mitBus oder nurStadt tragen die Abschnitte
-// Fußwege; sonst fallen sie weg.
+// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous. Mit mitBus, nurStadt oder wege tragen die
+// Abschnitte Fußwege; sonst fallen sie weg.
 export async function verbindungen(von, nach, zeit, anzahl, signal, optionen = {}) {
 	const roh = await transitous('v5/plan', planParameter(von, nach, zeit, anzahl, optionen), signal);
-	const mitWegen = optionen.mitBus || optionen.nurStadt;
-	return (roh.itineraries || []).map((i) => ({abschnitte: mitWegen ? mitFusswegen(i.legs, optionen.start ?? null) : i.legs.filter((l) => l.tripId).map(abschnitt)}));
+	const mitWegen = optionen.mitBus || optionen.nurStadt || optionen.wege;
+	return (roh.itineraries || []).map((i) => ({abschnitte: mitWegen ? mitFusswegen(i.legs, optionen.start ?? null, optionen.ziel ?? null) : i.legs.filter((l) => l.tripId).map(abschnitt)}));
 }
 
 export async function zuglauf(tripId, signal) {
@@ -233,7 +234,13 @@ export async function halteSuchen(text, signal) {
 		if (!da || besser(t, da) < 0) einmal.set(schluessel, t);
 	}
 	return [...einmal.values()].sort((a, b) => rang(a) - rang(b)).slice(0, 6)
-		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`}));
+		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`, ...ortschaft(t, rang(t) > 0)}));
+}
+
+// „Marktplatz“ gibt es in vielen Städten: An einer Haltestelle steht die Stadt dabei, wenn der Name sie nicht nennt.
+function ortschaft(t, haltestelle) {
+	const stadt = haltestelle && (t.areas || []).find((a) => a.default)?.name;
+	return stadt && !glatt(t.name).includes(glatt(stadt)) ? {stadt} : {};
 }
 
 // ---------- OpenBoards ----------

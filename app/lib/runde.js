@@ -8,7 +8,7 @@ import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
 import {istStadt} from './verkehr.js';
 import {mitFuss} from './zeit.js';
-import {mitBus, uebergabe, meileErlaubt, suchStart, halteVon, ankunftAmZiel} from './meile.js';
+import {mitBus, uebergabe, meileErlaubt, suchOrt, ankunftAmZiel} from './meile.js';
 import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
 import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
 
@@ -97,11 +97,11 @@ export function weiterverfolgen(reise, lage, ohne = null) {
 	].filter((e) => e.tripId).slice(-3);
 }
 
-// Eine Suche von einem Halt zum Ziel der Reise. Mit letzter Meile auch mit Bussen, dann ab den Koordinaten des Halts.
+// Eine Suche von einem Halt zum Ziel der Reise. Mit letzter Meile auch mit Bussen (suchOrt).
 function suchen(reise, halt, laeufe, ab) {
 	const ziel = reise.zielHalt.id;
 	if (!mitBus(reise)) return messen((signal) => verbindungen(halt.id, ziel, ab, SUCHE_ANZAHL, signal));
-	return messen((signal) => verbindungen(suchStart(halt, halteVon(reise, laeufe)), ziel, ab, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt}));
+	return messen((signal) => verbindungen(suchOrt(halt, reise, laeufe), ziel, ab, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel: reise.zielHalt}));
 }
 
 // Die Antworten auf die Rückfrage für die gebuchte Fahrt: „Anderer Zug …“ steht in zustand.antworten als „nein“. Ob es

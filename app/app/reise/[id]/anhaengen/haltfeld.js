@@ -5,7 +5,7 @@ import {useEffect, useState} from 'react';
 
 const FELDER = {text: 'text', halt: 'halt', name: 'name', ort: 'ort'};
 
-export function HaltFeld({name = '', halt = '', ort = '', beschriftung, id = 'halt-text', felder}) {
+export function HaltFeld({name = '', halt = '', ort = '', beschriftung, platzhalter = 'Bahnhof', id = 'halt-text', felder}) {
 	const f = {...FELDER, ...felder};
 	const [text, setText] = useState(name);
 	const [wahl, setWahl] = useState(halt ? {id: halt, name, ort} : null);
@@ -28,14 +28,14 @@ export function HaltFeld({name = '', halt = '', ort = '', beschriftung, id = 'ha
 	return (
 		<div className="haltfeld">
 			<label htmlFor={id} className="leise">{beschriftung}</label>
-			<input id={id} name={f.text ?? undefined} autoComplete="off" value={text} placeholder="Bahnhof"
+			<input id={id} name={f.text ?? undefined} autoComplete="off" value={text} placeholder={platzhalter}
 				onChange={(e) => { setText(e.target.value); if (wahl && e.target.value !== wahl.name) setWahl(null); }} />
 			{f.halt && <input type="hidden" name={f.halt} value={wahl?.id ?? ''} />}
 			{f.name && <input type="hidden" name={f.name} value={wahl?.name ?? ''} />}
 			{f.ort && <input type="hidden" name={f.ort} value={wahl?.ort ?? ''} />}
 			{treffer.length > 0 && (
 				<ul className="vorschlaege" aria-label="Vorschläge">
-					{treffer.map((t) => <li key={t.id}><button type="button" onClick={() => waehlen(t)}>{t.name}</button></li>)}
+					{treffer.map((t) => <li key={t.id}><button type="button" onClick={() => waehlen(t)}>{t.name}{t.stadt && <span className="leise">{t.stadt}</span>}</button></li>)}
 				</ul>
 			)}
 		</div>

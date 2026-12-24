@@ -1,6 +1,6 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
-import {stufeVon, STUFE_PILLE, QUELLEN} from '../lib/deutung.js';
+import {stufeVon, STUFE_PILLE, QUELLEN, pufferText} from '../lib/deutung.js';
 
 const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
 export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
@@ -35,7 +35,7 @@ export const STUFE_KURZ = STUFE_PILLE;
 export function Umstieg({u, zeile = null}) {
 	const stufe = stufeVon(u);
 	const {text, wort, farbe, notiz} = zeile ?? {
-		text: u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : `${u.pufferMin} min`,
+		text: u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : pufferText(u),
 		wort: STUFE_KURZ[stufe] ?? stufe,
 		farbe: u.ampel,
 		notiz: [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · '),

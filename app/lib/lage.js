@@ -3,7 +3,7 @@
 // der Hauptbildschirm zeigt.
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, mitFuss, stundeOrt, tagOrt} from './zeit.js';
-import {istStadt, stadtFelder, fussZwischen, keinMehr} from './verkehr.js';
+import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht} from './verkehr.js';
 import {mitBus, uebergabe, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
 import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
@@ -117,7 +117,8 @@ export function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) 
 		const gekappt = t === 'nicht_erreichbar' ? 'gefaehrdet' : t;
 		mitTrend = STUFEN_RANG[gekappt] > STUFEN_RANG[ohneTrend] ? gekappt : ohneTrend;
 	}
-	const lautBahn = dieser.quelleAn === 'db' && naechster.quelleAb === 'db';
+	// Zu Bussen gibt es nie eine Prognose der Bahn: null, dann steht auch nicht „eigene Rechnung“ daneben.
+	const lautBahn = istStadt(dieser) || istStadt(naechster) ? null : dieser.quelleAn === 'db' && naechster.quelleAb === 'db';
 	// Die Antwort auf die Rückfrage schlägt die Daten.
 	if (antwort === 'ja') return {bahnhof: dieser.nach, pufferMin: puffer, ...weg, stufe: 'sicher', stufeOhneTrend: 'sicher', trend: false, lautBahn, ampel: farbe('sicher'), verpasst: false, ausfall: false, bestaetigt: true};
 	if (antwort === 'nein') return {bahnhof: dieser.nach, pufferMin: puffer, ...weg, stufe: 'nicht_erreichbar', stufeOhneTrend: 'nicht_erreichbar', trend: false, lautBahn, ampel: farbe('nicht_erreichbar'), verpasst: true, ausfall: faellt};
@@ -761,6 +762,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		alternativen,
 		weitere,
 		hinweise,
+		// Mit letzter Meile endet der letzte Bus nicht immer am Ziel (Fußweg danach): Dann nennt der Plan es nicht.
+		...(meile ? {reiseziel: zielHalt.name} : {}),
 		...(letzteMeile ? {letzteMeile} : {}),
 		aeltesteDaten: stand,
 	};
@@ -856,7 +859,7 @@ export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
 		zurueck = false;
 		grund = gekuerzt ? `Du bist in ${reise.abschnitte[d].nach.name} schon ausgestiegen.` : 'Der Zug ist schon abgefahren.';
 	} else {
-		if (ausfall) { zurueck = false; grund = ausfall.haltFehlt ? `${ausfall.zug} hält laut Bahn nicht in ${ausfall.nach.name}.` : `${ausfall.zug} fällt aus.`; }
+		if (ausfall) { zurueck = false; grund = ausfall.haltFehlt ? `${haeltNicht(ausfall, ausfall.nach.name)}.` : `${ausfall.zug} fällt aus.`; }
 		else if (bruch >= 0) { zurueck = false; grund = `Der Anschluss in ${umstiege[bruch].bahnhof.name} ist nicht zu schaffen.`; }
 	}
 	const letzter = zuege.at(-1);

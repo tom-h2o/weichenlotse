@@ -7,6 +7,7 @@
 import {cache, Suspense} from 'react';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
+import {mitBus} from '../../../../lib/meile.js';
 import {sichtbareLage} from '../../../../lib/lage.js';
 import {zugEingabe} from '../../../../lib/rueckfrage.js';
 import {messen, halteSuchen} from '../../../../lib/quellen.js';
@@ -16,7 +17,7 @@ import {
 } from '../../../../lib/woanders.js';
 import {seitenQuelle, live} from '../../../../lib/woanders-quelle.js';
 import {
-	woandersTexte, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
+	woandersTexte, woandersTexteMitBus, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
 } from '../../../../lib/deutung.js';
 import {woandersZugAktion, woandersFahrtAktion, woandersBahnhofAktion} from '../../../aktionen.js';
 import {Versatz, Zeit} from '../../../teile.js';
@@ -88,7 +89,7 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 				{z.pille && <span className={`ampel ${z.pille.farbe}`}>{z.pille.text}</span>}
 			</div>
 			<div className="weg">
-				{v.abschnitte.map((a, k) => <span key={k}>{k > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /> <strong>{a.zug}</strong></span>)}
+				{v.abschnitte.map((a, k) => <span key={k}>{k > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /> <strong>{a.zug}</strong></span>)}{z.fuss}
 			</div>
 			<div className="leise">{z.umstiege}</div>
 			{z.grund && <div className="leise">{z.grund}</div>}
@@ -141,7 +142,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 		else if (r.daten[0]) bahnhof = haltEingabe(r.daten[0].id, r.daten[0].name);
 	}
 	const {einstieg, amBahnhof} = woandersVorbelegung({bahnhof, halt: a.halt, vermutet: vorbelegterHalt(reise, lage)});
-	const t = woandersTexte;
+	const t = mitBus(reise) ? woandersTexteMitBus : woandersTexte;
 
 	return (
 		<>

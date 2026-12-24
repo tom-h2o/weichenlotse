@@ -4,6 +4,7 @@ import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
 import {gebuchteZuege} from '../../../../lib/anlegen.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
+import {artText, dannFuss} from '../../../../lib/verkehr.js';
 import {ticketAktion} from '../../../aktionen.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf} from '../../../rahmen.js';
@@ -30,14 +31,14 @@ export default async function Ticket({params}) {
 							<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
 							<span>
 								<strong>{a.zug}</strong><Angehaengt zug={a} dticket={dticket} ticketseite /><br />
-								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
+								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}{dannFuss(a)}</span>
 							</span>
 						</div>
 					) : (
 						<label className="wahl" key={i}>
 							<input type="checkbox" name="zug" value={i} defaultChecked={a.aufTicket} />
 							<span>
-								<strong>{a.zug}</strong> <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span><br />
+								<strong>{a.zug}</strong> <span className="leise">{artText(a)}</span><br />
 								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
 							</span>
 						</label>

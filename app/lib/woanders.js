@@ -352,7 +352,7 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 		verbindungen: async (vonId, zeit, {halt = null, imBus = false, sonstAlle = false} = {}) => {
 			if (!meile) return holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true);
 			const start = halt ? suchStart(halt, [halt, ...meile.halte]) : vonId;
-			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt}), true))
+			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel}), true))
 				.filter((v) => v.abschnitte.length && nurAmEnde(v.abschnitte));
 			const gueltig = alle.filter((v) => meileErlaubt(v.abschnitte, {start: halt, uebergabe: meile.uebergabe, aufMeile: imBus || !halt}));
 			return gueltig.length || !sonstAlle ? gueltig : alle;

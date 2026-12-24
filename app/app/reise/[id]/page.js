@@ -10,14 +10,15 @@ import {fuerDichBeendet} from '../../../lib/gebucht.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
+import {artText, istStadt, woerter} from '../../../lib/verkehr.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, nurBisBahnhof, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
-import {nehmenAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
+import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 import {Knopf} from '../../knopf.js';
@@ -52,6 +53,9 @@ function Fahrt({f}) {
 	);
 }
 
+// Der Fußweg vom letzten Ausstieg zum Ziel der Reise.
+const FussDanach = ({a}) => a.fussDanachMin > 0 ? <span className="halt leise">dann {a.fussDanachMin} min zu Fuß</span> : null;
+
 // link: Grundadresse der Haltseiten dieses Zugs (nur im aktuellen Plan); tendenzen: Pfeil je Halt; fahrt: Fortschritt.
 // imPlan false: Der Zug gehört nicht mehr zum Plan, man sitzt nicht darin.
 function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPlan = true}) {
@@ -66,9 +70,10 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			{fahrt && <Fahrt f={fahrt} />}
 			<HaltZeile href={haltLink(0)}>ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</HaltZeile>
 			<HaltZeile href={haltLink((p.halte?.length ?? 1) - 1)}>an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</HaltZeile>
-			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
-			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
+			{p.haltFehlt && <span className="halt fehlt-text">{istStadt(p) ? `Laut Transitous hält ${woerter(p.zug).der}` : 'Laut Bahn hält der Zug'} nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
+			{!p.gefunden && <span className="halt">Keine Live-Daten zu {istStadt(p) ? woerter(p.zug).wort === 'Bus' ? 'diesem Bus' : 'dieser Bahn' : 'diesem Zug'}, gezeigt ist der Fahrplan.</span>}
 			<Halteliste halte={p.halte} richtung={p.richtung} jetzt={jetzt} haltLink={haltLink} tendenzen={tendenzen} />
+			<FussDanach a={p} />
 		</div>
 	);
 }
@@ -102,7 +107,7 @@ function Halteliste({halte, richtung, jetzt, haltLink = () => null, tendenzen = 
 const quelleAb = (a) => a.quelle?.ab ?? (a.quelleAb === 'bahn' ? 'db' : null);
 
 function Alternative({o, reiseId, lage, jetzt}) {
-	const {pillen, grund, knopf, ausstieg, an, versatzMin, details, eigen} = alternativeZeilen(o, lage);
+	const {pillen, grund, knopf, ausstieg, an, versatzMin, fuss, details, eigen} = alternativeZeilen(o, lage);
 	return (
 		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
 			<summary>
@@ -115,7 +120,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 				{/* Erlaubte stehen unter der Überschrift ihres Ausstiegs, nicht erlaubte nennen ihn hier. */}
 				<div className="weg">
 					{ausstieg && `${ausstieg}: `}
-					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> <strong>{a.zug}</strong></span>)}
+					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> <strong>{a.zug}</strong></span>)}{fuss}
 				</div>
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">{details}</div>
@@ -125,7 +130,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 				const gleis = (h) => h?.gleis ? `, Gleis ${h.gleis}` : '';
 				return (
 					<div className="zug" key={i}>
-						<span className="name">{a.zug} <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span></span>
+						<span className="name">{a.zug} <span className="leise">{artText(a)}</span></span>
 						{/* Wie im Plan: Ohne Echtzeit nicht „pünktlich“ behaupten. Alte Optionen ohne Angabe: leer. */}
 						<span className="zeiten">{a.echtzeit === undefined ? null : a.echtzeit
 							? <><Abweichung min={a.verspAb} /><Quelle q={a.quelle.ab} /></>
@@ -133,6 +138,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 						<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> {a.von.name}{gleis(a.halte?.[0])}</span>
 						<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /><Quelle q={a.quelle?.an} /> {a.nach.name}{gleis(a.halte?.at(-1))}</span>
 						<Halteliste halte={a.halte} richtung={a.richtung} jetzt={jetzt} />
+						<FussDanach a={a} />
 					</div>
 				);
 			})}
@@ -283,6 +289,7 @@ export default async function Reise({params, searchParams}) {
 							<span className="name">{a.zug}<Angehaengt zug={a} dticket={dticket} /></span><span className="zeiten" />
 							<span className="halt">ab {uhr(a.planAb)} {a.von.name}{a.gleisAb ? `, Gleis ${a.gleisAb}` : ''}</span>
 							<span className="halt">an {uhr(a.planAn)} {a.nach.name}{a.gleisAn ? `, Gleis ${a.gleisAn}` : ''}</span>
+							<FussDanach a={a} />
 						</div>
 					))}
 				</div>
@@ -305,6 +312,7 @@ export default async function Reise({params, searchParams}) {
 	const rat = empfehlung(lage);
 	const anzeige = planAnzeige(lage);
 	const tun = handlung(lage);
+	const kuerzen = nurBisBahnhof(lage);
 	const frage = lage.frage && frageAnsicht(lage.frage);
 	const leer = alternativenLeer(lage);
 	const zugFehlt = zugFehltZeile(lage, zugParam);
@@ -342,6 +350,7 @@ export default async function Reise({params, searchParams}) {
 							<>
 								{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
 								{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className={tun.zweit ? 'breit zweit' : 'breit'}>{tun.text}</Knopf></form>}
+								{kuerzen && <form action={ohneLetzteMeileAktion.bind(null, id)}><Knopf className="breit zweit">{kuerzen}</Knopf></form>}
 								{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
 								{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
 							</>

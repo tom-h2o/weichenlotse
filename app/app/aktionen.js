@@ -23,7 +23,7 @@ import {
 	zurueckAdresse,
 } from '../lib/woanders.js';
 import {quelleFuer, live} from '../lib/woanders-quelle.js';
-import {ausSuche, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde} from '../lib/anhaengen.js';
+import {verbindungAusSuche, zielAusFormular, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde, ohneLetzteMeile} from '../lib/anhaengen.js';
 
 export async function anmeldenAktion(formular) {
 	redirect(await anmelden(formular.get('code')) ? '/' : '/anmelden?fehler=1');
@@ -534,7 +534,7 @@ export async function anhaengenAktion(id, seite, formular) {
 	let abschnitte = null, weg = false;
 	try {
 		const roh = JSON.parse(String(formular.get('verbindung') || ''));
-		if (Array.isArray(roh)) { abschnitte = roh.slice(0, 8).map(ausSuche); weg = schonAbgefahren(roh); }
+		if (Array.isArray(roh)) { abschnitte = verbindungAusSuche(roh.slice(0, 8)); weg = schonAbgefahren(roh); }
 	} catch { /* unten als Fehler gemeldet */ }
 	// Ändern: das angehängte Stück dieses Endes wird gegen die gewählte Verbindung getauscht.
 	const aendern = formular.get('aendern') === '1';
@@ -550,9 +550,11 @@ export async function anhaengenAktion(id, seite, formular) {
 		redirect(`/reise/${id}/anhaengen?seite=${seite === 'davor' ? 'davor' : 'danach'}${aendern ? '&aendern=1' : ''}&fehler=${encodeURIComponent(fehler)}`);
 	}
 	const name = String(formular.get('name') || '') || null;
+	// Endet die Verbindung mit einem Fußweg, ist das Ziel die gewählte Haltestelle, nicht der letzte Ausstieg.
+	const ziel = seite === 'danach' ? zielAusFormular({id: formular.get('halt'), name, ort: formular.get('ort')}) : null;
 	const zuege = abschnitte.map((a) => a.zug);
-	if (aendern) await umbauen(id, reise, ersetzen(reise, seite, abschnitte, name), 'geaendert', {seite, zuege});
-	else await umbauen(id, reise, anhaengen(reise, seite, abschnitte, name), 'angehaengt', {seite, zuege});
+	if (aendern) await umbauen(id, reise, ersetzen(reise, seite, abschnitte, name, ziel), 'geaendert', {seite, zuege});
+	else await umbauen(id, reise, anhaengen(reise, seite, abschnitte, name, ziel), 'angehaengt', {seite, zuege});
 }
 
 export async function entfernenAktion(id, seite) {
@@ -563,6 +565,16 @@ export async function entfernenAktion(id, seite) {
 	const r = (seite === 'davor' ? d.entfernenDavor : d.entfernenDanach) ? entfernen(reise, seite) : null;
 	if (!r) redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
 	await umbauen(id, reise, r, 'entfernt', {seite});
+}
+
+// „Nur bis Göppingen planen“: Kommt man heute nicht mehr bis zur Haltestelle, endet die Reise am Bahnhof.
+export async function ohneLetzteMeileAktion(id) {
+	const person = await verlangt();
+	const reise = await reiseLaden(id, person);
+	if (!reise) redirect('/');
+	const r = reise.status === 'bereit' && !fuerDichBeendet(reise) ? ohneLetzteMeile(reise) : null;
+	if (!r) redirect(`/reise/${id}`);
+	await umbauen(id, reise, r, 'letzte-meile-weg', {bahnhof: r.spalten.ziel});
 }
 
 export async function deutschlandticketAktion(an) {

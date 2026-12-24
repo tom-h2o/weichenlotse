@@ -22,12 +22,12 @@ export function nameMitArt(linie, art) {
 export const artText = (a) => ART_NAME[a?.art] ?? (a?.fern ? 'Fernzug' : 'Regionalzug');
 
 // Die Wörter zu einem Namen. Sie folgen aus dem Namen, weil Fragen und Protokoll nur ihn kennen.
-// im: „im Bus 932“, „in der U6“; zum: „zum Bus 932“, „zur U6“; wort: Bus, Bahn oder Zug.
+// im: „im Bus 932“, „in der U6“; zum: „zum Bus 932“, „zur U6“; wort: Bus, Bahn oder Zug; beispiel: für das Eingabefeld.
 export function woerter(zug) {
 	const name = String(zug ?? '');
-	if (/^Bus\b/.test(name)) return {wort: 'Bus', im: `im ${name}`, zum: `zum ${name}`, anderer: 'Anderer Bus', zuDiesem: 'zu diesem Bus'};
-	if (/^(U-Bahn|U\s*\d|Straßenbahn)/.test(name)) return {wort: 'Bahn', im: `in der ${name}`, zum: `zur ${name}`, anderer: 'Andere Bahn', zuDiesem: 'zu dieser Bahn'};
-	return {wort: 'Zug', im: `im ${name}`, zum: `zum ${name}`, anderer: 'Anderer Zug', zuDiesem: 'zu diesem Zug'};
+	if (/^Bus\b/.test(name)) return {wort: 'Bus', im: `im ${name}`, zum: `zum ${name}`, der: 'der Bus', er: 'er', anderer: 'Anderer Bus', inAnderen: 'in einen anderen Bus', beispiel: 'z. B. 932'};
+	if (/^(U-Bahn|U\s*\d|Straßenbahn)/.test(name)) return {wort: 'Bahn', im: `in der ${name}`, zum: `zur ${name}`, der: 'die Bahn', er: 'sie', anderer: 'Andere Bahn', inAnderen: 'in eine andere Bahn', beispiel: 'z. B. U6'};
+	return {wort: 'Zug', im: `im ${name}`, zum: `zum ${name}`, der: 'der Zug', er: 'er', anderer: 'Anderer Zug', inAnderen: 'in einen anderen Zug', beispiel: 'z. B. RE 4'};
 }
 
 // „Heute fährt kein Bus mehr …“: das Wort für die letzte Meile aus ihren Abschnitten.
@@ -35,6 +35,13 @@ export function keinMehr(abschnitte) {
 	const arten = new Set((abschnitte ?? []).map((a) => a.art).filter(Boolean));
 	return arten.size === 1 && arten.has('ubahn') ? 'keine U-Bahn' : arten.size === 1 && arten.has('tram') ? 'keine Straßenbahn' : 'kein Bus';
 }
+
+// „ICE 1 hält laut Bahn nicht in Ulm“. Über Busse weiß die Bahn nichts.
+export const haeltNicht = (a, ort) => `${a.zug} hält ${istStadt(a) ? '' : 'laut Bahn '}nicht in ${ort}`;
+
+// Der Fußweg in Worten: neben Minuten zum Umsteigen, und am Ende hinter dem letzten Fahrzeug. Ohne Weg ''.
+export const dazuFuss = (min) => min > 0 ? `, dazu ${min} min zu Fuß` : '';
+export const dannFuss = (letzter) => letzter?.fussDanachMin > 0 ? `, dann ${letzter.fussDanachMin} min zu Fuß` : '';
 
 // Die Felder eines Abschnitts, die ein Zug nicht hat, zum Mitnehmen in eine andere Form. Nur, was gesetzt ist.
 export const stadtFelder = (a) => ({
