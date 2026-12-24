@@ -1,7 +1,8 @@
 'use client';
 // Kurve an einem Halt: erwartete Verspätung dort, je Runde. Punkte der Bahn und von Transitous voll, geschätzte hohl.
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {ms, uhr, vz, zeitStriche, wertSkala, pfad} from './kurve.js';
+import {ms, uhr, vz, wertSkala, pfad} from './kurve.js';
+import {zeitStriche} from '../lib/zeit.js';
 
 const HOEHE = 200;
 const RAND = {links: 34, rechts: 40, oben: 14, unten: 26};

@@ -4,6 +4,7 @@
 // - ziel: die erwartete Verspätung am Ziel, wie sie die App in jeder Runde gerechnet hat.
 import {minuten} from './zeit.js';
 import {kopf, stufeVon, woandersVerlauf} from './deutung.js';
+import {BEOBACHTUNG_VORLAUF_MS} from './lage.js';
 
 const ms = (iso) => new Date(iso).getTime();
 
@@ -60,12 +61,19 @@ function spruengeAus(lagen) {
 	return gefunden;
 }
 
+// Die Abweichung aus den Zeiten der Lage: Ältere Lagen speicherten sie auf Sekunden gerundet (+27 statt +26).
+const mitAbweichung = (l) => l.ankunft?.erwartet && l.ankunft.plan
+	? {...l, ankunft: {...l.ankunft, abweichungMin: minuten(l.ankunft.erwartet, l.ankunft.plan)}} : l;
+
 // lagen:    verlauf() – je Runde {zeit, ankunft, ticket, zugVersp, zug, beendet}
 // protokoll: protokollVon()
 // zuege:    halteVerlauf() – je Zug {trip, zug, halte, zeit (Runde, aus der die Halte stammen)}
 // abschnitte: der Plan der Reise; nur dessen Züge kommen in die Kurve (gefahren oder noch zu fahren)
 // ziel:     Name des Reiseziels
-export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], abschnitte = [], ziel: zielName = null}) {
+export function verspaetungsKurve({lagen: alleLagen = [], protokoll = [], zuege = [], abschnitte = [], ziel: zielName = null}) {
+	// Runden von vor der Beobachtung (Tage vorher etwas geändert) sagen nichts über die Fahrt.
+	const beginn = abschnitte[0]?.planAb ? ms(abschnitte[0].planAb) - BEOBACHTUNG_VORLAUF_MS : -Infinity;
+	const lagen = alleLagen.filter((l) => !l.zeit || ms(l.zeit) >= beginn).map(mitAbweichung);
 	const runden = lagen.filter((l) => l.zeit && l.ankunft).map((l) => ({
 		zeit: l.zeit,
 		ziel: l.ankunft.offen ? null : l.ankunft.abweichungMin ?? null,
@@ -89,7 +97,7 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 	const umstiege = fahrten.slice(0, -1).flatMap((f, i) => {
 		if (!f.an) return [];
 		const ab = fahrten[i + 1].ab;
-		return [{bahnhof: f.an.name, von: f.an.zeit, bis: spaeter(f.an.zeit, ab ? ab.zeit : letzteRunde), min: ab ? Math.max(0, minuten(ab.zeit, f.an.zeit)) : null, laeuft: !ab}];
+		return [{bahnhof: abschnitte[i].nach?.name ?? f.an.name, von: f.an.zeit, bis: spaeter(f.an.zeit, ab ? ab.zeit : letzteRunde), min: ab ? Math.max(0, minuten(ab.zeit, f.an.zeit)) : null, laeuft: !ab}];
 	});
 	const balken = fahrten.filter((f) => f.ab).map((f) => ({zug: f.zug, von: f.ab.zeit, bis: spaeter(f.ab.zeit, f.an ? f.an.zeit : letzteRunde)}));
 
@@ -104,7 +112,9 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 			// Ohne Echtzeit ist die Zeit nur der Fahrplan: Das ist keine gemessene Verspätung.
 			if (h.quelle === 'fahrplan') return;
 			const rand = j === 0 ? (i === 0 ? 'start' : 'umstieg') : j === alle.length - 1 ? (i === abschnitte.length - 1 ? 'ziel' : null) : null;
-			halte.push({zeit: h.zeit, wert: minuten(h.zeit, h.plan), name: h.name, zug: a.zug, trip: a.tripId,
+			// Ein- und Ausstieg heißen wie im Plan; Transitous nennt sie oft nur „Hauptbahnhof“.
+			const name = (j === 0 ? a.von : j === alle.length - 1 ? a.nach : null)?.name ?? h.name;
+			halte.push({zeit: h.zeit, wert: minuten(h.zeit, h.plan), name, zug: a.zug, trip: a.tripId,
 				geschaetzt: Boolean(h.geschaetzt), quelle: h.quelle ?? null, rand});
 		});
 	});
@@ -123,7 +133,10 @@ export function verspaetungsKurve({lagen = [], protokoll = [], zuege = [], absch
 			return alle;
 		}, []);
 
-	const zeiten = [...runden.map((r) => r.zeit), ...halte.map((h) => h.zeit), ...ereignisse.map((e) => e.zeit)].map(ms);
+	// Die Zeitachse reicht so weit wie die Werte. Ein Ereignis davor (Tage vorher angehängt) steht nur in der Liste.
+	const zeiten = [...runden.map((r) => r.zeit), ...halte.map((h) => h.zeit)].map(ms);
+	const ersterWert = Math.min(...zeiten);
+	if (zeiten.length) zeiten.push(...ereignisse.map((e) => ms(e.zeit)).filter((t) => t >= ersterWert));
 	const ticket = lagen.at(-1)?.ticket;
 	// Die Schwelle gilt nur für die Verspätung am Ziel, und nur, wenn das Ticket bis dorthin reicht:
 	// Endet es früher, misst die Ziel-Reihe ein anderes Ziel als die Zugbindung.

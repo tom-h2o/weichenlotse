@@ -294,6 +294,13 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 		if (a.tripId && v != null) zustand.bahnVersp[a.tripId] = v;
 	});
 
+	// Fährt ein Zug des Weiterkommens auch im Plan, gilt dessen Zuglauf mit den Werten der Bahn: Sonst hätte derselbe Zug
+	// zwei Abfahrten (MEX16, 24.12.2026: 11:00 laut Transitous, 11:05 laut Bahn).
+	const laeufeWeiter = (await laeufeWeiterHolen).map((l, k) => {
+		const i = reise.abschnitte.findIndex((a) => gleicheFahrt(a, zustand.gebuchtFahrt.weiter.abschnitte[k]));
+		return laeufe[i] ?? l;
+	});
+
 	// Nach einer gewählten Alternative: die gebuchte Verbindung mit Live-Daten, zum Vergleich und für den Weg zurück.
 	// Züge, die noch im Plan sind, haben ihren Zuglauf schon; die anderen werden eigens gefragt.
 	let laeufeGebucht = null;
@@ -389,7 +396,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
 	// Die gebuchte Fahrt für den Rückblick. Ihre Suche zählt aufs Tagesbudget, aber nicht zu den Suchen ab den Halten.
 	const {eintrag: gebuchtFahrt, suche: gebuchtSuche} = await gebuchtMitfuehren(zustand.gebuchtFahrt ?? null, {
-		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter: await laeufeWeiterHolen, budget, suchen: gebuchtSuchen, jetzt,
+		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter, budget, suchen: gebuchtSuchen, jetzt,
 	});
 	zustand.gebuchtFahrt = gebuchtFahrt;
 	if (gebuchtSuche) { suchenGemacht += 1; budget -= 1; }

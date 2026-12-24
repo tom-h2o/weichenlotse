@@ -2,6 +2,7 @@
 // Verspätungskurve: erwartete Verspätung am Ziel je Runde und tatsächliche Verspätung des Zugs an den Halten.
 // Eine Achse in Minuten, Uhrzeit in deutscher Ortszeit. Fadenkreuz mit Tooltip bei Zeiger, Finger und Tastatur.
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {zeitStriche, tag} from '../lib/zeit.js';
 
 const ZONE = 'Europe/Berlin';
 const HOEHE = 240;
@@ -11,21 +12,6 @@ const OBEN = 14, UMSTIEG_ZEILE = 30;
 export const ms = (iso) => new Date(iso).getTime();
 export const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: ZONE});
 export const vz = (m) => m == null ? '–' : `${m > 0 ? '+' : m < 0 ? '−' : '±'}${Math.abs(m)}`;
-
-// Abstand der Ortszeit zu UTC in ms, für Achsenstriche auf vollen Viertel- oder Stunden der Uhr.
-function versatz(t) {
-	const s = new Date(t).toLocaleString('en-US', {timeZone: ZONE, hourCycle: 'h23'});
-	return new Date(s + ' UTC').getTime() - Math.floor(t / 60000) * 60000;
-}
-
-export function zeitStriche(von, bis, breite) {
-	const max = Math.max(2, Math.floor(breite / 64));
-	const schritt = [15, 30, 60, 120, 180, 240, 360].map((m) => m * 60000).find((s) => (bis - von) / s <= max) ?? 720 * 60000;
-	const off = versatz(von);
-	const striche = [];
-	for (let t = Math.ceil((von + off) / schritt) * schritt - off; t <= bis; t += schritt) striche.push(t);
-	return striche;
-}
 
 // Unten nur so viel Platz wie nötig (etwas Luft unter null), oben bis zum nächsten runden Strich.
 export function wertSkala(min, max) {
@@ -257,7 +243,7 @@ export default function Kurve({kurve}) {
 					{liste.map((e, i) => (
 						<li key={i} className={e.nummer ? 'sprung' : ''}>
 							<span className="nummer">{e.nummer ?? ''}</span>
-							<span>{e.nummer ? <><strong>{uhr(e.zeit)} {e.text}</strong><br />{sprungText(e)}</> : <>{uhr(e.zeit)} {e.text}</>}</span>
+							<span>{e.nummer ? <><strong>{uhr(e.zeit)} {e.text}</strong><br />{sprungText(e)}</> : <>{ms(e.zeit) < g.von && `${tag(e.zeit)}, `}{uhr(e.zeit)} {e.text}</>}</span>
 						</li>
 					))}
 				</ol>

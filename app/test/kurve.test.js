@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {verspaetungsKurve} from '../lib/kurve.js';
 
 const z = (min) => new Date(Date.UTC(2026, 11, 19, 20, 0) + min * 60000).toISOString();
-const runde = (min, abw, plan = z(300), mehr = {}) => ({zeit: z(min), ankunft: {abweichungMin: abw, erwartet: z(300 + abw), plan, offen: false}, ticket: {art: 'sparpreis'}, ...mehr});
+const runde = (min, abw, plan = z(300), mehr = {}) => ({zeit: z(min), ankunft: {abweichungMin: abw, erwartet: new Date(Date.parse(plan) + abw * 60000).toISOString(), plan, offen: false}, ticket: {art: 'sparpreis'}, ...mehr});
 const abschnitte = [{zug: 'ICE 885', tripId: 'a'}, {zug: 'ICE 552', tripId: 'b'}];
 const h = (name, min, versp, mehr = {}) => ({name, plan: z(min), zeit: z(min + versp), quelle: 'transitous', ...mehr});
 
@@ -106,7 +106,7 @@ test('Sprung zurück: wieder erreichbar, aber nicht, wenn eine Alternative gewä
 
 test('Sprung: keine Aussage über den Abstand, wenn sich das Ziel geändert hat', () => {
 	const neu = lage(5, 60, true);
-	neu.ankunft.plan = z(400);
+	Object.assign(neu.ankunft, {plan: z(400), erwartet: z(460)});
 	assert.deepEqual(spruenge([lage(0, 0, false), neu]), [{zeit: z(5), text: GRUND, von: null, auf: 60}]);
 });
 
@@ -132,4 +132,32 @@ test('Kurve: eine Korrektur des Standorts ist ein Ereignis', () => {
 		abschnitte,
 	});
 	assert.deepEqual(k.ereignisse.map((e) => e.text), ['Korrigiert: im RE 4 ab Stuttgart Hbf', 'Korrigiert: am Bahnhof Ulm Hbf']);
+});
+
+// Hamburg → Göppingen am 24.12.2026: drei Tage vorher angehängt, die Kurve bestand fast nur aus leerer Achse.
+test('Kurve: Was vor der Beobachtung geschah, zieht die Zeitachse nicht auf', () => {
+	const mitZeit = [{...abschnitte[0], planAb: z(120)}, abschnitte[1]];
+	const k = verspaetungsKurve({
+		lagen: [runde(-3 * 1440, 0), runde(0, 0), runde(60, 0)], abschnitte: mitZeit,
+		protokoll: [{zeit: z(-3 * 1440), art: 'angehaengt', daten: {zuege: ['MEX16']}}],
+	});
+	assert.equal(k.von, z(0));
+	assert.deepEqual(k.ziel.flat().map((p) => p.zeit), [z(0), z(60)]);
+	assert.deepEqual(k.ereignisse.map((e) => e.zeit), [z(-3 * 1440)], 'in der Liste bleibt es');
+});
+
+test('Kurve: Ein- und Ausstieg heißen wie im Plan, nicht „Hauptbahnhof“', () => {
+	const S = 'Stuttgart Hbf';
+	const plan = [{zug: 'ICE 885', tripId: 'a', von: {name: 'Hamburg Hbf'}, nach: {name: S}}, {zug: 'ICE 552', tripId: 'b', von: {name: S}, nach: {name: 'Göppingen'}}];
+	const k = verspaetungsKurve({
+		lagen: [runde(0, 0), runde(60, 0)], abschnitte: plan,
+		zuege: [{...zugA, halte: [h('Hamburg Hbf', 0, 0), h('Hauptbahnhof', 20, 5)]}, {...zugB, halte: [h('Hauptbahnhof', 40, 1), h('Göppingen', 50, 2)]}],
+	});
+	assert.equal(k.umstiege[0].bahnhof, S);
+	assert.deepEqual(k.halte.map((x) => x.name), ['Hamburg Hbf', S, S, 'Göppingen']);
+});
+
+test('Kurve: alte Lagen mit auf Sekunden gerundeter Abweichung zeigen die Minuten der Uhr', () => {
+	const alt = {...runde(0, 27), ankunft: {abweichungMin: 27, erwartet: new Date(Date.parse(z(326)) + 50_000).toISOString(), plan: z(300), offen: false}};
+	assert.equal(verspaetungsKurve({lagen: [alt]}).ziel[0][0].ziel, 26);
 });

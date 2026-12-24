@@ -10,6 +10,7 @@ import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {spaeterText, Versatz} from '../../../teile.js';
+import {BEOBACHTUNG_VORLAUF_MS} from '../../../../lib/lage.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
 import {anzeigeWechsel, wechselZeilen, anzeigeTitel, TICKET_WORT, woandersVerlauf, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
@@ -34,6 +35,8 @@ const ART = {
 };
 
 const plus = (m) => `${m >= 0 ? '+' : '−'}${Math.abs(m)} min`;
+// Uhrzeit eines Vermerks, mit Datum, wenn er vor der Beobachtung liegt (Tage vorher angehängt).
+const wann = (zeit, reise) => `${new Date(zeit) < new Date(reise.abfahrt) - BEOBACHTUNG_VORLAUF_MS ? `${tag(zeit)}, ` : ''}${uhr(zeit)}`;
 const euro = (b) => b.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
 
 // Fahrgastrechte: Prozent des Fahrpreises am Ticketziel, Deutschlandticket je Fall, Text für das Formular.
@@ -235,7 +238,7 @@ export default async function Rueckblick({params}) {
 				{!protokoll.length && <span className="leise">Nichts vermerkt.</span>}
 				{protokoll.length > 0 && (
 					<table><tbody>
-						{protokoll.map((p, i) => <tr key={i}><td>{uhr(p.zeit)}</td><td>{ART[p.art]?.(p.daten ?? {}) ?? p.art}</td></tr>)}
+						{protokoll.map((p, i) => <tr key={i}><td>{wann(p.zeit, reise)}</td><td>{ART[p.art]?.(p.daten ?? {}) ?? p.art}</td></tr>)}
 					</tbody></table>
 				)}
 			</div>
@@ -248,7 +251,7 @@ export default async function Rueckblick({params}) {
 						{wechsel.map((w, i) => (
 							<li key={i}>
 								<div className="kopfzeile">
-									<span className="wann">{uhr(w.zeit)}</span>
+									<span className="wann">{wann(w.zeit, reise)}</span>
 									{w.kopf.text && <span className={`ampel ${w.kopf.farbe}`}>{w.kopf.text}</span>}
 								</div>
 								{w.unten.length > 0 && <div className="unten">{w.unten.join(' · ')}</div>}

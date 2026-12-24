@@ -171,9 +171,9 @@ test('Alternativen: Reihenfolge wie die Liste der Reiseseite, Ausstieg und Weg j
 	assert.equal(karte(nachher.alternativen, ic).ausstieg, 'Aussteigen in Stuttgart Hbf');
 	assert.equal(karte(nachher.alternativen, re).ausstieg, 'Aussteigen in Ulm Hbf');
 	assert.deepEqual(karte(nachher.alternativen, ic).weg, [
-		{zug: 'IC 2263', ab: '14:05', planAb: '14:05', quelle: null}, {zug: 'RE 4', ab: '15:10', planAb: '15:10', quelle: null},
+		{zug: 'IC 2263', ab: '14:05', planAb: '14:05', quelle: 'Transitous'}, {zug: 'RE 4', ab: '15:10', planAb: '15:10', quelle: 'Transitous'},
 	]);
-	assert.deepEqual(karte(vorher.alternativen, re).weg, [{zug: 'RE 4', ab: '16:10', planAb: '16:10', quelle: null}]);
+	assert.deepEqual(karte(vorher.alternativen, re).weg, [{zug: 'RE 4', ab: '16:10', planAb: '16:10', quelle: 'Transitous'}]);
 	assert.equal(vorher.ticket.an, false);
 	assert.equal(nachher.ticket.an, true);
 });

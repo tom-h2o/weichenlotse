@@ -68,31 +68,40 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			<HaltZeile href={haltLink((p.halte?.length ?? 1) - 1)}>an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</HaltZeile>
 			{p.haltFehlt && <span className="halt fehlt-text">Laut Bahn hält der Zug nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.</span>}
-			{p.halte?.length > 2 && (
-				<Aufklapper className="halt strecke" titel={zwischenhalteText(p.halte.length - 2, p.richtung)}>
-					<ol>
-						{p.halte.map((h, i) => {
-							const href = haltLink(i);
-							const zeile = (
-								<>
-									<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={quelleAmHalt(h, p)} /></span>
-									<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
-								</>
-							);
-							return (
-								<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-									{href ? <Link className="haltzeile" href={href} scroll={false}>{zeile}<WeiterSymbol /></Link> : zeile}
-								</li>
-							);
-						})}
-					</ol>
-				</Aufklapper>
-			)}
+			<Halteliste halte={p.halte} richtung={p.richtung} jetzt={jetzt} haltLink={haltLink} tendenzen={tendenzen} />
 		</div>
 	);
 }
 
-function Alternative({o, reiseId, lage}) {
+// Der aufklappbare Laufweg eines Zugs: alle Halte mit Zeit, Quelle und Gleis. haltLink und tendenzen nur im Plan.
+function Halteliste({halte, richtung, jetzt, haltLink = () => null, tendenzen = []}) {
+	if (!(halte?.length > 2)) return null;
+	return (
+		<Aufklapper className="halt strecke" titel={zwischenhalteText(halte.length - 2, richtung)}>
+			<ol>
+				{halte.map((h, i) => {
+					const href = haltLink(i);
+					const zeile = (
+						<>
+							<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={quelleAmHalt(h)} /></span>
+							<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
+						</>
+					);
+					return (
+						<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
+							{href ? <Link className="haltzeile" href={href} scroll={false}>{zeile}<WeiterSymbol /></Link> : zeile}
+						</li>
+					);
+				})}
+			</ol>
+		</Aufklapper>
+	);
+}
+
+// Woher eine Zeit einer Alternative stammt; alte Optionen ohne Angabe: nur die Abfahrt laut Bahn.
+const quelleAb = (a) => a.quelle?.ab ?? (a.quelleAb === 'bahn' ? 'db' : null);
+
+function Alternative({o, reiseId, lage, jetzt}) {
 	const {pillen, grund, knopf, ausstieg, an, versatzMin, details, eigen} = alternativeZeilen(o, lage);
 	return (
 		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
@@ -106,20 +115,27 @@ function Alternative({o, reiseId, lage}) {
 				{/* Erlaubte stehen unter der Überschrift ihres Ausstiegs, nicht erlaubte nennen ihn hier. */}
 				<div className="weg">
 					{ausstieg && `${ausstieg}: `}
-					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} />{i === 0 && a.quelleAb === 'bahn' && <Quelle q="db" />} <strong>{a.zug}</strong></span>)}
+					{o.abschnitte.map((a, i) => <span key={i}>{i > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> <strong>{a.zug}</strong></span>)}
 				</div>
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">{details}</div>
 				{o.erlaubt && grund && <div className="leise">{grund}</div>}
 			</summary>
-			{o.abschnitte.map((a, i) => (
-				<div className="zug" key={i}>
-					<span className="name">{a.zug} <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span></span>
-					<span className="zeiten" />
-					<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} />{a.quelleAb === 'bahn' && <Quelle q="db" />} {a.von.name}</span>
-					<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /> {a.nach.name}</span>
-				</div>
-			))}
+			{o.abschnitte.map((a, i) => {
+				const gleis = (h) => h?.gleis ? `, Gleis ${h.gleis}` : '';
+				return (
+					<div className="zug" key={i}>
+						<span className="name">{a.zug} <span className="leise">{a.fern ? 'Fernzug' : 'Regionalzug'}</span></span>
+						{/* Wie im Plan: Ohne Echtzeit nicht „pünktlich“ behaupten. Alte Optionen ohne Angabe: leer. */}
+						<span className="zeiten">{a.echtzeit === undefined ? null : a.echtzeit
+							? <><Abweichung min={a.verspAb} /><Quelle q={a.quelle.ab} /></>
+							: <span className="leise">ohne Echtzeit</span>}</span>
+						<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> {a.von.name}{gleis(a.halte?.[0])}</span>
+						<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /><Quelle q={a.quelle?.an} /> {a.nach.name}{gleis(a.halte?.at(-1))}</span>
+						<Halteliste halte={a.halte} richtung={a.richtung} jetzt={jetzt} />
+					</div>
+				);
+			})}
 			<p className="leise">{eigen}</p>
 			<form action={nehmenAktion.bind(null, reiseId, o.id)}><Knopf className={knopf.zweit ? 'breit zweit' : 'breit'}>{knopf.text}</Knopf></form>
 		</details>
@@ -127,9 +143,9 @@ function Alternative({o, reiseId, lage}) {
 }
 
 // Erlaubte nach Ausstieg gruppiert, darunter die nicht erlaubten ohne Gruppen. leer steht zwischen beiden.
-function Liste({optionen, reiseId, lage, leer = null}) {
+function Liste({optionen, reiseId, lage, jetzt, leer = null}) {
 	const {erlaubt, gesperrt} = nachErlaubnis(optionen);
-	const karte = (o) => <Alternative key={o.id} o={o} reiseId={reiseId} lage={lage} />;
+	const karte = (o) => <Alternative key={o.id} o={o} reiseId={reiseId} lage={lage} jetzt={jetzt} />;
 	return (
 		<>
 			{nachAusstieg(erlaubt).map((g) => (
@@ -391,11 +407,11 @@ export default async function Reise({params, searchParams}) {
 			<h2 id="alternativen">Alternativen</h2>
 			{zugFehlt && <p className="leise">{zugFehlt}</p>}
 			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
-			<Liste optionen={lage.alternativen ?? []} reiseId={id} lage={lage} leer={leer} />
+			<Liste optionen={lage.alternativen ?? []} reiseId={id} lage={lage} jetzt={jetzt} leer={leer} />
 			{(lage.weitere ?? []).length > 0 && (
 				<details className="weitere">
 					<summary>Weitere Verbindungen ({lage.weitere.length})</summary>
-					<Liste optionen={lage.weitere} reiseId={id} lage={lage} />
+					<Liste optionen={lage.weitere} reiseId={id} lage={lage} jetzt={jetzt} />
 				</details>
 			)}
 

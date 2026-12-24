@@ -91,6 +91,24 @@ test('verlauf liefert den Plan ohne Halte, dazu aktuell und verpasst', async () 
 	assert.deepEqual(v.plan, [{zug: 'ICE 1', umstieg: {stufe: 'gefaehrdet', bahnhof: {name: 'C'}}}, {zug: 'RE 2', umstieg: null}]);
 });
 
+test('verlauf liefert die Alternativen ohne den Laufweg ihrer Züge; leere Liste bleibt leer', async () => {
+	const id = await reise('thomas');
+	const alt = [{id: 'o1', abschnitte: [{zug: 'RE 4', halte: [{name: 'A'}, {name: 'B'}]}]}, {id: 'o2'}];
+	await s.lageSpeichern(id, 100, {ankunft: {}, aktuell: 0, plan: [], alternativen: alt}, null);
+	await s.lageSpeichern(id, 100, {ankunft: {}, aktuell: 0, plan: [], alternativen: []}, null);
+	const [v, w] = await s.verlauf(id);
+	assert.deepEqual(v.alternativen, [{id: 'o1', abschnitte: [{zug: 'RE 4'}]}, {id: 'o2'}]);
+	assert.deepEqual(w.alternativen, []);
+});
+
+test('reisenVon lädt die gespeicherten Suchen nicht mit', async () => {
+	const id = await reise('suchende');
+	await s.reiseAendern(id, {zustand: {suchen: {x: {verbindungen: [1, 2]}}, runde: 3}});
+	const [r] = await s.reisenVon('suchende');
+	assert.deepEqual(r.zustand, {runde: 3});
+	assert.deepEqual((await s.reiseLaden(id)).zustand.suchen, {x: {verbindungen: [1, 2]}});
+});
+
 test('Reise löschen: eine fremde Person löscht weder Reise noch Verlauf noch Protokoll', async () => {
 	const id = await reise('anna');
 	await s.lageSpeichern(id, 1, {ankunft: {}}, null);

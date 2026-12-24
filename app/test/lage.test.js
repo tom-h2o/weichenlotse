@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten, umstiegLage} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
 import {empfehlung} from '../lib/deutung.js';
 import {uhr} from '../lib/zeit.js';
@@ -1090,4 +1090,77 @@ test('Korrektur: kein Umstieg zum neuen Startbahnhof, keine Gefahr, kein verpass
 	// korrektur: false rechnet wie ohne Feld.
 	assert.deepEqual(rechne(118, false, 125), ohne);
 	assert.deepEqual(rechne(122, false, 60), knapp);
+});
+
+// Laufweg einer Alternative: Halte aus der Verbindungssuche, jede Zeit mit ihrer Quelle.
+const hs = (k, an, ab, extra = {}) => ({...H(k), planAn: an == null ? null : z(an), an: an == null ? null : z(an), planAb: ab == null ? null : z(ab), ab: ab == null ? null : z(ab), gleis: '3', ausfall: false, ...extra});
+const re6Halte = (echtzeit) => ({...re6(), echtzeit, halte: [hs('C', null, 128), hs('D', 150, 151, {echtzeit: false}), hs('E', 170, null)]});
+
+test('tafelAufVerbindungen: Halte ohne Echtzeit um die Verspätung der Bahn verschoben und geschätzt, mit Echtzeit nur die Abfahrt', () => {
+	const [v] = tafelAufVerbindungen([{abschnitte: [re6Halte(false)]}], tafelRe6(140));
+	const [c, d, e] = v.abschnitte[0].halte;
+	assert.deepEqual([c.ab, c.quelle], [z(140), 'bahn']);
+	assert.deepEqual([d.an, d.ab, d.geschaetzt], [z(162), z(163), true]);
+	assert.deepEqual([e.an, e.geschaetzt], [z(182), true]);
+	assert.equal(v.abschnitte[0].quelleAn, 'geschaetzt');
+	const [w] = tafelAufVerbindungen([{abschnitte: [re6Halte(true)]}], tafelRe6(140));
+	assert.deepEqual(w.abschnitte[0].halte.map((h) => h.ab ?? h.an), [z(140), z(151), z(170)]);
+	assert.equal(w.abschnitte[0].halte[1].geschaetzt, undefined);
+	assert.equal(w.abschnitte[0].quelleAn, undefined);
+});
+
+test('Alternative: Quelle an jeder Zeit und Laufweg mit Halten; alte Suche ohne Halte bleibt ohne Laufweg', () => {
+	const ice9 = {...leg('ICE 9', 't9', true, 'B', 75, 'E', 150), echtzeit: true, richtung: 'Bahnhof Z',
+		halte: [hs('B', null, 75), hs('D', 110, 112, {echtzeit: false}), hs('X', 120, 121, {ausfall: true}), hs('E', 150, null)]};
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [ice9]}]}, suchen()[1]];
+	const l = berechne({reise: reise(), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const a = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9').abschnitte[0];
+	assert.deepEqual(a.quelle, {ab: 'transitous', an: 'transitous'});
+	assert.equal(a.echtzeit, true);
+	assert.equal(a.richtung, 'Bahnhof Z');
+	assert.deepEqual([a.verspAb, a.verspAn], [0, 0]);
+	assert.deepEqual(a.halte.map((h) => [h.name, h.plan, h.quelle]), [
+		['Bahnhof B', z(75), 'transitous'], ['Bahnhof D', z(112), 'fahrplan'], ['Bahnhof X', z(121), 'transitous'], ['Bahnhof E', z(150), 'transitous']]);
+	assert.equal(a.halte[2].ausfall, true);
+	assert.equal(a.halte[0].gleis, '3');
+	// Alte Suche (fixtures): keine Halte, Quelle aus der Kennung des Abschnitts.
+	const re4 = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn: {}, verlauf: [], jetzt})
+		.weitere.concat(l.alternativen).find((o) => o.abschnitte[0].zug === 'RE 4')?.abschnitte[0];
+	assert.ok(re4, 'RE 4 als Option');
+	assert.deepEqual(re4.halte, []);
+	assert.deepEqual(re4.quelle, {ab: 'fahrplan', an: 'fahrplan'});
+	assert.equal(re4.echtzeit, false);
+});
+
+test('Alternative im Safety Net: Abfahrt laut Bahn, ohne Echtzeit Ankunft und Halte geschätzt', () => {
+	const r = reise(false, 'flexpreis');
+	const s = [{halt: H('C'), zeit: z(30), verbindungen: tafelAufVerbindungen([{abschnitte: [re6Halte(false)]}], tafelRe6(140))}];
+	const l = berechne({reise: r, laeufe: laeufe(14), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const a = [...l.alternativen, ...l.weitere].find((o) => o.abschnitte[0].zug === 'RE 6').abschnitte[0];
+	assert.deepEqual(a.quelle, {ab: 'db', an: 'geschaetzt'});
+	assert.equal(a.quelleAb, 'bahn');
+	assert.equal(a.echtzeit, true);
+	assert.deepEqual(a.halte.map((h) => h.quelle), ['db', 'geschaetzt', 'geschaetzt']);
+	assert.deepEqual([a.verspAb, a.verspAn], [12, 12]);
+});
+
+test('Alternative: Echtzeit zählt wie im Plan am Einstieg; ein gewählter Zug nimmt keinen Laufweg in die Reise mit', () => {
+	const ice9 = {...leg('ICE 9', 't9', true, 'B', 75, 'E', 150), echtzeit: true,
+		halte: [hs('B', null, 75, {echtzeit: false}), hs('D', 110, 112), hs('E', 150, null)]};
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [ice9]}]}, suchen()[1]];
+	const l = berechne({reise: reise(true, 'flexpreis'), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const o = [...l.alternativen, ...l.weitere].find((x) => x.abschnitte[0].zug === 'ICE 9');
+	assert.deepEqual(o.abschnitte[0].quelle, {ab: 'fahrplan', an: 'transitous'});
+	assert.equal(o.abschnitte[0].echtzeit, false);
+	const neu = uebernehmen(reise(true, 'flexpreis'), l, o);
+	assert.ok(neu.some((a) => a.zug === 'ICE 9'));
+	assert.ok(neu.every((a) => !('halte' in a) && !('quelle' in a) && !('richtung' in a)));
+});
+
+test('Umstieg: Um Sekunden verpasst sind 0 min auf der Uhr, aber nicht zu schaffen', () => {
+	const sek = (iso, s) => new Date(Date.parse(iso) + s * 1000).toISOString();
+	const u = (an, ab) => umstiegLage({nach: {name: 'Stuttgart Hbf'}, an}, {ab}, 0, 0);
+	assert.deepEqual([u(sek(z(10), 40), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'nicht_erreichbar']]);
+	assert.deepEqual([u(sek(z(10), 10), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'gefaehrdet']]);
+	assert.deepEqual([u(z(10), z(14))].map((x) => [x.pufferMin, x.stufe]), [[4, 'knapp']]);
 });

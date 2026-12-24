@@ -32,6 +32,9 @@ export const stufe = (puffer) => puffer == null ? 'unbekannt'
 	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : puffer >= 0 ? 'gefaehrdet' : 'nicht_erreichbar';
 export const farbe = (s) => s === 'gefaehrdet' || s === 'nicht_erreichbar' ? 'unwahrscheinlich' : s;
 export const ampel = (puffer) => farbe(stufe(puffer));
+// Fährt der Anschluss in derselben Minute, aber vor der eigenen Ankunft, zeigt die Uhr 0 min; zu schaffen ist er
+// trotzdem nicht. Eine halbe Minute Luft, weil Prognosen auf die Sekunde nicht stimmen.
+const zuSpaet = (ab, an) => Boolean(ab && an) && ms(an) - ms(ab) > 30_000;
 const STUFEN_RANG = {sicher: 0, unbekannt: 1, knapp: 2, gefaehrdet: 3, nicht_erreichbar: 4};
 const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
@@ -94,7 +97,7 @@ export function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) 
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
 	// Fehlt dem nächsten Zug nur sein Ausstieg, fährt er hier trotzdem ab: Der Umstieg hinein hält.
 	const faellt = naechster.ausfall && !naechster.haltFehlt;
-	const ohneTrend = faellt || dieser.haltFehlt || verpasst ? 'nicht_erreichbar' : stufe(puffer);
+	const ohneTrend = faellt || dieser.haltFehlt || verpasst || zuSpaet(naechster.ab, dieser.an) ? 'nicht_erreichbar' : stufe(puffer);
 	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab,
 	// höchstens bis „gefährdet“.
 	let mitTrend = ohneTrend;
@@ -130,7 +133,11 @@ const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 function option(v, sucheHalt, eigenAn, namen, seit = null) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
 	const puffer = [minuten(erster.ab, seit ?? eigenAn)];
-	for (let i = 1; i < v.abschnitte.length; i++) puffer.push(minuten(v.abschnitte[i].ab, v.abschnitte[i - 1].an));
+	for (let i = 1; i < v.abschnitte.length; i++) {
+		const ab = v.abschnitte[i].ab, an = v.abschnitte[i - 1].an, m = minuten(ab, an);
+		// Die Stufe einer Option folgt überall aus dem Puffer: Ein um Sekunden verpasster Umstieg zählt als −1.
+		puffer.push(zuSpaet(ab, an) ? Math.min(-1, m) : m);
+	}
 	const kleinster = Math.min(...puffer);
 	return {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,
@@ -141,6 +148,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 			zug: a.zug, fern: a.fern, tripId: a.tripId,
 			von: {id: a.vonId, name: namen(a.vonId, a.von)}, nach: {id: a.nachId, name: namen(a.nachId, a.nach)},
 			planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
+			...laufwegVon(a),
 		})),
 		ankunft: letzter.an,
 		// Laut Fahrplan schon weg, dank Verspätung erreichbar: um wie viele Minuten.
@@ -334,10 +342,37 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 		if (e.ausfall) neu = {...a, ausfall: true};
 		else if (e.zeit && e.zeitArt !== 'SCHEDULE') {
 			const d = ms(e.zeit) - ms(a.planAb);
-			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : new Date(ms(a.planAn) + d).toISOString()};
+			// Ohne Echtzeit bei Transitous gilt die Verspätung der Bahn für den ganzen Laufweg, geschätzt.
+			const schieben = (t) => t ? new Date(ms(t) + d).toISOString() : t;
+			const halte = a.halte?.map((h, j) => j === 0 ? {...h, ab: e.zeit, quelle: 'bahn'}
+				: a.echtzeit ? h : {...h, an: schieben(h.planAn), ab: schieben(h.planAb), geschaetzt: true});
+			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : schieben(a.planAn),
+				...(a.echtzeit ? {} : {quelleAn: 'geschaetzt'}), ...(halte ? {halte} : {})};
 		} else return v;
 		return {...v, abschnitte: [neu, ...v.abschnitte.slice(1)]};
 	});
+}
+
+// Woher die Zeiten eines Abschnitts aus der Verbindungssuche stammen, und sein Laufweg mit Quelle je Halt.
+// Schlüssel wie im Plan: db, transitous, geschaetzt, fahrplan. Alte Suchen ohne Halte: kein Laufweg.
+function laufwegVon(a) {
+	const echtAm = (h) => Boolean(h?.echtzeit ?? a.echtzeit);
+	const quelle = (h) => h?.quelle === 'bahn' ? 'db' : h?.geschaetzt ? 'geschaetzt' : echtAm(h) ? 'transitous' : 'fahrplan';
+	const halte = (a.halte ?? []).map((h, i, alle) => {
+		const letzter = i === alle.length - 1;
+		const plan = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
+		return {id: h.id ?? null, name: h.name, plan, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? plan,
+			gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), quelle: quelle(h)};
+	});
+	const ohneHalt = {echtzeit: a.echtzeit};
+	const ab = a.quelleAb === 'bahn' ? 'db' : quelle(a.halte?.[0] ?? ohneHalt);
+	const an = a.quelleAn === 'geschaetzt' ? 'geschaetzt' : quelle(a.halte?.at(-1) ?? ohneHalt);
+	return {
+		// Wie im Plan vor der Abfahrt: Echtzeit zählt am Einstieg.
+		echtzeit: ab !== 'fahrplan', richtung: a.richtung ?? null,
+		verspAb: minuten(a.ab, a.planAb), verspAn: minuten(a.an, a.planAn),
+		quelle: {ab, an}, halte,
+	};
 }
 
 // Der Plan mit aktuellen Zeiten, die Stelle, an der die Reise gerade steht, und die Orte,

@@ -32,4 +32,17 @@ export const tag = (iso) => iso
 export const stundeOrt = (iso) => Number(new Date(iso).toLocaleTimeString('de-DE', {hour: '2-digit', hourCycle: 'h23', timeZone: ZONE}).slice(0, 2));
 export const tagOrt = (iso) => new Date(iso).toLocaleDateString('sv-SE', {timeZone: ZONE});
 
-export const minuten = (spaeter, frueher) => spaeter && frueher ? Math.round((new Date(spaeter) - new Date(frueher)) / 60000) : null;
+// Abstand zweier Zeiten in Minuten, wie auf der Uhr abgelesen: Die Seite zeigt Zeiten ohne Sekunden, manche Quelle
+// liefert sie mit. Sonst stünde zweimal 11:44 da, einmal mit +26 und einmal mit +27.
+const uhrMinute = (iso) => Math.floor(new Date(iso).getTime() / 60000);
+export const minuten = (spaeter, frueher) => spaeter && frueher ? uhrMinute(spaeter) - uhrMinute(frueher) : null;
+
+// Striche einer Zeitachse (ms) auf vollen Viertel- oder Stunden der deutschen Uhr, höchstens einer je 64 Pixel.
+export function zeitStriche(von, bis, breite) {
+	const max = Math.max(2, Math.floor(breite / 64));
+	const schritt = [15, 30, 60, 120, 180, 240, 360].map((m) => m * 60000).find((s) => (bis - von) / s <= max) ?? 720 * 60000;
+	const off = versatzMin(new Date(von)) * 60000;
+	const striche = [];
+	for (let t = Math.ceil((von + off) / schritt) * schritt - off; t <= bis; t += schritt) striche.push(t);
+	return striche;
+}

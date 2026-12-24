@@ -50,7 +50,7 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 		const o = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].find((x) => x.id === w.optionId);
 		neu[aktuell] = {
 			art: 'weiter', option: w.optionId, zug: w.erster.zug, bahnhof: w.bahnhof?.name ?? w.bahnhof ?? null, ab: w.erster.ab, ankunft: w.ankunft,
-			wahl: o ? {id: o.id, ausstieg: o.ausstieg, abschnitte: o.abschnitte, ankunft: o.ankunft, ampel: o.ampel, erlaubt: o.erlaubt} : neu[aktuell]?.wahl ?? null,
+			wahl: o ? {id: o.id, ausstieg: o.ausstieg, abschnitte: o.abschnitte.map(({halte, ...a}) => a), ankunft: o.ankunft, ampel: o.ampel, erlaubt: o.erlaubt} : neu[aktuell]?.wahl ?? null,
 		};
 	}
 	return neu;
