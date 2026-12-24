@@ -121,7 +121,8 @@ export const reiseLaden = async (id, person) => reise((await q(
 	person ? [id, person] : [id]))[0]);
 
 export const reisenVon = async (person) => (await q(
-	`select * from reisen where person = $1 order by abfahrt desc limit 30`, [person])).map(reise);
+	`select id, person, angelegt, status, gelesen_von, start_name, ziel_name, abfahrt, ankunft, daten, zustand - 'suchen' as zustand, fassung
+		from reisen where person = $1 order by abfahrt desc limit 30`, [person])).map(reise);
 
 // So lange nach der Planankunft (der gebuchten oder der gewählten, je nachdem, welche später ist) wird beobachtet.
 export const NACHLAUF_STUNDEN = 8;
@@ -214,9 +215,11 @@ export const verspaetungenSeit = async (reiseId, seit) => (await q(
 	.map((z) => ({zeit: iso(z.zeit), lage: z.lage}));
 
 // Der Verlauf für den Rückblick, ohne die großen Rohdaten.
-// Der Plan ohne die Halte der Züge: genug für das Kopfwort im Rückblick.
+// Der Plan ohne die Halte der Züge: genug für das Kopfwort im Rückblick. Die Alternativen ohne den Laufweg ihrer Züge.
 export const verlauf = async (reiseId) => (await q(
-	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, lage->'alternativen' as alternativen,
+	`select zeit, lage->'ankunft' as ankunft, lage->'ticket' as ticket, case when jsonb_typeof(lage->'alternativen') = 'array' then coalesce((select jsonb_agg(case when jsonb_typeof(o->'abschnitte') = 'array'
+			then o || jsonb_build_object('abschnitte', coalesce((select jsonb_agg(a - 'halte') from jsonb_array_elements(o->'abschnitte') a), '[]'::jsonb))
+			else o end) from jsonb_array_elements(lage->'alternativen') o), '[]'::jsonb) else lage->'alternativen' end as alternativen,
 		lage->'zugVersp' as zug_versp, lage->'beendet' as beendet, lage->'plan'->((lage->>'aktuell')::int)->>'zug' as zug,
 		(lage->>'aktuell')::int as aktuell, lage->'verpasst' as verpasst,
 		(select jsonb_agg(p - 'halte') from jsonb_array_elements(coalesce(lage->'plan', '[]'::jsonb)) p) as plan

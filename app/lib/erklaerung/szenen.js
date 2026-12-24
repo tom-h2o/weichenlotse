@@ -82,7 +82,7 @@ const ticketVon = (lage) => {
 // Eine Alternative als Karte. beste: oben in der Liste der App und erlaubt. ausstieg: wo man in sie umsteigt; nicht
 // erlaubte nennen es in der Reiseseite selbst, erlaubte stehen unter der Überschrift ihrer Gruppe mit demselben Text
 // (das Bild zeigt keine Überschriften, also nennt jede Karte ihn). weg: die Abfahrten wie in der Karte der Reiseseite,
-// die Quelle nur an der ersten.
+// jede mit ihrer Quelle.
 function karte(o, lage, i) {
 	const z = alternativeZeilen(o, lage);
 	return {
@@ -90,7 +90,7 @@ function karte(o, lage, i) {
 		erlaubt: o.erlaubt, beste: i === 0 && o.erlaubt, stufe: o.stufe,
 		pillen: z.pillen, grund: z.grund, knopf: z.knopf, an: z.an, versatzMin: z.versatzMin, details: z.details, eigen: z.eigen,
 		ausstieg: z.ausstieg ?? ERKLAERUNG_TEXTE.bild.aussteigen(o.ausstieg.name),
-		weg: o.abschnitte.map((a, k) => ({zug: a.zug, ab: uhr(a.ab), planAb: uhr(a.planAb), quelle: k === 0 && a.quelleAb === 'bahn' ? QUELLEN.db : null})),
+		weg: o.abschnitte.map((a) => ({zug: a.zug, ab: uhr(a.ab), planAb: uhr(a.planAb), quelle: QUELLEN[a.quelle?.ab ?? (a.quelleAb === 'bahn' ? 'db' : null)] ?? null})),
 	};
 }
 const karten = (lage) => lage.alternativen.map((o, i) => karte(o, lage, i));

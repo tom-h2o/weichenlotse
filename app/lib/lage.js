@@ -361,7 +361,8 @@ function laufwegVon(a) {
 	const ab = a.quelleAb === 'bahn' ? 'db' : quelle(a.halte?.[0] ?? ohneHalt);
 	const an = a.quelleAn === 'geschaetzt' ? 'geschaetzt' : quelle(a.halte?.at(-1) ?? ohneHalt);
 	return {
-		echtzeit: ab !== 'fahrplan' || an !== 'fahrplan', richtung: a.richtung ?? null,
+		// Wie im Plan vor der Abfahrt: Echtzeit zählt am Einstieg.
+		echtzeit: ab !== 'fahrplan', richtung: a.richtung ?? null,
 		verspAb: minuten(a.ab, a.planAb), verspAn: minuten(a.an, a.planAn),
 		quelle: {ab, an}, halte,
 	};

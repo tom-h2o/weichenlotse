@@ -1143,3 +1143,16 @@ test('Alternative im Safety Net: Abfahrt laut Bahn, ohne Echtzeit Ankunft und Ha
 	assert.deepEqual(a.halte.map((h) => h.quelle), ['db', 'geschaetzt', 'geschaetzt']);
 	assert.deepEqual([a.verspAb, a.verspAn], [12, 12]);
 });
+
+test('Alternative: Echtzeit zählt wie im Plan am Einstieg; ein gewählter Zug nimmt keinen Laufweg in die Reise mit', () => {
+	const ice9 = {...leg('ICE 9', 't9', true, 'B', 75, 'E', 150), echtzeit: true,
+		halte: [hs('B', null, 75, {echtzeit: false}), hs('D', 110, 112), hs('E', 150, null)]};
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [ice9]}]}, suchen()[1]];
+	const l = berechne({reise: reise(true, 'flexpreis'), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt});
+	const o = [...l.alternativen, ...l.weitere].find((x) => x.abschnitte[0].zug === 'ICE 9');
+	assert.deepEqual(o.abschnitte[0].quelle, {ab: 'fahrplan', an: 'transitous'});
+	assert.equal(o.abschnitte[0].echtzeit, false);
+	const neu = uebernehmen(reise(true, 'flexpreis'), l, o);
+	assert.ok(neu.some((a) => a.zug === 'ICE 9'));
+	assert.ok(neu.every((a) => !('halte' in a) && !('quelle' in a) && !('richtung' in a)));
+});
