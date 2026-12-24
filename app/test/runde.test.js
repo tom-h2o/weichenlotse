@@ -110,6 +110,8 @@ function netz(laeufe, plan = {}) {
 		if (u.pathname.endsWith('/v5/trip')) {
 			const id = u.searchParams.get('tripId');
 			anfragen.trip.push(id);
+			// 404: Transitous kennt die Fahrt nicht mehr (neuer Fahrplanstand, andere Fahrt-ID).
+			if (laeufe[id] === 404) return new Response(JSON.stringify({error: `trip not found: tripId=${id}`}), {status: 404});
 			return laeufe[id] ? antwort({legs: [laeufe[id]]}) : new Response('weg', {status: 500});
 		}
 		if (u.pathname.endsWith('/v5/plan')) {
@@ -490,4 +492,48 @@ test('Weiterkommen von vor der Änderung (ohne gesuchtes Ziel) gilt weiter', asy
 	assert.equal(e.suchen, 1);
 	assert.deepEqual(e.weiter.fuer, fuer);
 	assert.equal(e.weiter.ankunft, T(12, 30));
+});
+
+// ICE 1173, 24.12.2026: Nach einem neuen Fahrplanstand bei Transitous trägt die Fahrt eine andere ID. Die alte antwortet
+// mit 404, die Runde fände sonst keinen Zuglauf mehr: „Keine Live-Daten“, die Prognose der Bahn verworfen, und derselbe
+// Zug stünde als Alternative mit Zugbindung da.
+test('Fahrt-ID veraltet (404): Runde findet die Fahrt neu, nimmt den Zuglauf und schreibt die neue ID in Plan und Ursprung', async () => {
+	const alt = {...G1, tripId: 'alt1'};
+	const netzwerk = netz({alt1: 404, g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0), {ab: 2}), g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))},
+		{[HAMBURG.id]: (ziel) => ziel === KOELN.id ? [{legs: [leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0), {ab: 2})]}] : []});
+	const id = await s.reiseAnlegen({person: 'anna', gelesenVon: 'parser', rohText: '', start: HAMBURG.name, ziel: BONN.name, abfahrt: G1.planAb, ankunft: G2.planAn,
+		daten: {abschnitte: [alt, G2], startHalt: HAMBURG, zielHalt: BONN, ticket: {art: 'sparpreis', ziel: null, planAn: G2.planAn}, planUrsprung: [alt, G2]}});
+	const r = await vonHand(id, T(9, 40));
+	assert.equal(r.lage.plan[0].gefunden, true);
+	assert.equal(r.lage.plan[0].echtzeit, true);
+	assert.equal(r.lage.plan[0].verspAb, 2);
+	const reise = await s.reiseLaden(id);
+	assert.deepEqual(reise.abschnitte.map((a) => a.tripId), ['g1', 'g2']);
+	assert.deepEqual(reise.planUrsprung.map((a) => a.tripId), ['g1', 'g2']);
+	assert.ok(netzwerk.trip.includes('g1'));
+	// Die nächste Runde fragt gleich die neue Fahrt.
+	netzwerk.trip.length = 0;
+	await vonHand(id, T(9, 45));
+	assert.equal(netzwerk.trip.includes('alt1'), false);
+});
+
+test('Fahrt-ID veraltet und nicht wiederzufinden: höchstens eine Suche je halbe Stunde, Plan bleibt', async () => {
+	const alt = {...G1, tripId: 'alt1'};
+	const netzwerk = netz({alt1: 404, g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))}, {[HAMBURG.id]: []});
+	const id = await reiseMit([alt, G2]);
+	await vonHand(id, T(9, 0));
+	await vonHand(id, T(9, 10));
+	await vonHand(id, T(9, 20));
+	const nachKoeln = () => netzwerk.ziele.filter((z) => z === KOELN.id).length;
+	assert.equal(nachKoeln(), 1);
+	assert.equal((await s.reiseLaden(id)).abschnitte[0].tripId, 'alt1');
+	await vonHand(id, T(9, 31));
+	assert.equal(nachKoeln(), 2);
+});
+
+test('Zuglauf mit anderem Fehler (500): keine neue Suche nach der Fahrt', async () => {
+	const netzwerk = netz({g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))}, {[HAMBURG.id]: []});
+	const id = await reiseMit([G1, G2]);
+	await vonHand(id, T(9, 0));
+	assert.equal(netzwerk.ziele.filter((z) => z === KOELN.id).length, 0);
 });

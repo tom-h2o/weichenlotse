@@ -33,6 +33,8 @@ function fragezeiten(verspMin) {
 	return [verspMin, ...davor, ...NACHFRAGEN_MIN.map((m) => verspMin + m)];
 }
 const NACHLAUF_MIN = 5;
+// Kennt Transitous eine Fahrt-ID nicht mehr, sucht die Runde die Fahrt neu, je ID höchstens so oft.
+const FAHRT_NEU_SUCHEN_MIN = 30;
 // Für die Tendenz zählt der Stand vor rund einer Viertelstunde (9 bis 25 Minuten).
 const TENDENZ_FENSTER_MS = 30 * 60000;
 // Die Tafeln der Bahn werden für alle Züge der Reise gefragt: Die Bahn hat ihre Prognose für den
@@ -172,14 +174,42 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	const ausfallSchluessel = (a) => `${a.tripId}>${a.nach.id ?? a.nach.name}`;
 	// Die Zugläufe für das Weiterkommen der gebuchten Fahrt laufen neben allen anderen Abfragen der Runde.
 	const laeufeWeiterHolen = weiterLaeufeHolen(zustand.gebuchtFahrt);
-	// Die Zugläufe aller Abschnitte des Plans.
-	const zuglaeufe = await Promise.all(reise.abschnitte.map(async (a) => {
+	// Die Zugläufe aller Abschnitte des Plans. veraltet: Transitous kennt die Fahrt-ID nicht mehr (404).
+	const veraltet = [];
+	const zuglaeufe = await Promise.all(reise.abschnitte.map(async (a, i) => {
 		if (!a.tripId) return null;
 		const r = await messen((signal) => zuglauf(a.tripId, signal));
 		if (r.ok) return {...r.daten, zeit: new Date().toISOString()};
+		if (r.status === 404) veraltet.push(i);
 		// Fehlt der Zuglauf in dieser Runde, bleibt ein bekannter Ausfall ein Ausfall: Sonst käme der Zug laut Fahrplan an.
 		return ausgefallen[ausfallSchluessel(a)] ? {halte: [], ausfall: true, echtzeit: false} : null;
 	}));
+
+	// Ein neuer Fahrplanstand bei Transitous gibt Fahrten neue IDs (ICE 1173, 24.12.2026). Mit der alten gäbe es keinen
+	// Zuglauf mehr: Die Prognose der Bahn fiele weg, und derselbe Zug stünde als fremde Alternative da. Die Runde sucht die
+	// Fahrt neu, je Fahrt-ID höchstens alle FAHRT_NEU_SUCHEN_MIN, und schreibt die neue ID in Plan und gebuchte Fahrt.
+	const neuGesucht = zustand.fahrtNeuGesucht ?? {};
+	const neueIds = {};
+	for (const i of veraltet) {
+		const a = reise.abschnitte[i];
+		if (budget <= 0 || jetzt - (neuGesucht[a.tripId] ?? -Infinity) < FAHRT_NEU_SUCHEN_MIN * 60000) continue;
+		neuGesucht[a.tripId] = jetzt;
+		const fahrt = await fahrtFinden(a);
+		budget -= 1;
+		if (!fahrt?.tripId || fahrt.tripId === a.tripId) continue;
+		const r = await messen((signal) => zuglauf(fahrt.tripId, signal));
+		if (!r.ok) continue;
+		console.log('fahrt neu', a.zug, a.tripId, '→', fahrt.tripId);
+		neueIds[a.tripId] = fahrt;
+		zuglaeufe[i] = {...r.daten, zeit: new Date().toISOString()};
+	}
+	zustand.fahrtNeuGesucht = Object.fromEntries(Object.entries(neuGesucht).filter(([id]) => !neueIds[id]));
+	if (Object.keys(neueIds).length) {
+		const neu = (a) => neueIds[a.tripId] ? {...a, ...neueIds[a.tripId]} : a;
+		const geaendert = {...reise, abschnitte: reise.abschnitte.map(neu), planUrsprung: reise.planUrsprung?.map(neu) ?? reise.planUrsprung};
+		await reiseAendern(reise.id, {daten: datenVon(geaendert)}, {nurFassung: reise.fassung, nachtrag: true});
+		reise = geaendert;
+	}
 
 	// Die Tafeln der Bahn: Abfahrt am Einstieg und Ankunft am Ausstieg der Züge der Reise.
 	// Sie kennen „Halt entfällt“ und haben eine Prognose, wo Transitous am Halt keine Echtzeit hat.
