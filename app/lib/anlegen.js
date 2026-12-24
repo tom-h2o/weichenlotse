@@ -5,15 +5,17 @@ import {reiseAnlegen, suchenZaehlen} from './speicher.js';
 import {mitClaudeLesen, hatClaude} from './claude.js';
 import {ticketGrenzen} from './anhaengen.js';
 import {gleicheFahrt} from './lage.js';
+import {istStadt} from './verkehr.js';
 
 // Sucht zu einem Abschnitt die Fahrt bei Transitous. Liefert null, wenn der Fahrplan des Tages noch fehlt.
+// Ein Bus wird unter Bussen gesucht, ein Zug unter Zügen: Beide können dieselbe Nummer haben.
 export async function fahrtFinden(a) {
 	if (!a.von?.id || !a.nach?.id) return null;
-	const r = await messen((signal) => verbindungen(a.von.id, a.nach.id, new Date(a.planAb).getTime() - 5 * 60000, 6, signal));
+	const r = await messen((signal) => verbindungen(a.von.id, a.nach.id, new Date(a.planAb).getTime() - 5 * 60000, 6, signal, ...(istStadt(a) ? [{nurStadt: true}] : [])));
 	await suchenZaehlen(1);
 	if (!r.ok) return null;
 	const treffer = r.daten.flatMap((v) => v.abschnitte)
-		.find((x) => gleicherZug(x.zug, a.zug) && Math.abs(new Date(x.planAb) - new Date(a.planAb)) <= 10 * 60000);
+		.find((x) => (x.art ?? null) === (a.art ?? null) && gleicherZug(x.zug, a.zug) && Math.abs(new Date(x.planAb) - new Date(a.planAb)) <= 10 * 60000);
 	// zugLang ist der Name bei Transitous, bei Regionalzügen mit Zugnummer: "MEX16 (19149)".
 	return treffer ? {tripId: treffer.tripId, fern: treffer.fern, zugLang: treffer.zug} : null;
 }

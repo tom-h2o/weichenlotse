@@ -37,6 +37,9 @@ export const tagOrt = (iso) => new Date(iso).toLocaleDateString('sv-SE', {timeZo
 const uhrMinute = (iso) => Math.floor(new Date(iso).getTime() / 60000);
 export const minuten = (spaeter, frueher) => spaeter && frueher ? uhrMinute(spaeter) - uhrMinute(frueher) : null;
 
+// Eine Zeit und der Fußweg danach. Ohne Fußweg dieselbe Zeit, unverändert.
+export const mitFuss = (iso, min) => iso && min > 0 ? new Date(new Date(iso).getTime() + min * 60000).toISOString() : iso;
+
 // Striche einer Zeitachse (ms) auf vollen Viertel- oder Stunden der deutschen Uhr, höchstens einer je 64 Pixel.
 export function zeitStriche(von, bis, breite) {
 	const max = Math.max(2, Math.floor(breite / 64));

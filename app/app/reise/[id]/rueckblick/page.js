@@ -9,6 +9,7 @@ import Kopieren from '../../../kopieren.js';
 import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
+import {woerter} from '../../../../lib/verkehr.js';
 import {spaeterText, Versatz} from '../../../teile.js';
 import {BEOBACHTUNG_VORLAUF_MS} from '../../../../lib/lage.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
@@ -28,9 +29,10 @@ const ART = {
 	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
 	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
 	'ohne-ankunft': () => 'Beobachtung beendet, ohne Ankunft laut Daten',
-	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? 'anderer Zug' : 'nicht erreicht'}`,
+	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? woerter(d.zug).anderer.replace('A', 'a') : 'nicht erreicht'}`,
 	'antwort-zurueck': (d) => `Rückfrage: Antwort zu ${d.zug} zurückgenommen`,
 	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
+	'letzte-meile-weg': (d) => `Nur noch bis ${d.bahnhof} geplant`,
 	gemeldet: () => 'Push-Meldung verschickt',
 };
 
@@ -95,6 +97,7 @@ function GZug({z}) {
 				{z.tatsaechlich && <><dt>{z.istWort}</dt>
 					<dd className="gf-ist">{z.ist.an ? <><GZeit t={z.ist.ab} ohneZeichen={beideFahrplan} /> – <GZeit t={z.ist.an} /></> : <>ab <GZeit t={z.ist.ab} /></>}</dd></>}
 			</dl>
+			{z.danach && <div className="gf-leise">{z.danach}</div>}
 			{z.notiz && <div className="gf-leise">{z.notiz}</div>}
 			{z.bruch && z.bruchArt === 'ausfall' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}
 			{z.gewechselt && <div className="gf-leise">{z.gewechselt}</div>}
@@ -107,7 +110,7 @@ function GUmstieg({u}) {
 		<div className="umstieg gf-umstieg">
 			<span><strong>{W.umstieg}</strong> <span className="gf-strecke">{u.bahnhof}</span></span>
 			<span className="gf-min">{u.geplant && <>{u.geplant} {W.geplant}</>}{u.geplant && u.tatsaechlich && ' · '}
-				{u.tatsaechlich && <><span className={u.reisst ? 'spaet' : ''}>{u.tatsaechlich}</span> {u.istWort}</>}</span>
+				{u.tatsaechlich && <><span className={u.reisst ? 'spaet' : ''}>{u.tatsaechlich}</span> {u.istWort}</>}{u.fuss}</span>
 		</div>
 	);
 }

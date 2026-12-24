@@ -678,7 +678,7 @@ test('bahnhofSuche: eine Suche ab dem Bahnhof, gefiltert wie bahnhofVerbindungen
 	const weg = vb(['RE 8', 't8', false, 'C', -10, 'E', 70]);
 	const aufrufe = [];
 	const quelle = {verbindungen: async (id, zeit) => { aufrufe.push([id, zeit]); return [weg, ok]; }};
-	assert.deepEqual(await bahnhofSuche(quelle, 'x_de:C', jetzt), [ok]);
+	assert.deepEqual(await bahnhofSuche(quelle, {id: 'x_de:C'}, jetzt), [ok]);
 	assert.deepEqual(aufrufe, [['x_de:C', jetzt]]);
 });
 

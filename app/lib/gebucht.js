@@ -2,7 +2,9 @@
 // Stelle, an der sie gerissen wäre (Bruchstelle). Rein: ohne Netz und Datenbank.
 import {abschnittLage, abweichungVomGebuchten, umstiegLage} from './lage.js';
 import {frageSchluessel} from './rueckfrage.js';
-import {minuten} from './zeit.js';
+import {minuten, mitFuss} from './zeit.js';
+import {ankunftAmZiel, wartetIn} from './meile.js';
+import {stadtFelder, fussZwischen} from './verkehr.js';
 
 const ms = (t) => new Date(t).getTime();
 const ort = (h) => h ? {id: h.id ?? null, name: h.name} : null;
@@ -19,7 +21,7 @@ function zugVon(p) {
 	const unterwegs = p.ausfall && !p.haltFehlt && h.length > 1 && !h[0].ausfall && h.at(-1).ausfall
 		? h.slice(1, -1).filter((x) => !x.ausfall).at(-1) : null;
 	return {
-		zug: p.zug, tripId: p.tripId ?? null, von: p.von, nach: p.nach,
+		zug: p.zug, tripId: p.tripId ?? null, ...stadtFelder(p), von: p.von, nach: p.nach,
 		planAb: p.planAb, ab: p.ab ?? p.planAb, planAn: p.planAn, an: p.an ?? p.planAn,
 		quelleAb: p.quelleAb ?? 'fahrplan', quelleAn: p.quelleAn ?? 'fahrplan',
 		ausfall: Boolean(p.ausfall), haltFehlt: Boolean(p.haltFehlt),
@@ -70,7 +72,7 @@ function umstiegZeile(p, n, jetzt, antwort = null) {
 	const u = umstiegLage(p, n.ersatz ? {...n, ausfall: false} : n, jetzt, 0, antwort);
 	const fest = p.fest && n.abFest;
 	return {
-		bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, p.planAn), istMin: u.pufferMin, stufe: u.stufeOhneTrend,
+		bahnhof: ort(u.bahnhof), planMin: minuten(n.planAb, mitFuss(p.planAn, fussZwischen(p, n))), istMin: u.pufferMin, ...(u.fussMin ? {fussMin: u.fussMin} : {}), stufe: u.stufeOhneTrend,
 		gehalten: antwort ? antwort === 'ja' : fest ? u.stufeOhneTrend !== 'nicht_erreichbar' : null,
 		fest,
 	};
@@ -85,7 +87,7 @@ function bruchstelle(zuege, umstiege, jetzt) {
 			// Fuhr der Zug, steigt man am letzten bedienten Halt aus. Fuhr er nie, steht man am Einstieg: ab seiner Abfahrt,
 			// frühestens aber ab der Ankunft des Zugs davor.
 			const davor = i > 0 ? zuege[i - 1].an : null;
-			const bei = p.ersatz ?? {...p.von, an: davor && ms(davor) > ms(p.ab) ? davor : p.ab};
+			const bei = p.ersatz ?? {...wartetIn(zuege, i), an: davor && ms(davor) > ms(p.ab) ? davor : p.ab};
 			return {index: i, art: 'ausfall', bahnhof: ort(bei), ab: bei.an, offen: ms(bei.an) > jetzt};
 		}
 		const u = umstiege[i];
@@ -158,23 +160,24 @@ const suchSchluessel = (punkt) => ({index: punkt.index, halt: punkt.halt?.id ?? 
 // ziel: das gesuchte Ziel ({id, name}); es steht als fuer.ziel dabei. Der letzte Zug kann an einem Halt daneben enden
 // (Fußwege fallen in verbindungen() weg), deshalb zählt für ein geändertes Ziel fuer.ziel, nicht sein Ausstieg.
 // Die Züge haben die Form der gebuchten (zugVon); ihre Umstiege bewertet erst weiterFortfuehren.
-export function weiterWaehlen(verbindungen, punkt, ziel = null) {
+// gueltig: welche Verbindungen auf der letzten Meile zählen (meileErlaubt); ohne sie jede.
+export function weiterWaehlen(verbindungen, punkt, ziel = null, gueltig = () => true) {
 	if (!punkt?.ab) return null;
 	const ab = (a) => a.ab ?? a.planAb;
-	const an = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
+	const an = (v) => ms(ankunftAmZiel(v.abschnitte.at(-1)));
 	const moeglich = (verbindungen ?? []).filter((v) => v.abschnitte?.length && !v.abschnitte.some((a) => a.ausfall)
-		&& ms(ab(v.abschnitte[0])) >= ms(punkt.ab));
+		&& ms(ab(v.abschnitte[0])) >= ms(mitFuss(punkt.ab, v.abschnitte[0].fussMin)) && gueltig(v));
 	const beste = moeglich.reduce((b, v) => !b || an(v) < an(b) ? v : b, null);
 	if (!beste) return null;
 	const abschnitte = beste.abschnitte.map((a) => {
 		const quelle = a.echtzeit ? 'transitous' : 'fahrplan';
 		return {
-			zug: a.zug, tripId: a.tripId ?? null, von: halt(a.von, a.vonId), nach: halt(a.nach, a.nachId),
+			zug: a.zug, tripId: a.tripId ?? null, ...stadtFelder(a), von: halt(a.von, a.vonId), nach: halt(a.nach, a.nachId),
 			planAb: a.planAb, ab: ab(a), planAn: a.planAn, an: a.an ?? a.planAn, quelleAb: quelle, quelleAn: quelle,
 			ausfall: false, haltFehlt: false, ersatz: null, fest: false, abFest: false,
 		};
 	});
-	return {fuer: {...suchSchluessel(punkt), ziel: ort(ziel)}, abschnitte, umstiege: [], ankunft: abschnitte.at(-1).an, unbestimmt: false, angekommen: false};
+	return {fuer: {...suchSchluessel(punkt), ziel: ort(ziel)}, abschnitte, umstiege: [], ankunft: ankunftAmZiel(abschnitte.at(-1)), unbestimmt: false, angekommen: false};
 }
 
 // Führt das Weiterkommen eine Runde weiter, mit allen Zügen und Umstiegen, nach denselben Regeln wie die gebuchte
@@ -193,7 +196,7 @@ export function weiterFortfuehren(weiter, laeufe, jetzt) {
 	const letzter = abschnitte.at(-1);
 	const unbestimmt = abschnitte.some((z) => (z.ausfall || z.haltFehlt) && z.fest) || umstiege.some((u) => u.gehalten === false);
 	return {
-		...weiter, abschnitte, umstiege, ankunft: letzter.an, unbestimmt,
+		...weiter, abschnitte, umstiege, ankunft: ankunftAmZiel(letzter), unbestimmt,
 		angekommen: !unbestimmt && letzter.fest && umstiege.every((u) => u.fest),
 	};
 }
@@ -230,7 +233,7 @@ function ankunftOhneAbschluss(eintrag) {
 	const b = eintrag.bruch;
 	if (!b) {
 		const letzter = eintrag.zuege.at(-1);
-		return {...leer, zeit: letzter.an, quelle: letzter.quelleAn, offen: !letzter.fest || eintrag.umstiege.some((u) => !u.fest)};
+		return {...leer, zeit: ankunftAmZiel(letzter), quelle: letzter.quelleAn, offen: !letzter.fest || eintrag.umstiege.some((u) => !u.fest)};
 	}
 	if (b.offen) return {...leer, offen: true};
 	if (!suchPunkt(eintrag)) return {...leer, eigenerWeg: true};

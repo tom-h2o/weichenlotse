@@ -2,6 +2,8 @@
 // Maßgeblich ist die Ankunft am Ziel des Tickets gegenüber dem Fahrplan.
 import {gleicherHalt} from './quellen.js';
 import {minuten, datum} from './zeit.js';
+import {istStadt} from './verkehr.js';
+import {letzterZug} from './meile.js';
 
 export const STUFEN = [{ab: 120, prozent: 50}, {ab: 60, prozent: 25}];
 const prozent = (m) => m == null ? 0 : STUFEN.find((s) => m >= s.ab)?.prozent ?? 0;
@@ -18,7 +20,9 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, reise.zielHalt);
 	const iEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
 	const ende = plan[iEnde] ?? null;
-	let ist = ticketBisZiel ? ankunft : ende?.an ?? null;
+	// Mit letzter Meile zählt der letzte Zug: Für Stadtbusse gelten die Fahrgastrechte der Bahn nicht.
+	const zug = plan.some(istStadt) ? letzterZug(plan) : null;
+	let ist = ticketBisZiel ? zug?.an ?? ankunft : ende?.an ?? null;
 	let soll = ticket.planAn ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
 	let hinweis = null;
 	// Das Ticketziel liegt nicht mehr auf dem gefahrenen Weg: Zeit an diesem Halt, sonst das Reiseziel.
@@ -33,8 +37,8 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 			soll = ticket.planAn ?? treffer.h.plan ?? null;
 			hinweis = `Gerechnet mit der Zeit von ${treffer.p.zug} in ${treffer.h.name}.`;
 		} else {
-			ist = ankunft;
-			soll = reise.ankunft;
+			ist = zug ? zug.an : ankunft;
+			soll = (zug && letzterZug(reise.planUrsprung)?.planAn) ?? reise.ankunft;
 			hinweis = 'Gerechnet bis zum Reiseziel, das Ticketziel lag nicht mehr auf dem Weg.';
 		}
 	}
@@ -47,10 +51,12 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 		const iErster = plan.findIndex((p) => !p.angehaengt);
 		const iLetzter = plan.length - 1 - [...plan].reverse().findIndex((p) => !p.angehaengt);
 		const stuecke = iErster < 0 ? [plan] : [plan.slice(0, iErster), plan.slice(iLetzter + 1)];
-		for (const s of stuecke) {
+		for (const stueck of stuecke) {
+			// Nur bis zum letzten Zug: Ein Stück ganz ohne Zug ist kein Fall.
+			const s = stueck.slice(0, stueck.findLastIndex((p) => !istStadt(p)) + 1);
 			if (!s.length || s.some((p) => p.fern || !p.angehaengt)) continue;
 			const letzter = s.at(-1);
-			const an = letzter === plan.at(-1) ? ankunft : letzter.an;
+			const an = letzter === plan.at(-1) && !letzter.fussDanachMin ? ankunft : letzter.an;
 			const m = minuten(an, letzter.planAn);
 			faelle.push({zuege: s.map((p) => p.zug), ziel: letzter.nach.name, planAn: letzter.planAn, istAn: an, verspMin: m, anspruch: m != null && m >= DTICKET.ab});
 		}

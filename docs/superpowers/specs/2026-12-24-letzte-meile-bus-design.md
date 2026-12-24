@@ -1,6 +1,7 @@
 # Letzte Meile mit Bus, Straßenbahn und U-Bahn
 
 Im Gespräch am 24.12.2026 vereinbart: Busse nur für die letzte Meile, Ziel ist erst einmal eine Haltestelle.
+Alle Entscheidungen einzeln durchgesprochen und bestätigt (Q1 bis Q13).
 
 ## Wozu
 
@@ -24,7 +25,9 @@ erreichbar ist, und mit dem nächsten Bus als Alternative.
 - Keine Busse in der Mitte einer Reise und keine Busse als Ersatz für Züge (auch kein
   Schienenersatzverkehr).
 - Keine Fernbusse: Flix bleibt ausgeschlossen.
-- Kein Bus vor dem Start („Davor anhängen“ bleibt bei Zügen).
+- Kein Bus vor dem Start („Davor anhängen“ bleibt bei Zügen). Die erste Meile folgt als eigener Schritt,
+  wenn sich die letzte im Alltag bewährt.
+- Keine Fähren, keine Rufbusse und On-Demand-Angebote.
 
 ## Anti-Ziele
 
@@ -44,6 +47,11 @@ erreichbar ist, und mit dem nächsten Bus als Alternative.
   `WALK`-Leg.
 - Die Haltestellensuche liefert dieselbe Haltestelle teils doppelt (`de-DELFI_…:0:H1` und
   `de-amarillo-bw_…`). Mit der zweiten als Ziel endet jede Verbindung mit einem Fußweg dorthin.
+- Manche Verbindung endet an einer anderen Haltestelle, mit Fußweg zum Ziel: Bus 913 bis Faurndau
+  Schubartstr., dann 9 min zur Lehlestr. (Mo., 28.12.).
+- Fußweg vom Bahnhof Göppingen zum Bus: 4 bis 5 min, je nach Steig.
+- Live-Daten sind lückenhaft: am 24.12. um 23:26 in Göppingen 14 von 60 Busabfahrten, in Stuttgart
+  alle 61, in Hamburg alle U-Bahnen und 34 von 45 Bussen.
 
 ## Approaches
 
@@ -62,7 +70,8 @@ erreichbar ist, und mit dem nächsten Bus als Alternative.
   U-Bahn, sonst Zug (wie bisher Fern- oder Regionalzug). Gespeichert am Abschnitt der Reise und an
   Optionen. Abschnitte ohne Angabe sind Züge (alte Reisen).
 - **Name:** Bei Bus, Straßenbahn und U-Bahn steht die Art vor der Linie, wenn sie nicht schon darin
-  steht: „Bus 932“, „Straßenbahn 4“, „U-Bahn U6“. Die Zugnummer-Suche (`zugnummern`) funktioniert damit
+  steht: „Bus 932“, „Straßenbahn 4“. Bei der U-Bahn verrät der Name die Art: „U6“, nicht „U-Bahn U6“
+  (eine Linie ohne U davor heißt „U-Bahn 4“). Die Zugnummer-Suche (`zugnummern`) funktioniert damit
   weiter.
 - **Wann Busse in Suchen dürfen:** wenn die Reise einen Abschnitt mit Art Bus/Straßenbahn/U-Bahn hat
   (alle Suchen dieser Reise: Alternativen, Nachtrag und Neusuche der Fahrt-ID, Weiterkommen der
@@ -70,11 +79,22 @@ erreichbar ist, und mit dem nächsten Bus als Alternative.
 - **Nur am Ende:** Eine Verbindung, in der nach einem Bus, einer Straßenbahn oder U-Bahn noch ein Zug
   kommt, wird verworfen (Alternativen und Danach anhängen).
 - **Fußweg:** Je Abschnitt `fussMin`, die Minuten der `WALK`-Legs direkt davor (auch vor dem ersten).
-  Ein Fußweg nach dem letzten Abschnitt verlängert die Ankunft am Ziel nicht; er kommt bei einer
-  Haltestelle als Ziel nur bei Dubletten vor (siehe Haltestellensuche).
+- **Fußweg am Ende:** Nach dem letzten Bus darf ein Fußweg bis 15 min zur Zielhaltestelle folgen; längere
+  Verbindungen fallen weg. Er wird angezeigt („Bus 913 bis Faurndau Schubartstr., dann 9 min zu Fuß“)
+  und zählt zur Ankunft: überall, wo die App die Ankunft am Ziel nennt oder vergleicht.
 - **Puffer:** Umstieg = Abfahrt − Ankunft davor − `fussMin` des nächsten Abschnitts. Gilt im Plan
   (`umstiegLage`) und in den Optionen (`option`, auch der erste Puffer ab der eigenen Ankunft). Ohne
   Fußweg (alle Züge heute: `fussMin` 0 oder fehlt) bleibt jede Rechnung wie heute.
+- **Stufen:** dieselben Schwellen wie beim Zug, nach Abzug des Fußwegs (ab 10 min sicher, ab 4 knapp,
+  ab 0 gefährdet). MEX16 an 11:18: Bus 932 ab 11:35 mit 4 min Fußweg → 13 min, sicher; Bus 914 ab 11:31
+  mit 5 min → 8 min, knapp.
+- **Ohne Echtzeit:** Ein Bus ohne Live-Daten steht mit „ohne Echtzeit“ da und wird mit dem Fahrplan
+  bewertet, wie ein Zug.
+- **Push:** Ein gefährdeter, verpasster oder ausgefallener Bus (Straßenbahn, U-Bahn) wird nur gemeldet,
+  wenn man mit der nächsten Möglichkeit mindestens 10 min später ankommt als geplant oder keine mehr
+  fährt. In der App steht es immer. Meldungen zu Zügen bleiben, wie sie sind.
+- **Rückfrage:** Nach einem unsicheren Umstieg fragt die App nach derselben Regel wie beim Zug: „Sitzt du
+  im Bus 932?“, „Sitzt du in der U6?“. Statt „Anderer Zug …“ steht „Anderer Bus …“ (bzw. „Andere Bahn …“).
 - **Anzeige des Umstiegs:** Mit Fußweg nennt die Umstiegszeile ihn: „Umstieg · 4 min, dazu 3 min zu
   Fuß“ (Wortlaut in deutung.js). Bei Alternativen steht er in den Details („4 min Puffer, dazu 3 min zu
   Fuß“).
@@ -93,7 +113,7 @@ erreichbar ist, und mit dem nächsten Bus als Alternative.
 - **Anzeige:** Art statt „Regionalzug“ in Plan, Alternativen und Ticketseite; ein eigenes Zeichen für
   Bus/Straßenbahn/U-Bahn ist nicht nötig.
 
-## Entscheidungen nach der Prüfung (meine, zur Freigabe)
+## Entscheidungen nach der Prüfung (bestätigt)
 
 - **Bus nur ab dem Übergabebahnhof.** Übergabebahnhof ist der Bahnhof, an dem im Plan die letzte Meile
   beginnt (Ankunft des letzten Zugs vor dem ersten Bus, Straßenbahn- oder U-Bahn-Abschnitt). Suchen

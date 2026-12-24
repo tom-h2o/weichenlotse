@@ -3,6 +3,19 @@
 // aus der Lage selbst ab (nicht aus empfehlung().anlass, der nach einem Ereignis ohne Weiterfahrt wechselt).
 import {kopf, empfehlung, ticketZustand, stufeVon, schnellsteAlternative} from './deutung.js';
 import {PRUEFEN_TEXT, PRUEFEN_PUSH} from './lage.js';
+import {istStadt, woerter} from './verkehr.js';
+
+// Ein Bus (Straßenbahn, U-Bahn) ist eine Meldung nur wert, wenn man mit der nächsten Möglichkeit mindestens so viel
+// später ankommt als geplant, wenn auch sie gefährdet ist (der letzte Bus, gerade noch zu schaffen) oder wenn keine mehr
+// fährt. In der App steht es immer.
+export const BUS_MELDEN_AB_MIN = 10;
+function busZaehlt(lage) {
+	const naechste = lage.ankunft?.geplatzt ? lage.ankunft.weiter : lage.ankunft?.planB;
+	return !naechste || naechste.abweichungMin == null || naechste.abweichungMin >= BUS_MELDEN_AB_MIN || naechste.stufe === 'gefaehrdet';
+}
+
+// Ein Bus trägt nur seine Linie im Namen: Fällt der nächste derselben Linie auch aus, ist das eine neue Meldung.
+const kennung = (p) => istStadt(p) ? `${p.zug}@${p.planAb}` : p.zug;
 
 // Liefert die neuen Meldungen und die fortgeschriebene Liste der schon gemeldeten Schlüssel.
 export function meldungen(lage, gemeldet = []) {
@@ -14,19 +27,27 @@ export function meldungen(lage, gemeldet = []) {
 		neu.push({schluessel, titel, text});
 	};
 	if (lage.beendet) return {neu, gemeldet: [...schon]};
+	const plan = lage.plan ?? [];
+	// Was einen Bus betrifft, bleibt ungemeldet und unvermerkt, solange es nicht zählt: Wird es später schlimm, geht es hinaus.
+	const mitBussen = !plan.some(istStadt) || busZaehlt(lage);
+	const still = (p) => !mitBussen && istStadt(p);
 	// Ist eine Rückfrage offen, steht sie auf der Seite anstelle der Empfehlung und geht als eigene Meldung hinaus.
 	// Was den Umstieg betrifft, nach dem sie fragt (sein Bahnhof), bleibt ungemeldet und kommt mit der Empfehlung
 	// der Runde nach der Antwort. Alles andere geht hinaus, mit der Empfehlung, die ohne die Frage gälte.
 	// Ebenso nach der Ankunft einer Weiterfahrt, deren Frage unbeantwortet blieb: Die App nimmt an, dass man in ihr
 	// saß, und meldet den verpassten Anschluss dort nicht mehr nach, bis die Reise endet.
-	if (lage.frage) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
+	const frageStill = !mitBussen && woerter(lage.frage?.zug).wort !== 'Zug';
+	if (lage.frage && !frageStill) melde(`frage:${lage.frage.schluessel}`, 'Kurze Frage', lage.frage.text);
 	const gefragt = (bahnhof) => Boolean(bahnhof) && [lage.frage?.bahnhof, lage.angenommen?.bahnhof].includes(bahnhof);
 
-	const plan = lage.plan ?? [];
 	const aktuell = lage.aktuell ?? 0;
-	const rat = empfehlung({...lage, frage: null});
+	// Zählen die Busse nicht, sprechen Titel und Text nur von den Zügen davor.
+	const iMeile = mitBussen ? -1 : plan.findIndex(istStadt);
+	const verpassterZug = lage.verpasst && plan[plan.findIndex((p) => p.umstieg?.bahnhof?.name === lage.verpasst.bahnhof) + 1];
+	const gezeigt = iMeile > aktuell ? {...lage, plan: plan.slice(0, iMeile), verpasst: still(verpassterZug) ? null : lage.verpasst} : lage;
+	const rat = empfehlung({...gezeigt, frage: null});
 	const ratText = [rat.text, rat.zusatz].filter(Boolean).join(' ');
-	const titel = kopf(lage).text;
+	const titel = kopf(gezeigt).text;
 
 	// 1 und 2 sagen, was am verpassten Anschluss zu tun ist (Kopfwort und Empfehlung beginnen damit). Fragt die
 	// Rückfrage gerade nach diesem Umstieg, warten sie auf die Antwort.
@@ -37,22 +58,22 @@ export function meldungen(lage, gemeldet = []) {
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	let ereignis = false;
 	if (!amGefragten) {
-		if (hier?.ausfall && !hier.haltFehlt) { ereignis = true; melde(`ausfall:${hier.zug}`, titel, ratText); }
-		if (lage.verpasst) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
-		if (fehlt) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
+		if (hier?.ausfall && !hier.haltFehlt && !still(hier)) { ereignis = true; melde(`ausfall:${kennung(hier)}`, titel, ratText); }
+		if (lage.verpasst && !still(verpassterZug)) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
+		if (fehlt && !still(fehlt)) { ereignis = true; melde(`haltfehlt:${kennung(fehlt)}`, titel, ratText); }
 	}
 
 	// 2: Umstiege, die ohne Trend gefährdet oder nicht erreichbar sind. Ein Ereignis hat sie schon erklärt.
 	// Sind es mehrere, nennen Titel und Text ohnehin den schlechtesten: Eine Meldung, für ihn (bei gleicher Stufe den ersten).
 	// Der Umstieg, nach dem die Rückfrage fragt, zählt nicht.
 	if (!ereignis && !amGefragten) {
-		const unsicher = plan.slice(aktuell, -1).map((p) => p.umstieg).filter((u) => u && !gefragt(u.bahnhof?.name))
-			.map((u) => ({u, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
+		const unsicher = plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, nach: plan[aktuell + k + 1]})).filter(({u, nach}) => u && !still(nach) && !gefragt(u.bahnhof?.name))
+			.map(({u, nach}) => ({u, nach, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
 			.filter((x) => x.stufe === 'gefaehrdet' || x.stufe === 'nicht_erreichbar');
 		// Fällt der Anschlusszug aus, ist das neu, auch wenn er vorher schon als nicht erreichbar gemeldet war. Titel und
 		// Text nennen dann den Ausfall und erklären die übrigen Umstiege mit: Für sie folgt keine eigene Meldung.
 		const weg = unsicher.find((y) => y.u.ausfall);
-		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}`;
+		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}${istStadt(weg.nach) ? `:${kennung(weg.nach)}` : ''}`;
 		if (weg && !schon.has(ausfall)) {
 			melde(ausfall, titel, ratText);
 			for (const y of unsicher) schon.add(`${y.stufe}:${y.u.bahnhof.name}`);

@@ -3,6 +3,8 @@
 //   OpenBoards: "gib mir die Tafel dieses Bahnhofs" (Prognose der Bahn)
 // Fällt eine Quelle weg, wird nur diese Datei getauscht.
 
+import {artAus, nameMitArt, STADT_MODES} from './verkehr.js';
+
 // Transitous verlangt Name, Version und einen Kontakt in jeder Abfrage.
 const KENNUNG_TRANSITOUS = 'weichenlotse/0.1 (+https://github.com/tom-h2o/weichenlotse)';
 const KENNUNG_NEUTRAL = 'bahn-fahrtbeobachter (privates Hobbyprojekt)';
@@ -100,12 +102,18 @@ const halt = (p) => ({
 
 const ortVon = (p) => p.lat != null && p.lon != null ? `${p.lat},${p.lon}` : null;
 
+// Name und Art einer Fahrt. Die Art steht nur an Bus, Straßenbahn und U-Bahn.
+const nameUndArt = (l) => {
+	const art = artAus(l?.mode);
+	return {zug: nameMitArt(l?.displayName ?? l?.routeShortName ?? null, art), ...(art ? {art} : {})};
+};
+
 const abschnitt = (l) => ({
-	zug: l.displayName ?? l.routeShortName ?? null,
+	...nameUndArt(l),
 	tripId: l.tripId,
 	fern: FERN_ARTEN.has(l.mode),
-	von: l.from.name, vonId: l.from.stopId ?? null,
-	nach: l.to.name, nachId: l.to.stopId ?? null,
+	von: l.from.name, vonId: l.from.stopId ?? null, vonOrt: ortVon(l.from),
+	nach: l.to.name, nachId: l.to.stopId ?? null, nachOrt: ortVon(l.to),
 	planAb: l.from.scheduledDeparture, ab: l.from.departure,
 	planAn: l.to.scheduledArrival, an: l.to.arrival,
 	ausfall: Boolean(l.cancelled),
@@ -121,29 +129,52 @@ const abschnitt = (l) => ({
 const ALLE_ZUEGE = 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN';
 const NAHVERKEHR = 'REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN';
 
-// Die Abfrage für v5/plan. ankunft: zeit ist die späteste Ankunft statt der frühesten Abfahrt.
-export function planParameter(von, nach, zeit, anzahl, {ankunft = false, nurNah = false} = {}) {
+// Die Abfrage für v5/plan. ankunft: zeit ist die späteste Ankunft statt der frühesten Abfahrt. mitBus: auch Bus,
+// Straßenbahn und U-Bahn (nur für die letzte Meile, meile.js); nurStadt: nur diese.
+export function planParameter(von, nach, zeit, anzahl, {ankunft = false, nurNah = false, mitBus = false, nurStadt = false} = {}) {
+	const zuege = nurNah ? NAHVERKEHR : ALLE_ZUEGE;
 	return {
 		fromPlace: von, toPlace: nach,
 		time: new Date(zeit).toISOString(),
-		transitModes: nurNah ? NAHVERKEHR : ALLE_ZUEGE,
+		transitModes: nurStadt ? STADT_MODES : mitBus ? `${zuege},${STADT_MODES}` : zuege,
 		directModes: 'WALK',
 		numItineraries: String(anzahl),
 		...(ankunft ? {arriveBy: 'true'} : {}),
 	};
 }
 
-// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous.
+// Die Fahrten einer Verbindung mit ihren Fußwegen: fussMin davor, fussDanachMin nach der letzten. Ein Weg vor einem Zug
+// zählt nur, wenn er zu einem anderen Bahnhof führt: Den Weg zwischen zwei Gleisen nennt die App auch sonst nicht.
+// start: der Halt, an dem man steht, wenn mit Koordinaten gesucht wurde. ziel: Hält die letzte Fahrt dort, gibt es
+// danach keinen Weg mehr (dieselbe Haltestelle hat bei Transitous teils zwei IDs).
+function mitFusswegen(legs, start, ziel) {
+	const abschnitte = [];
+	let fuss = 0, davor = start;
+	for (const l of legs) {
+		if (!l.tripId) { fuss += Math.round((l.duration ?? 0) / 60); continue; }
+		const a = abschnitt(l);
+		const anderswo = davor && !gleicherHalt(davor, {id: a.vonId, name: a.von});
+		if (fuss > 0 && (a.art || anderswo)) a.fussMin = fuss;
+		abschnitte.push(a);
+		fuss = 0; davor = {id: a.nachId, name: a.nach};
+	}
+	if (fuss > 0 && abschnitte.length && !(ziel && gleicherHalt(davor, ziel))) abschnitte.at(-1).fussDanachMin = fuss;
+	return abschnitte;
+}
+
+// von und nach: Koordinaten "lat,lon" oder eine Halt-ID von Transitous. Mit mitBus, nurStadt oder wege tragen die
+// Abschnitte Fußwege; sonst fallen sie weg.
 export async function verbindungen(von, nach, zeit, anzahl, signal, optionen = {}) {
 	const roh = await transitous('v5/plan', planParameter(von, nach, zeit, anzahl, optionen), signal);
-	return (roh.itineraries || []).map((i) => ({abschnitte: i.legs.filter((l) => l.tripId).map(abschnitt)}));
+	const mitWegen = optionen.mitBus || optionen.nurStadt || optionen.wege;
+	return (roh.itineraries || []).map((i) => ({abschnitte: mitWegen ? mitFusswegen(i.legs, optionen.start ?? null, optionen.ziel ?? null) : i.legs.filter((l) => l.tripId).map(abschnitt)}));
 }
 
 export async function zuglauf(tripId, signal) {
 	const roh = await transitous('v5/trip', {tripId}, signal);
 	const l = (roh.legs || []).find((x) => x.tripId) || roh.legs?.[0];
 	const halte = l ? [l.from, ...(l.intermediateStops || []), l.to].map(halt) : [];
-	return {zug: l?.displayName ?? null, fern: FERN_ARTEN.has(l?.mode), halte, ausfall: Boolean(l?.cancelled), echtzeit: Boolean(l?.realTime)};
+	return {...nameUndArt(l), fern: FERN_ARTEN.has(l?.mode), halte, ausfall: Boolean(l?.cancelled), echtzeit: Boolean(l?.realTime)};
 }
 
 // Ein Eintrag aus v5/stoptimes. Der Zugname trägt bei Regionalzügen die Zugnummer: "MEX16 (19185)";
@@ -151,8 +182,9 @@ export async function zuglauf(tripId, signal) {
 export function abfahrtEintrag(s) {
 	const nummer = zugnummern(s.tripShortName).at(-1);
 	return {
-		zug: s.displayName ?? s.routeShortName ?? null,
-		nummer: nummer ? String(Number(nummer)) : null,
+		...nameUndArt(s),
+		// Bei Bussen ist es eine interne Nummer, die niemand kennt.
+		nummer: nummer && !artAus(s.mode) ? String(Number(nummer)) : null,
 		tripId: s.tripId,
 		richtung: s.headsign ?? s.tripTo?.name ?? null,
 		ab: s.place.departure ?? null,
@@ -168,11 +200,12 @@ const ABFAHRTEN_BIS_MIN = 10;
 // Die Zugabfahrten an einem Halt von ab (Zeitpunkt) bis jetzt + 10 min. Geprüft am 23.12.2026: time ist der Anfang
 // der Liste, auch in der Vergangenheit; window (Sekunden) liefert alles darin, n nur die Mindestzahl. Liste und
 // Fenster richten sich nach der Echtzeit. Die Liste kann über das Fenster hinausgehen.
-export async function abfahrten(haltId, ab, signal) {
+// mitBus: auch Bus, Straßenbahn und U-Bahn.
+export async function abfahrten(haltId, ab, signal, {mitBus = false} = {}) {
 	const start = new Date(ab);
 	const sekunden = Math.ceil((Date.now() + ABFAHRTEN_BIS_MIN * 60000 - start.getTime()) / 1000);
 	const roh = await transitous('v5/stoptimes', {
-		stopId: haltId, time: start.toISOString(), window: String(Math.max(sekunden, 60)), n: '1', mode: ALLE_ZUEGE,
+		stopId: haltId, time: start.toISOString(), window: String(Math.max(sekunden, 60)), n: '1', mode: mitBus ? `${ALLE_ZUEGE},${STADT_MODES}` : ALLE_ZUEGE,
 	}, signal);
 	return (roh.stopTimes || []).map(abfahrtEintrag);
 }
@@ -186,13 +219,34 @@ export async function haltSuchen(name, signal) {
 	return t ? {id: t.id, name: t.name, ort: `${t.lat},${t.lon}`} : null;
 }
 
-// Vorschläge beim Tippen eines Bahnhofs: bis zu sechs Treffer, Bahnhöfe mit Zügen zuerst.
+// Vorschläge beim Tippen eines Bahnhofs oder einer Haltestelle: bis zu sechs Treffer, Bahnhöfe mit Zügen zuerst, Halte
+// ohne Fahrten zuletzt, davor aber, was zum Getippten passt. Dieselbe Haltestelle steht nur einmal da, unter der ID, unter
+// der Transitous fährt (de-DELFI): Mit einer anderen als Ziel endete jede Verbindung mit einem Fußweg dorthin.
 export async function halteSuchen(text, signal) {
 	const roh = await transitous('v1/geocode', {text, type: 'STOP'}, signal);
-	const halte = roh.filter((t) => t.type === 'STOP');
-	const zug = (t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m));
-	return [...halte.filter(zug), ...halte.filter((t) => !zug(t))].slice(0, 6)
-		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`}));
+	const rang = (t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m)) ? 0 : t.modes && !t.modes.length ? 2 : 1;
+	const delfi = (t) => /^de-DELFI_/.test(t.id ?? '');
+	const besser = (a, b) => rang(a) - rang(b) || Number(delfi(b)) - Number(delfi(a));
+	const einmal = new Map();
+	for (const t of roh.filter((x) => x.type === 'STOP')) {
+		const schluessel = dhid(t.id) ?? t.id;
+		const da = einmal.get(schluessel);
+		if (!da || besser(t, da) < 0) einmal.set(schluessel, t);
+	}
+	// Zuerst, was jedes getippte Wort im Namen oder in der Stadt trägt: Sonst stünden ähnlich klingende Bahnhöfe vor der
+	// Haltestelle („Mundsburg“).
+	const worte = text.split(/[\s,]+/).map(glatt).filter(Boolean);
+	// Ein Bahnhof heißt oft nur wie die Stadt oder „Hbf“: „Göppingen Bahnhof“ und „Stuttgart Haupt“ meinen ihn auch.
+	const passt = (t) => { const ganz = glatt(`${t.name} ${stadtVon(t) ?? ''}`) + (rang(t) ? '' : ' hbf bahnhof bf bhf haupt'); return worte.every((w) => ganz.includes(w)) ? 0 : 1; };
+	return [...einmal.values()].sort((a, b) => passt(a) - passt(b) || rang(a) - rang(b)).slice(0, 6)
+		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`, ...ortschaft(t, rang(t) > 0)}));
+}
+
+// „Marktplatz“ gibt es in vielen Städten: An einer Haltestelle steht die Stadt dabei, wenn der Name sie nicht nennt.
+const stadtVon = (t) => (t.areas || []).find((a) => a.default)?.name ?? null;
+function ortschaft(t, haltestelle) {
+	const stadt = haltestelle && stadtVon(t);
+	return stadt && !glatt(t.name).includes(glatt(stadt)) ? {stadt} : {};
 }
 
 // ---------- OpenBoards ----------

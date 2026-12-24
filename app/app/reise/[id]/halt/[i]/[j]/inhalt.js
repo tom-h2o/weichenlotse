@@ -3,6 +3,7 @@ import {cache} from 'react';
 import Link from 'next/link';
 import {verlangt} from '../../../../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, haltRunden} from '../../../../../../lib/speicher.js';
+import {istStadt, woerter} from '../../../../../../lib/verkehr.js';
 import {haltVerlauf} from '../../../../../../lib/halt.js';
 import {uhr, minuten} from '../../../../../../lib/zeit.js';
 import {HALT_FEHLT_TITEL, HALT_FEHLT_TEXT} from '../../../../../../lib/deutung.js';
@@ -75,7 +76,7 @@ export default async function HaltInhalt({id, i: iText, j: jText, alle, imBlatt 
 						<Quelle q={h.quelle} />
 					</div>}
 				<div className="leise">
-					Plan {uhr(h.plan)}{h.ausfall ? ' · laut Bahn kein Halt' : vorbei ? ` · ${j === 0 ? 'abgefahren' : j === p.halte.length - 1 ? 'angekommen' : 'Zug ist durch'}` : ''}{h.gleis ? ` · Gleis ${h.gleis}` : ''}
+					Plan {uhr(h.plan)}{h.ausfall ? istStadt(p) ? ' · kein Halt' : ' · laut Bahn kein Halt' : vorbei ? ` · ${j === 0 ? 'abgefahren' : j === p.halte.length - 1 ? 'angekommen' : `${woerter(p.zug).wort} ist durch`}` : ''}{h.gleis ? ` · Gleis ${h.gleis}` : ''}
 				</div>
 				{v.jetzt && v.vorher && (
 					<div className="halt-vergleich">

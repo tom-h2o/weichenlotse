@@ -3,9 +3,12 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, abrufeNehmen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
+import {berechne, planLage, stellenImLauf, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
+import {istStadt} from './verkehr.js';
+import {mitFuss} from './zeit.js';
+import {mitBus, uebergabe, meileErlaubt, suchOrt, ankunftAmZiel} from './meile.js';
 import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
 import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
 
@@ -75,8 +78,10 @@ async function verfolgen(eintrag, jetzt) {
 	if (eintrag.angekommen) return eintrag;
 	const r = await messen((signal) => zuglauf(eintrag.tripId, signal));
 	if (!r.ok) return eintrag;
-	const h = r.daten.halte.find((x) => gleicherHalt(x, eintrag.ziel));
-	const an = h?.an ?? h?.planAn ?? eintrag.ankunft;
+	// Hält ein Bus dort zweimal, zählt der Halt, der der zuletzt bekannten Ankunft am nächsten liegt.
+	const abstand = (x) => Math.abs(new Date(mitFuss(x.an ?? x.planAn, eintrag.fussDanachMin) ?? 0) - new Date(eintrag.ankunft));
+	const h = r.daten.halte.filter((x) => gleicherHalt(x, eintrag.ausstieg ?? eintrag.ziel)).sort((a, b) => abstand(a) - abstand(b))[0];
+	const an = h ? mitFuss(h.an ?? h.planAn, eintrag.fussDanachMin) ?? eintrag.ankunft : eintrag.ankunft;
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
 
@@ -88,8 +93,17 @@ export function weiterverfolgen(reise, lage, ohne = null) {
 		...(lage.alternativen ?? []).filter((o) => o.id !== ohne).slice(0, 2).map((o) => ({
 			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
 			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
+			// Endet sie mit einem Fußweg, hält das Fahrzeug nicht am Ziel.
+			...(o.abschnitte.at(-1).fussDanachMin ? {ausstieg: o.abschnitte.at(-1).nach, fussDanachMin: o.abschnitte.at(-1).fussDanachMin} : {}),
 		})),
 	].filter((e) => e.tripId).slice(-3);
+}
+
+// Eine Suche von einem Halt zum Ziel der Reise. Mit letzter Meile auch mit Bussen (suchOrt).
+function suchen(reise, halt, laeufe, ab) {
+	const ziel = reise.zielHalt.id;
+	if (!mitBus(reise)) return messen((signal) => verbindungen(halt.id, ziel, ab, SUCHE_ANZAHL, signal));
+	return messen((signal) => verbindungen(suchOrt(halt, reise, laeufe), ziel, ab, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel: reise.zielHalt}));
 }
 
 // Die Antworten auf die Rückfrage für die gebuchte Fahrt: „Anderer Zug …“ steht in zustand.antworten als „nein“. Ob es
@@ -118,26 +132,28 @@ function weiterLaeufeHolen(eintrag) {
 // Ein Weiterkommen für eine andere Stelle oder ein anderes Ziel (Anhängen, Entfernen, Ersetzen) fällt weg; das Ziel ist
 // das gesuchte (weiter.fuer.ziel), nicht der Ausstieg des letzten Zugs, der neben dem Ziel liegen kann. Ein Weiterkommen
 // von vor dieser Regel (ohne fuer.ziel) bleibt. laeufeWeiter: die Zugläufe für das bisherige Weiterkommen
-// (weiterLaeufeHolen). suchen: Nur der Takt sucht (gebuchtSuchen in runde), sonst wird nur weitergeführt.
+// (weiterLaeufeHolen). darfSuchen: Nur der Takt sucht (gebuchtSuchen in runde), sonst wird nur weitergeführt.
 // Gibt den Eintrag zurück und, wenn gesucht wurde, die Suche.
-async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufeWeiter, budget, suchen, jetzt}) {
+async function gebuchtMitfuehren(vorher, {reise, lage, antworten, laeufe, laeufeWeiter, budget, darfSuchen, jetzt}) {
 	let e = gebuchtFortfuehren(vorher, {reise, lage, antworten, jetzt});
 	if (e.fertig) return {eintrag: e, suche: null};
 	const zielGleich = (fuer) => !fuer?.ziel || gleicherHalt(fuer.ziel, reise.zielHalt);
 	if (e.weiter && (!weiterGilt(e) || !zielGleich(e.weiter.fuer))) e = {...e, weiter: null};
 	if (e.weiter) return {eintrag: {...e, weiter: weiterFortfuehren(e.weiter, laeufeWeiter, jetzt)}, suche: null};
-	if (!suchen) return {eintrag: e, suche: null};
+	if (!darfSuchen) return {eintrag: e, suche: null};
 	const punkt = suchPunkt(e);
 	const b = e.bruch;
 	const hier = e.zuege[b?.index];
 	const davorFest = b?.art !== 'ausfall' || (hier.ersatz ? hier.fest : b.index === 0 || e.zuege[b.index - 1].fest);
 	if (!punkt || !davorFest || e.ohneSuche || e.suchen >= SUCHEN_HOECHSTENS) return {eintrag: e, suche: null};
 	if (budget <= 0 || !punkt.halt?.id) return {eintrag: {...e, ohneSuche: true}, suche: null};
-	const r = await messen((signal) => verbindungen(punkt.halt.id, reise.zielHalt.id, new Date(punkt.ab).getTime(), SUCHE_ANZAHL, signal));
+	const r = await suchen(reise, punkt.halt, laeufe, new Date(punkt.ab).getTime());
 	const suche = {halt: punkt.halt.name, ok: r.ok, ms: r.ms, ...(r.ok ? {anzahl: r.daten.length} : {fehler: r.fehler, status: r.status})};
 	e = {...e, suchen: e.suchen + 1};
 	if (!r.ok) return {eintrag: e, suche};
-	const weiter = weiterWaehlen(r.daten, punkt, reise.zielHalt);
+	// Bricht die gebuchte Fahrt erst auf der letzten Meile, zählt jede Haltestelle.
+	const regel = {start: punkt.halt, uebergabe: uebergabe(reise), aufMeile: istStadt(e.zuege[punkt.index])};
+	const weiter = weiterWaehlen(r.daten, punkt, reise.zielHalt, mitBus(reise) ? (v) => meileErlaubt(v.abschnitte, regel) : undefined);
 	return {eintrag: weiter ? {...e, weiter: weiterFortfuehren(weiter, null, jetzt)} : {...e, ohneSuche: true}, suche};
 }
 
@@ -248,6 +264,8 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	const fehlteVorher = zustand.haltFehlt ?? {};
 	zustand.haltFehlt = {};
 	const fenster = async (a, i, ablegenAb, ablegenAn, zwischenAuch = null) => {
+		// Busse, Straßen- und U-Bahnen kennt die Bahn nicht; ein Zug mit derselben Nummer träfe sie sonst.
+		if (istStadt(a)) return 0;
 		const ab = new Date(a.planAb).getTime(), an = new Date(a.planAn).getTime();
 		const vorne = jetzt + ABFAHRT_VORSCHAU_MIN * 60000, hinten = jetzt - TAFEL_RUECKBLICK_MIN * 60000;
 		const ortAb = dhid(a.von?.id), ortAn = dhid(a.nach?.id);
@@ -321,7 +339,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 				const lauf = r.daten;
 				const bekannt = [...(zwischen[j] ?? []).map((z) => ({halt: zuglaeufe[j]?.halte[z.index], eintrag: z.eintrag})),
 					...(ankuenfte[j] ? [{halt: reise.abschnitte[j].nach, eintrag: ankuenfte[j]}] : [])];
-				gZw[k] = bekannt.map((b) => ({index: lauf.halte.findIndex((h) => b.halt && gleicherHalt(h, b.halt)), eintrag: b.eintrag}))
+				gZw[k] = bekannt.map((b) => ({index: b.halt ? stellenImLauf(lauf.halte, {nach: b.halt, planAn: b.halt.planAn}).iAn : -1, eintrag: b.eintrag}))
 					.filter((b) => b.index >= 0);
 			}
 			return {...r.daten, zeit: new Date().toISOString()};
@@ -344,7 +362,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 		if (budget <= 0) break;
 		// Früher beginnen: Ein Zug ohne Echtzeit, der laut Fahrplan vor der Ankunft fährt, kann verspätet sein.
 		const ab = new Date(ort.an).getTime() - SAFETY_NET_VORLAUF_MIN * 60000;
-		const r = await messen((signal) => verbindungen(ort.halt.id, reise.zielHalt.id, ab, SUCHE_ANZAHL, signal));
+		const r = await suchen(reise, ort.halt, laeufe, ab);
 		suchenGemacht += 1; budget -= 1;
 		if (r.ok) {
 			zustand.suchen[schluessel(ort.halt)] = {halt: ort.halt, zeit: new Date(jetzt).toISOString(), verbindungen: r.daten};
@@ -396,7 +414,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
 	// Die gebuchte Fahrt für den Rückblick. Ihre Suche zählt aufs Tagesbudget, aber nicht zu den Suchen ab den Halten.
 	const {eintrag: gebuchtFahrt, suche: gebuchtSuche} = await gebuchtMitfuehren(zustand.gebuchtFahrt ?? null, {
-		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufeWeiter, budget, suchen: gebuchtSuchen, jetzt,
+		reise, lage, antworten: gebuchtAntworten(zustand.antworten, protokoll), laeufe: [...laeufe, ...(laeufeGebucht ?? [])], laeufeWeiter, budget, darfSuchen: gebuchtSuchen, jetzt,
 	});
 	zustand.gebuchtFahrt = gebuchtFahrt;
 	if (gebuchtSuche) { suchenGemacht += 1; budget -= 1; }
@@ -446,10 +464,11 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 
 	// Ende: Der letzte Zug ist angekommen, und alle verfolgten Optionen auch.
 	const letzter = lage.plan.at(-1);
-	const amZiel = lage.beendet && new Date(letzter.an).getTime() + NACHLAUF_MIN * 60000 <= jetzt;
+	const angekommenUm = ankunftAmZiel(letzter);
+	const amZiel = lage.beendet && new Date(angekommenUm).getTime() + NACHLAUF_MIN * 60000 <= jetzt;
 	if (amZiel && !zustand.ankunft) {
-		zustand.ankunft = letzter.an;
-		await vermerken(reise.id, 'angekommen', {ankunft: letzter.an, abweichungMin: lage.abweichungMin});
+		zustand.ankunft = angekommenUm;
+		await vermerken(reise.id, 'angekommen', {ankunft: angekommenUm, abweichungMin: lage.abweichungMin});
 	}
 	// Rückfrage: Fragen merken. Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft.
 	zustand.fragen = fragenMerken(zustand.fragen ?? {}, lage, jetzt, zustand.antworten);

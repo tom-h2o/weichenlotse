@@ -40,3 +40,21 @@ export const laeufeZubringer = (versp, ausfall = false) => [
 	{halte: [halt('Z', -2, versp), halt('A', 20, versp)], ausfall, echtzeit: true},
 	{halte: [halt('A', 23), halt('C', 120)], ausfall: false, echtzeit: true},
 ];
+
+// Letzte Meile: ICE 1 A → C (ab 2, an 120), 4 min zu Fuß zur Haltestelle K, Bus 932 K → L (ab 137, an 150). C hat Koordinaten.
+export const C_ORT = {...H('C'), ort: '48.7,9.6'};
+export const reiseBus = (mehr = {}) => {
+	const abschnitte = [
+		{zug: 'ICE 1', fern: true, aufTicket: true, tripId: 't1', von: H('A'), nach: C_ORT, planAb: z(2), planAn: z(120)},
+		{zug: 'Bus 932', art: 'bus', fussMin: 4, fern: false, aufTicket: false, angehaengt: true, tripId: 'b1', von: H('K'), nach: H('L'), planAb: z(137), planAn: z(150)},
+	];
+	return {
+		status: 'bereit', start: 'Bahnhof A', ziel: 'Bahnhof L', abfahrt: z(2), abschnitte, planUrsprung: abschnitte,
+		startHalt: H('A'), zielHalt: H('L'), ankunft: z(150), ticket: {art: 'sparpreis', ziel: C_ORT, planAn: z(120)}, zustand: {}, ...mehr,
+	};
+};
+export const laeufeBus = (versp, {bus = 0, echtzeit = true, ausfall = false} = {}) => [
+	{halte: [halt('A', 0, 0), halt('B', 60, versp), halt('C', 120, versp)], ausfall: false, echtzeit: true},
+	{zug: 'Bus 932', art: 'bus', halte: [halt('K', 135, bus), halt('M', 142, bus), halt('L', 150, bus)], ausfall, echtzeit},
+];
+export const busLeg = (zug, tripId, von, ab, nach, an, fussMin = 4, mehr = {}) => ({...leg(zug, tripId, false, von, ab, nach, an), art: 'bus', ...(fussMin ? {fussMin} : {}), ...mehr});

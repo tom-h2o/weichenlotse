@@ -1,6 +1,8 @@
 // Die Rückfrage nach unsicheren Umstiegen („Sitzt du im RE 2?“). Rein: ohne Netz und Datenbank.
 // Zustand in reise.zustand: fragen {schluessel: Frage}, antworten {schluessel: 'ja' | 'nein' | …}.
 import {gleicherHalt} from './quellen.js';
+import {ankunftAmZiel} from './meile.js';
+import {istStadt, stadtFelder, woerter} from './verkehr.js';
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
 // So weit nach jetzt darf die Abfahrt eines Zugs liegen, in dem man sitzen kann: Er steht noch oder ist verspätet.
@@ -17,6 +19,11 @@ const FESTHALTEN_VOR_MIN = 4;
 const FESTHALTEN_NACH_MIN = 10;
 
 export const frageSchluessel = (zug, planAb) => `${zug}@${planAb}`;
+
+// Die gefragte Fahrt im Plan: über Name und Planabfahrt. Ein Bus trägt nur seine Linie im Namen, der nächste heißt genauso;
+// bei Zügen genügt sonst der Name.
+export const gefragteFahrt = (plan, schluessel, frage) => (plan ?? []).find((p) => frageSchluessel(p.zug, p.planAb) === schluessel)
+	?? (plan ?? []).find((p) => p.zug === frage.zug && !istStadt(p));
 
 // Merkt die Fragen, die diese Lage aufwirft. Gefragt wird nach einem Umstieg, der in der letzten Runde vor der
 // Abfahrt des Anschlusses gefährdet oder nicht erreichbar war: Bis zur Abfahrt folgt die Frage der Lage (neue
@@ -61,22 +68,21 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 // Nach einer Weiterfahrt fragt nur die angenommene: Ist sie angekommen, folgt keine Frage nach einer späteren mehr,
 // die Reise endet mit ihrer Ankunft.
 export function offeneFrage({fragen, antworten, plan}, jetzt) {
-	const imPlan = (f) => (plan ?? []).find((p) => p.zug === f.zug);
-	const abfahrt = (f) => f.art === 'umstieg' ? imPlan(f)?.ab ?? f.ab : f.ab;
-	const ab = (f) => ms(abfahrt(f));
+	const abfahrt = (k, f) => f.art === 'umstieg' ? gefragteFahrt(plan, k, f)?.ab ?? f.ab : f.ab;
+	const ab = (k, f) => ms(abfahrt(k, f));
 	const angenommen = angenommeneWeiterfahrt({fragen, antworten}, jetzt);
 	const offen = Object.entries(fragen ?? {})
-		.filter(([k, f]) => !antworten?.[k] && ab(f) <= jetzt)
+		.filter(([k, f]) => !antworten?.[k] && ab(k, f) <= jetzt)
 		.filter(([k, f]) => f.art !== 'weiter' || !angenommen || k === angenommen.schluessel)
-		.filter(([, f]) => {
-			const im = imPlan(f);
+		.filter(([k, f]) => {
+			const im = gefragteFahrt(plan, k, f);
 			// Die Weiterfahrt liegt meist nicht im Plan: Ihre Frage endet mit ihrer Ankunft.
 			return f.art === 'umstieg' ? Boolean(im) && im.status !== 'fertig' : jetzt < ms(f.ankunft) && im?.status !== 'fertig';
 		})
-		.sort((a, b) => ab(a[1]) - ab(b[1]));
+		.sort((a, b) => ab(...a) - ab(...b));
 	if (!offen.length) return null;
 	const [schluessel, f] = offen[0];
-	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(f), text: `Sitzt du im ${f.zug}?`};
+	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(schluessel, f), text: `Sitzt du ${woerter(f.zug).im}?`};
 }
 
 // Die Weiterfahrt, in der die App einen ohne Antwort annimmt. Es zählt die gemerkte Frage, nicht die Weiterfahrt
@@ -116,9 +122,9 @@ export function aenderbar(fragen, antworten, schluessel) {
 
 // Gilt die Antwort auf diese Frage noch, sodass die Seite sie zeigt und „Ändern“ sie löschen darf? Bis der Zug laut
 // Plan angekommen ist. Die Weiterfahrt liegt meist nicht im Plan: Dann bis zu ihrer gemerkten Ankunft.
-export function antwortFenster(frage, lage, jetzt) {
+export function antwortFenster(schluessel, frage, lage, jetzt) {
 	if (!frage || !lage) return false;
-	const im = (lage.plan ?? []).find((p) => p.zug === frage.zug);
+	const im = gefragteFahrt(lage.plan, schluessel, frage);
 	if (im) return im.status !== 'fertig';
 	return frage.art === 'weiter' && jetzt < ms(frage.ankunft);
 }
@@ -140,12 +146,16 @@ export function antwortFolge(fragen, schluessel, antwort, lage) {
 }
 
 // Schlüssel eines Zugnamens zum Abgleich mit einer Eingabe: klein, ohne Leerzeichen; der ganze Name, der Teil vor
-// „(“ und die Nummer in Klammern. „RE4 (26414)“ → re4(26414), re4, 26414.
+// „(“ und die Nummer in Klammern. „RE4 (26414)“ → re4(26414), re4, 26414. Bei Bus, Straßenbahn und U-Bahn zählt auch die
+// Linie allein, wie sie am Fahrzeug steht: „Bus 932“ → bus932, 932; „Straßenbahn 4“ → straßenbahn4, 4, tram4.
+const KURZ = {bus: null, straßenbahn: 'tram', 'u-bahn': 'u'};
 const glatt = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, '');
 export function zugSchluessel(name) {
 	const ganz = glatt(name);
 	if (!ganz) return [];
 	const teile = ganz.includes('(') ? [ganz.split('(')[0], ganz.match(/\(([^)]+)\)/)?.[1]] : [];
+	const [, art, linie] = ganz.match(/^(bus|straßenbahn|u-bahn)(.+)$/) ?? [];
+	if (linie) teile.push(linie, KURZ[art] && `${KURZ[art]}${linie}`);
 	return [...new Set([ganz, ...teile].filter(Boolean))];
 }
 
@@ -212,11 +222,11 @@ function ausSuche(lage, suchen, bahnhof) {
 			id: `${v.abschnitte.map((a) => a.tripId).join('+')}@${name(suche.halt.id, suche.halt.name)}`,
 			ausstieg: {id: suche.halt.id, name: name(suche.halt.id, suche.halt.name)},
 			abschnitte: v.abschnitte.map((a) => ({
-				zug: a.zug, fern: a.fern, tripId: a.tripId,
+				zug: a.zug, fern: a.fern, tripId: a.tripId, ...stadtFelder(a),
 				von: {id: a.vonId, name: name(a.vonId, a.von)}, nach: {id: a.nachId, name: name(a.nachId, a.nach)},
 				planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
 			})),
-			ankunft: v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn,
+			ankunft: ankunftAmZiel(v.abschnitte.at(-1)),
 			ampel: null,
 			erlaubt: null,
 		}));
