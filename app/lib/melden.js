@@ -67,13 +67,13 @@ export function meldungen(lage, gemeldet = []) {
 	// Sind es mehrere, nennen Titel und Text ohnehin den schlechtesten: Eine Meldung, für ihn (bei gleicher Stufe den ersten).
 	// Der Umstieg, nach dem die Rückfrage fragt, zählt nicht.
 	if (!ereignis && !amGefragten) {
-		const unsicher = plan.slice(aktuell, -1).filter((p, k) => !still(plan[aktuell + k + 1])).map((p) => p.umstieg).filter((u) => u && !gefragt(u.bahnhof?.name))
-			.map((u) => ({u, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
+		const unsicher = plan.slice(aktuell, -1).map((p, k) => ({u: p.umstieg, nach: plan[aktuell + k + 1]})).filter(({u, nach}) => u && !still(nach) && !gefragt(u.bahnhof?.name))
+			.map(({u, nach}) => ({u, nach, stufe: u.stufeOhneTrend ?? stufeVon(u)}))
 			.filter((x) => x.stufe === 'gefaehrdet' || x.stufe === 'nicht_erreichbar');
 		// Fällt der Anschlusszug aus, ist das neu, auch wenn er vorher schon als nicht erreichbar gemeldet war. Titel und
 		// Text nennen dann den Ausfall und erklären die übrigen Umstiege mit: Für sie folgt keine eigene Meldung.
 		const weg = unsicher.find((y) => y.u.ausfall);
-		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}`;
+		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}${istStadt(weg.nach) ? `:${kennung(weg.nach)}` : ''}`;
 		if (weg && !schon.has(ausfall)) {
 			melde(ausfall, titel, ratText);
 			for (const y of unsicher) schon.add(`${y.stufe}:${y.u.bahnhof.name}`);

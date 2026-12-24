@@ -47,7 +47,7 @@ welche Verbindung gilt, Start der Suche). Alles andere wird in den bestehenden M
   einem Bus nur noch Bus, davor nie.
 - [x] **6 Texte und Push** (`deutung.js`, `melden.js`; Tests dort): alle Wortlaute aus dem Entwurf, 10-Minuten-Regel.
 - [x] **7 Seiten** (`teile.js`, Reise, Anhängen, Ticket, Rückblick, Woanders, `aktionen.js`), Ansicht bei 390 px.
-- [ ] **8 Prüfung:** alle Tests, Build, echte Suche Göppingen → Faurndau, frischer Prüfer über den ganzen Branch.
+- [x] **8 Prüfung:** alle Tests, Build, echte Suche Göppingen → Faurndau, frischer Prüfer über den ganzen Branch.
 
 ## Worauf der Prüfer achten soll
 

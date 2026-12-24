@@ -79,7 +79,7 @@ async function verfolgen(eintrag, jetzt) {
 	const r = await messen((signal) => zuglauf(eintrag.tripId, signal));
 	if (!r.ok) return eintrag;
 	// Hält ein Bus dort zweimal, zählt der Halt, der der zuletzt bekannten Ankunft am nächsten liegt.
-	const abstand = (x) => Math.abs(new Date(x.an ?? x.planAn ?? 0) - new Date(eintrag.ankunft));
+	const abstand = (x) => Math.abs(new Date(mitFuss(x.an ?? x.planAn, eintrag.fussDanachMin) ?? 0) - new Date(eintrag.ankunft));
 	const h = r.daten.halte.filter((x) => gleicherHalt(x, eintrag.ausstieg ?? eintrag.ziel)).sort((a, b) => abstand(a) - abstand(b))[0];
 	const an = h ? mitFuss(h.an ?? h.planAn, eintrag.fussDanachMin) ?? eintrag.ankunft : eintrag.ankunft;
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};

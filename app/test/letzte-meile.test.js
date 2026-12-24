@@ -357,6 +357,13 @@ test('der letzte Bus zählt auch, wenn er nur knapp zu schaffen ist; einer mit L
 	assert.ok(lage(15, {s: suchen(naechste(138, 151))}).letzteMeile, 'nicht zu schaffen: keiner mehr');
 });
 
+test('Plan B: der letzte Bus des Tages auch mit wenig Puffer, aber nur einer nach dem geplanten', () => {
+	// Umstieg zum 932 mit 1 min gefährdet; 914 fährt 2 min danach, der übernächste erst morgen.
+	const morgen = naechste(157 + 900, 170 + 900);
+	assert.deepEqual(lage(12, {s: suchen(naechste(139, 152), morgen)}).ankunft.planB.ankunft, z(152));
+	assert.equal(lage(12, {s: suchen(naechste(136, 149), morgen)}).ankunft.planB.ankunft, z(170 + 900));
+});
+
 test('Rückfrage: Der nächste Bus derselben Linie verdeckt die Frage nach dem verpassten nicht', () => {
 	const s = suchen({abschnitte: [busLeg('Bus 932', 'b2', 'K', 157, 'L', 170)]}, {abschnitte: [busLeg('Bus 932', 'b3', 'K', 187, 'L', 200)]});
 	let fragen = {}, letzte;
@@ -374,6 +381,12 @@ test('fällt auch der nächste Bus derselben Linie aus, ist das eine neue Meldun
 	const r = reiseBus({abschnitte: uebernehmen(reiseBus(), l1, l1.alternativen[0])});
 	const l2 = lage(0, {s, jetzt: um(140), r, l: [laeufeBus(0)[0], {art: 'bus', halte: [halt('K', 157), halt('L', 170)], ausfall: true, echtzeit: true}]});
 	assert.deepEqual(schluessel(l2, m1.gemeldet), [`ausfall:Bus 932@${z(157)}`]);
+	// Ebenso, solange man noch im Zug sitzt.
+	s[0].verbindungen[0].abschnitte[0].ausfall = true;
+	const f1 = lage(0, {bus: {ausfall: true}, s}), g1 = meldungen(f1);
+	const f2 = lage(0, {s, r, l: [laeufeBus(0)[0], {art: 'bus', halte: [halt('K', 157), halt('L', 170)], ausfall: true, echtzeit: true}]});
+	assert.equal(schluessel(f2, g1.gemeldet).length, 1);
+	assert.deepEqual(schluessel(f1, g1.gemeldet), []);
 });
 
 test('„Am Bahnhof“ an der Haltestelle, an der der geplante Bus abfährt: Der Bus steht in der Liste', async () => {
@@ -393,6 +406,8 @@ test('„Am Bahnhof“ mit Fußweg zum Bus: Gewartet und gesucht wird weiter am 
 	const laeufe = [laeufeBus(15)[0], {art: 'bus', halte: [halt('K', 157), halt('L', 170)], ausfall: false, echtzeit: true}].slice(-abschnitte.length);
 	const [ort] = planLage({...r0, abschnitte}, laeufe, um(150)).orte;
 	assert.deepEqual([ort.halt.name, ort.seit], ['Bahnhof C', z(140)]);
+	// Auch, wenn es der ohnehin geplante Bus ist.
+	assert.equal(korrekturPlan(r0, l0, [r0.abschnitte[1]], {...H('C'), seit: z(140)}).at(-1).wartet.name, 'Bahnhof C');
 	assert.equal('wartet' in korrekturPlan(r0, l0, [{...neu, fussMin: undefined}], {...H('C'), seit: z(140)}).at(-1), false);
 });
 

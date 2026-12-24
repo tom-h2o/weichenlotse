@@ -169,7 +169,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 		puffer.push(zuSpaet(ab, an) ? Math.min(-1, m) : m);
 	}
 	const kleinster = Math.min(...puffer);
-	const fussDort = v.abschnitte[puffer.indexOf(kleinster)].fussMin;
+	const fussDort = v.abschnitte[puffer.indexOf(kleinster)]?.fussMin;
 	return {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,
 		ausstieg: {id: sucheHalt.id, name: sucheHalt.name},
@@ -560,7 +560,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const bequem = dort.filter((o) => o.ersterPufferMin >= KNAPP_AB_MIN);
 	// Der letzte Bus des Tages zählt auch, wenn er nur knapp zu schaffen ist: „Heute fährt keiner mehr“ wäre falsch.
 	const heute = (o) => betriebstag(o.ankunft) <= betriebstag(reise.ankunft);
-	const letzteKnapp = meile && geplatzt && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0) : [];
+	// Als Plan B nur, was nach dem gefährdeten Bus des Plans fährt.
+	const abPuffer = geplatzt ? 0 : (umstiege[iPlanB]?.pufferMin ?? 0) + 1;
+	const letzteKnapp = meile && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0 && o.ersterPufferMin >= abPuffer) : [];
 	const kandidaten = letzteKnapp.length ? letzteKnapp : bequem;
 
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.

@@ -92,14 +92,15 @@ export function korrekturPlan(reise, lage, neue, wartet = null) {
 	const k = lage.plan.findLastIndex((p, i) => i <= lage.aktuell && p.status === 'fertig');
 	const davor = reise.abschnitte.slice(0, k + 1);
 	const [erster, ...rest] = neue;
+	const marke = {korrektur: true, gewaehlt: true, ...(wartet && erster.fussMin > 0 ? {wartet} : {})};
 	const drin = erster.tripId ? reise.abschnitte.find((a, i) => i > k && a.tripId === erster.tripId) : null;
 	if (drin) {
 		const gleicherAusstieg = gleicherHalt(drin.nach, erster.nach);
 		const {fussDanachMin, ...fahrt} = drin;
 		return [...davor, {...fahrt, ...stadtFelder(erster), nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? drin.gleisAn : null,
-			korrektur: true, gewaehlt: true}, ...rest];
+			...marke}, ...rest];
 	}
-	return [...davor, {...erster, korrektur: true, gewaehlt: true, ...(wartet && erster.fussMin > 0 ? {wartet} : {})}, ...rest];
+	return [...davor, {...erster, ...marke}, ...rest];
 }
 
 // „Zurück zur gebuchten Verbindung“ anbieten? Ohne Korrektur wie bisher. Nach einer Korrektur nur, wenn der gebuchte Zug,

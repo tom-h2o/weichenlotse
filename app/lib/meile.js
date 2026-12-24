@@ -57,7 +57,7 @@ export const haltestellen = (reise) => [reise?.abschnitte, reise?.planUrsprung].
 // Übergabebahnhof und dahinter). Sonst die Halt-ID wie bei jeder Zugreise: Ab Koordinaten rechnet die Auskunft auch vor
 // einem Zug einen Fußweg und ließe die nächsten Minuten aus.
 export function suchOrt(halt, reise, laeufe) {
-	return [uebergabe(reise), ...haltestellen(reise)].some((h) => gleicherHalt(h, halt)) ? suchStart(halt, halteVon(reise, laeufe)) : halt.id;
+	return [uebergabe(reise), ...haltestellen(reise), ...reise.abschnitte.map((a) => a.wartet)].some((h) => gleicherHalt(h, halt)) ? suchStart(halt, halteVon(reise, laeufe)) : halt.id;
 }
 
 // Die Züge vor der letzten Meile, der letzte ohne den Fußweg danach.
