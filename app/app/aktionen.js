@@ -341,7 +341,7 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 
 	const ergebnis = await liveIm(start, reise, async (quelle) => {
 		const jetzt = Date.now();
-		const gefunden = await bahnhofSuche(quelle, halt.id, jetzt);
+		const gefunden = await bahnhofSuche(quelle, halt, jetzt);
 		const passt = (x) => Boolean(x) && verbindungKennung(x) === kennung;
 		const v = passt(gefunden[n]) ? gefunden[n] : gefunden.find(passt);
 		if (!v) return 'weg';

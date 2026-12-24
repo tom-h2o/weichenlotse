@@ -101,7 +101,7 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 // Kennung passen. Erlaubte zuerst, darunter die nur ohne Zugbindung.
 // Ohne eigene Suspense-Grenze: Der Knopf „Verbindungen zeigen“ wartet so, bis die Liste da ist (siehe suche.js).
 async function BahnhofListe({id, reise, lage, halt}) {
-	const liste = await live(() => bahnhofSuche(seitenQuelle(reise), halt.id, Date.now()), null);
+	const liste = await live(() => bahnhofSuche(seitenQuelle(reise), halt, Date.now()), null);
 	if (!liste) return <p className="karte fehler">{woandersFehler}</p>;
 	if (!liste.length) return <p className="karte leise">{woandersSeite.keineVerbindung}</p>;
 	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage) : null);

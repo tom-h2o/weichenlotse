@@ -1,0 +1,61 @@
+// Die Regeln der letzten Meile: Bus, Straßenbahn und U-Bahn nur am Ende einer Reise und nur ab dem Übergabebahnhof,
+// an dem der letzte Zug ankommt. Rein, ohne Netz. Reisen ohne solchen Abschnitt berührt nichts davon.
+import {gleicherHalt} from './quellen.js';
+import {istStadt} from './verkehr.js';
+import {mitFuss, tagOrt} from './zeit.js';
+
+// Länger zu Fuß geht nach dem letzten Bus niemand freiwillig: Solche Verbindungen fallen weg.
+export const FUSS_AM_ENDE_BIS_MIN = 15;
+
+// Hat die Reise eine letzte Meile? Auch, wenn sie nach einer Wahl gerade ohne Bus auskommt.
+export const mitBus = (reise) => [...(reise?.abschnitte ?? []), ...(reise?.planUrsprung ?? [])].some(istStadt);
+
+// Der Bahnhof, an dem die letzte Meile beginnt: aus der gebuchten Fahrt, damit er nach einer Wahl gleich bleibt.
+export function uebergabe(reise) {
+	for (const plan of [reise?.planUrsprung, reise?.abschnitte]) {
+		const i = (plan ?? []).findIndex(istStadt);
+		if (i >= 0) return i > 0 ? plan[i - 1].nach : plan[0].von;
+	}
+	return null;
+}
+
+// Endet die Verbindung mit höchstens 15 Minuten Fußweg, und kommt nach einem Bus kein Zug mehr?
+export function nurAmEnde(abschnitte) {
+	const i = abschnitte.findIndex(istStadt);
+	return (abschnitte.at(-1)?.fussDanachMin ?? 0) <= FUSS_AM_ENDE_BIS_MIN && (i < 0 || abschnitte.slice(i).every(istStadt));
+}
+
+// Darf diese Verbindung (Form der Suche) die Reise fortsetzen? start: der Halt, ab dem gesucht wurde. aufMeile: Man
+// sitzt oder steht schon hinter dem Übergabebahnhof; dann zählt jede Haltestelle.
+export function meileErlaubt(abschnitte, {start, uebergabe: ort, aufMeile = false}) {
+	if (!nurAmEnde(abschnitte)) return false;
+	const i = abschnitte.findIndex(istStadt);
+	if (i < 0) return true;
+	if (i === 0) return aufMeile || gleicherHalt(start, ort);
+	return gleicherHalt({id: abschnitte[i - 1].nachId, name: abschnitte[i - 1].nach}, ort);
+}
+
+// Wo man auf Abschnitt i wartet. Führt ein Fußweg dorthin, ist es der Ausstieg davor: Ab dort zählt der Weg.
+export function wartetIn(abschnitte, i) {
+	const a = abschnitte[i];
+	return i > 0 && !a.korrektur && (istStadt(a) || a.fussMin > 0) ? abschnitte[i - 1].nach : a.von;
+}
+
+// Der Start einer Suche mit Bussen: Koordinaten, damit der Weg zur Haltestelle mitkommt. Sonst die Halt-ID.
+// halte: alle Halte mit ort, die gerade bekannt sind (Zugläufe, gespeicherter Plan).
+export const suchStart = (halt, halte) => (halte ?? []).find((h) => h?.ort && gleicherHalt(h, halt))?.ort ?? halt.id;
+
+// Alle Halte einer Reise und ihrer Zugläufe, für suchStart.
+export const halteVon = (reise, laeufe) => [
+	...(laeufe ?? []).flatMap((l) => l?.halte ?? []), reise?.startHalt, reise?.zielHalt,
+	...[...(reise?.abschnitte ?? []), ...(reise?.planUrsprung ?? [])].flatMap((a) => [a.von, a.nach]),
+].filter(Boolean);
+
+// Die Ankunft am Ziel mit dem Fußweg am Ende: laut Prognose und laut Plan.
+export const ankunftAmZiel = (letzter) => mitFuss(letzter.an ?? letzter.planAn, letzter.fussDanachMin);
+export const planAnkunft = (letzter) => mitFuss(letzter.planAn, letzter.fussDanachMin);
+
+export const letzterZug = (abschnitte) => (abschnitte ?? []).findLast((a) => !istStadt(a)) ?? null;
+
+// Der Betriebstag: Was vor 4 Uhr fährt, gehört noch zum Vortag.
+export const betriebstag = (iso) => tagOrt(new Date(iso).getTime() - 4 * 3600_000);

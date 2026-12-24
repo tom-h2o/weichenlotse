@@ -1,7 +1,9 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
 import {zugSchluessel, frageSchluessel, imFenster, FENSTER_VOR_MIN} from './rueckfrage.js';
-import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL} from './lage.js';
+import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS} from './lage.js';
+import {ankunftAmZiel, meileErlaubt, nurAmEnde, suchStart} from './meile.js';
+import {istStadt, stadtFelder} from './verkehr.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
 export {FENSTER_VOR_MIN, imFenster};
@@ -92,7 +94,8 @@ export function korrekturPlan(reise, lage, neue) {
 	const drin = erster.tripId ? reise.abschnitte.find((a, i) => i > k && a.tripId === erster.tripId) : null;
 	if (drin) {
 		const gleicherAusstieg = gleicherHalt(drin.nach, erster.nach);
-		return [...davor, {...drin, nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? drin.gleisAn : null,
+		const {fussDanachMin, ...fahrt} = drin;
+		return [...davor, {...fahrt, ...stadtFelder(erster), nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? drin.gleisAn : null,
 			korrektur: true, gewaehlt: true}, ...rest];
 	}
 	return [...davor, {...erster, korrektur: true, gewaehlt: true}, ...rest];
@@ -117,7 +120,7 @@ export function zurueckAnbieten(reise, lage) {
 export const ZUGLAEUFE_MAX = 2;
 export const UEBER_ZUGLAUF_MAX = 2;
 export const KORREKTUR_ABRUFE_MAX = 6;
-const ankunft = (v) => ms(v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn);
+const ankunft = (v) => ms(ankunftAmZiel(v.abschnitte.at(-1)));
 // Die frühere von zwei Zeiten; ohne Zeit null.
 const frueher = (...zeiten) => {
 	const da = zeiten.filter(Boolean).map(ms);
@@ -131,6 +134,7 @@ export function neuerAbschnitt(a) {
 	return {
 		zug: a.zug, fern: Boolean(a.fern), tripId: a.tripId ?? null, von: halt(a.von, a.vonId), nach: halt(a.nach, a.nachId),
 		planAb: a.planAb, planAn: a.planAn, gleisAb: null, gleisAn: null, aufTicket: false, gewaehlt: true,
+		...stadtFelder(a),
 	};
 }
 
@@ -192,13 +196,13 @@ export async function weiterMitFahrt(quelle, {fahrt, halt, lauf = null, erlaubt}
 	const l = {...(lauf ?? await quelle.zuglauf(fahrt.tripId)), tripId: fahrt.tripId};
 	const i = einstiegIm(l, fahrt, fahrt.ort, halt);
 	const max = Math.min(UEBER_ZUGLAUF_MAX, quelle.rest ?? UEBER_ZUGLAUF_MAX);
-	const r = i < 0 ? null : await ueberZuglauf(l, i, (h) => quelle.verbindungen(h.id, amHalt(h)), max);
+	const r = i < 0 ? null : await ueberZuglauf(l, i, (h) => quelle.verbindungen(h.id, amHalt(h), {halt: h, imBus: istStadt(l)}), max);
 	if (!r) return null;
 	const [erster, ...rest] = r.verbindung?.abschnitte ?? [];
 	// Geht die Verbindung in der Fahrt weiter, ist das ein Abschnitt: bis zu deren Ausstieg.
 	const weiterImZug = erster?.tripId === fahrt.tripId;
 	const ein = l.halte[i], bis = l.halte[r.bisIndex];
-	const zug = neuerAbschnitt({zug: l.zug ?? fahrt.zug, fern: l.fern, tripId: fahrt.tripId, von: {id: ein.id, name: ein.name},
+	const zug = neuerAbschnitt({zug: l.zug ?? fahrt.zug, art: l.art, fern: l.fern, tripId: fahrt.tripId, fussDanachMin: weiterImZug ? erster.fussDanachMin : null, von: {id: ein.id, name: ein.name},
 		nach: weiterImZug ? {id: erster.nachId, name: erster.nach} : {id: bis.id, name: bis.name},
 		planAb: ein.planAb ?? fahrt.planAb, planAn: weiterImZug ? erster.planAn : bis.planAn ?? bis.planAb});
 	return [zug, ...(weiterImZug ? rest : r.verbindung?.abschnitte ?? []).map(neuerAbschnitt)];
@@ -248,7 +252,7 @@ export function fahrtAmHalt(lauf, halt, {seit, jetzt, ziel, tripId, planAb = nul
 	const h = halte[einstiegIm(lauf, {planAb}, ort, halt)];
 	if (!h || h.ausfall || !imFenster(h, {seit, jetzt})) return null;
 	if (ort && !(h.ort ? abstandKm(h.ort, ort) <= EINSTIEG_NAH_KM : (halt.id && h.id === halt.id) || gleicherHalt(h, halt))) return null;
-	const fahrt = {zug: lauf.zug, tripId, planAb: h.planAb, ab: h.ab, ort: h.ort ?? null};
+	const fahrt = {zug: lauf.zug, ...stadtFelder(lauf), tripId, planAb: h.planAb, ab: h.ab, ort: h.ort ?? null};
 	const zielOrt = ziel?.ort ?? halte.find((x) => x.ort && gleicherHalt(x, ziel))?.ort ?? null;
 	return inRichtung(fahrt, lauf, fahrt.ort, zielOrt) ? fahrt : null;
 }
@@ -306,10 +310,11 @@ export function mitFrist(versprechen, ms, sonst = null) {
 // Die Abrufe einer Korrektur: jeder über messen, jede Verbindungssuche zählt aufs Tagesbudget, höchstens max, alle
 // zusammen höchstens fristMs. Antwortet die Quelle nicht, wären es mehr oder ist die Frist um, wirft der Abruf
 // QuelleFehler; die Frist bricht laufende Abrufe ab. q: die Funktionen aus quellen.js und speicher.js; ziel: Zielhalt
-// der Reise. rest: wie viele Abrufe noch gehen.
+// der Reise. rest: wie viele Abrufe noch gehen. meile: nur auf Reisen mit letzter Meile, {uebergabe, halte}: Dann zählen
+// auch Busse, und eine Suche mit halt beginnt an dessen Koordinaten.
 export const KORREKTUR_FRIST_MS = 25_000;
 export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
-	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS} = {}) {
+	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS, meile = null} = {}) {
 	let rest = max;
 	// Lässt sich eine Suche nicht zählen (Datenbank), steht das im Log; die Korrektur geht weiter.
 	const zaehlen = async () => {
@@ -338,10 +343,20 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 	};
 	return {
 		get rest() { return rest; },
-		abfahrten: (haltId, ab) => holen((signal) => abfahrten(haltId, ab, signal)),
+		abfahrten: (haltId, ab) => holen((signal) => meile ? abfahrten(haltId, ab, signal, {mitBus: true}) : abfahrten(haltId, ab, signal)),
 		zuglauf: (tripId) => holen((signal) => zuglauf(tripId, signal)),
 		haltSuchen: (name) => holen((signal) => haltSuchen(name, signal)),
-		verbindungen: (vonId, zeit) => holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true),
+		// halt: Man steht dort oder kommt dort an; ohne ihn sucht man die Fahrt, in der man sitzt. Ein Bus zählt nur ab dem
+		// Übergabebahnhof, in der eigenen Fahrt (kein halt) und aus einem Bus heraus (imBus). sonstAlle: Bleibt so nichts
+		// übrig, zählt jede Verbindung, in der nach dem Bus kein Zug kommt: Besser ein Bus als keine Auskunft.
+		verbindungen: async (vonId, zeit, {halt = null, imBus = false, sonstAlle = false} = {}) => {
+			if (!meile) return holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true);
+			const start = halt ? suchStart(halt, [halt, ...meile.halte]) : vonId;
+			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt}), true))
+				.filter((v) => v.abschnitte.length && nurAmEnde(v.abschnitte));
+			const gueltig = alle.filter((v) => meileErlaubt(v.abschnitte, {start: halt, uebergabe: meile.uebergabe, aufMeile: imBus || !halt}));
+			return gueltig.length || !sonstAlle ? gueltig : alle;
+		},
 	};
 }
 
@@ -367,8 +382,8 @@ export const verbindungKennung = (v) => `${v.abschnitte.map((a) => a.tripId).joi
 
 // Die Suche „Am Bahnhof“, für Seite und Aktion dieselbe: ein Abruf ab dem Bahnhof, dann bahnhofVerbindungen. So stimmen
 // Stelle und Kennung der angetippten Verbindung. quelle: korrekturQuelle.
-export async function bahnhofSuche(quelle, haltId, jetzt) {
-	return bahnhofVerbindungen(await quelle.verbindungen(haltId, jetzt), jetzt);
+export async function bahnhofSuche(quelle, halt, jetzt) {
+	return bahnhofVerbindungen(await quelle.verbindungen(halt.id, jetzt, {halt, sonstAlle: true}), jetzt);
 }
 
 // Die Verbindungen „Am Bahnhof“ für die Anzeige: erlaubte und gesperrte getrennt, je mit ihrer Stelle i in der Liste der

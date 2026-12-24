@@ -1,6 +1,8 @@
 // Die Rückfrage nach unsicheren Umstiegen („Sitzt du im RE 2?“). Rein: ohne Netz und Datenbank.
 // Zustand in reise.zustand: fragen {schluessel: Frage}, antworten {schluessel: 'ja' | 'nein' | …}.
 import {gleicherHalt} from './quellen.js';
+import {ankunftAmZiel} from './meile.js';
+import {stadtFelder, woerter} from './verkehr.js';
 const ms = (t) => new Date(t).getTime();
 const NACHLAUF_MIN = 5;
 // So weit nach jetzt darf die Abfahrt eines Zugs liegen, in dem man sitzen kann: Er steht noch oder ist verspätet.
@@ -76,7 +78,7 @@ export function offeneFrage({fragen, antworten, plan}, jetzt) {
 		.sort((a, b) => ab(a[1]) - ab(b[1]));
 	if (!offen.length) return null;
 	const [schluessel, f] = offen[0];
-	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(f), text: `Sitzt du im ${f.zug}?`};
+	return {schluessel, art: f.art, zug: f.zug, bahnhof: f.bahnhof, ab: abfahrt(f), text: `Sitzt du ${woerter(f.zug).im}?`};
 }
 
 // Die Weiterfahrt, in der die App einen ohne Antwort annimmt. Es zählt die gemerkte Frage, nicht die Weiterfahrt
@@ -140,12 +142,16 @@ export function antwortFolge(fragen, schluessel, antwort, lage) {
 }
 
 // Schlüssel eines Zugnamens zum Abgleich mit einer Eingabe: klein, ohne Leerzeichen; der ganze Name, der Teil vor
-// „(“ und die Nummer in Klammern. „RE4 (26414)“ → re4(26414), re4, 26414.
+// „(“ und die Nummer in Klammern. „RE4 (26414)“ → re4(26414), re4, 26414. Bei Bus, Straßenbahn und U-Bahn zählt auch die
+// Linie allein, wie sie am Fahrzeug steht: „Bus 932“ → bus932, 932; „Straßenbahn 4“ → straßenbahn4, 4, tram4.
+const KURZ = {bus: null, straßenbahn: 'tram', 'u-bahn': 'u'};
 const glatt = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, '');
 export function zugSchluessel(name) {
 	const ganz = glatt(name);
 	if (!ganz) return [];
 	const teile = ganz.includes('(') ? [ganz.split('(')[0], ganz.match(/\(([^)]+)\)/)?.[1]] : [];
+	const [, art, linie] = ganz.match(/^(bus|straßenbahn|u-bahn)(.+)$/) ?? [];
+	if (linie) teile.push(linie, KURZ[art] && `${KURZ[art]}${linie}`);
 	return [...new Set([ganz, ...teile].filter(Boolean))];
 }
 
@@ -212,11 +218,11 @@ function ausSuche(lage, suchen, bahnhof) {
 			id: `${v.abschnitte.map((a) => a.tripId).join('+')}@${name(suche.halt.id, suche.halt.name)}`,
 			ausstieg: {id: suche.halt.id, name: name(suche.halt.id, suche.halt.name)},
 			abschnitte: v.abschnitte.map((a) => ({
-				zug: a.zug, fern: a.fern, tripId: a.tripId,
+				zug: a.zug, fern: a.fern, tripId: a.tripId, ...stadtFelder(a),
 				von: {id: a.vonId, name: name(a.vonId, a.von)}, nach: {id: a.nachId, name: name(a.nachId, a.nach)},
 				planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
 			})),
-			ankunft: v.abschnitte.at(-1).an ?? v.abschnitte.at(-1).planAn,
+			ankunft: ankunftAmZiel(v.abschnitte.at(-1)),
 			ampel: null,
 			erlaubt: null,
 		}));

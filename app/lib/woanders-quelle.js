@@ -2,12 +2,16 @@
 // (quellen.js) und Tagesbudget (speicher.js). Die Regeln stehen in woanders.js.
 import {messen, abfahrten, zuglauf, haltSuchen, verbindungen} from './quellen.js';
 import {suchenZaehlen} from './speicher.js';
+import {mitBus, uebergabe, halteVon} from './meile.js';
 import {korrekturQuelle, QuelleFehler, KORREKTUR_SEITE_FRIST_MS} from './woanders.js';
 
 // Die Quelle einer Korrektur zur Reise: Verbindungen suchen zum Zielhalt. fristMs: was vom Zeitrahmen der Aktion für die
 // Abrufe bleibt (korrekturZeit); ohne die volle Frist.
 export const quelleFuer = (reise, {fristMs} = {}) =>
-	korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt, fristMs == null ? {} : {fristMs});
+	korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt, {
+		...(fristMs == null ? {} : {fristMs}),
+		...(mitBus(reise) ? {meile: {uebergabe: uebergabe(reise), halte: halteVon(reise)}} : {}),
+	});
 
 // Die Quelle für die Suchen der Seite selbst (Auswahl, Liste ab dem Bahnhof): immer mit KORREKTUR_SEITE_FRIST_MS, denn
 // nach einer Aktion rendert die Seite noch in deren Anfrage.
