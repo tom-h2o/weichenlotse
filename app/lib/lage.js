@@ -141,6 +141,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 			zug: a.zug, fern: a.fern, tripId: a.tripId,
 			von: {id: a.vonId, name: namen(a.vonId, a.von)}, nach: {id: a.nachId, name: namen(a.nachId, a.nach)},
 			planAb: a.planAb, ab: a.ab, planAn: a.planAn, an: a.an, quelleAb: a.quelleAb ?? null,
+			...laufwegVon(a),
 		})),
 		ankunft: letzter.an,
 		// Laut Fahrplan schon weg, dank Verspätung erreichbar: um wie viele Minuten.
@@ -334,10 +335,36 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 		if (e.ausfall) neu = {...a, ausfall: true};
 		else if (e.zeit && e.zeitArt !== 'SCHEDULE') {
 			const d = ms(e.zeit) - ms(a.planAb);
-			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : new Date(ms(a.planAn) + d).toISOString()};
+			// Ohne Echtzeit bei Transitous gilt die Verspätung der Bahn für den ganzen Laufweg, geschätzt.
+			const schieben = (t) => t ? new Date(ms(t) + d).toISOString() : t;
+			const halte = a.halte?.map((h, j) => j === 0 ? {...h, ab: e.zeit, quelle: 'bahn'}
+				: a.echtzeit ? h : {...h, an: schieben(h.planAn), ab: schieben(h.planAb), geschaetzt: true});
+			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : schieben(a.planAn),
+				...(a.echtzeit ? {} : {quelleAn: 'geschaetzt'}), ...(halte ? {halte} : {})};
 		} else return v;
 		return {...v, abschnitte: [neu, ...v.abschnitte.slice(1)]};
 	});
+}
+
+// Woher die Zeiten eines Abschnitts aus der Verbindungssuche stammen, und sein Laufweg mit Quelle je Halt.
+// Schlüssel wie im Plan: db, transitous, geschaetzt, fahrplan. Alte Suchen ohne Halte: kein Laufweg.
+function laufwegVon(a) {
+	const echtAm = (h) => Boolean(h?.echtzeit ?? a.echtzeit);
+	const quelle = (h) => h?.quelle === 'bahn' ? 'db' : h?.geschaetzt ? 'geschaetzt' : echtAm(h) ? 'transitous' : 'fahrplan';
+	const halte = (a.halte ?? []).map((h, i, alle) => {
+		const letzter = i === alle.length - 1;
+		const plan = letzter ? h.planAn ?? h.planAb : h.planAb ?? h.planAn;
+		return {id: h.id ?? null, name: h.name, plan, zeit: (letzter ? h.an ?? h.ab : h.ab ?? h.an) ?? plan,
+			gleis: h.gleis ?? null, ausfall: Boolean(h.ausfall), quelle: quelle(h)};
+	});
+	const ohneHalt = {echtzeit: a.echtzeit};
+	const ab = a.quelleAb === 'bahn' ? 'db' : quelle(a.halte?.[0] ?? ohneHalt);
+	const an = a.quelleAn === 'geschaetzt' ? 'geschaetzt' : quelle(a.halte?.at(-1) ?? ohneHalt);
+	return {
+		echtzeit: ab !== 'fahrplan' || an !== 'fahrplan', richtung: a.richtung ?? null,
+		verspAb: minuten(a.ab, a.planAb), verspAn: minuten(a.an, a.planAn),
+		quelle: {ab, an}, halte,
+	};
 }
 
 // Der Plan mit aktuellen Zeiten, die Stelle, an der die Reise gerade steht, und die Orte,
