@@ -3,7 +3,7 @@
 import {gleicherHalt} from './quellen.js';
 import {fuerDichBeendet} from './gebucht.js';
 import {istStadt, artAus, stadtFelder, satz} from './verkehr.js';
-import {ankunftAmZiel, planAnkunft, nurAmEnde, uebergabe, FUSS_AM_ENDE_BIS_MIN} from './meile.js';
+import {ankunftAmZiel, planAnkunft, nurAmEnde, uebergabe, zugteil, FUSS_AM_ENDE_BIS_MIN} from './meile.js';
 import {mitFuss} from './zeit.js';
 
 const SEITEN = new Set(['davor', 'danach']);
@@ -13,7 +13,8 @@ const ms = (iso) => new Date(iso).getTime();
 const ARTEN = new Set(['BUS', 'TRAM', 'SUBWAY'].map(artAus));
 const ganzeMinuten = (m) => Number.isInteger(m) && m > 0 && m < 1000 ? m : null;
 const ORT = /^-?\d{1,3}(\.\d+)?,-?\d{1,3}(\.\d+)?$/;
-const mitOrt = (h, ort) => typeof ort === 'string' && ORT.test(ort) ? {...h, ort} : h;
+const istOrt = (ort) => typeof ort === 'string' && ORT.test(ort) && Math.abs(ort.split(',')[0]) <= 90 && Math.abs(ort.split(',')[1]) <= 180;
+const mitOrt = (h, ort) => istOrt(ort) ? {...h, ort} : h;
 
 // Ein Abschnitt aus verbindungen() im Format der gespeicherten Reise. Er kommt über das Formular zurück: Art und
 // Fußwege gelten nur, wenn sie eine sein können. meile: Die Verbindung hat einen Bus oder endet mit einem Fußweg; dann
@@ -177,15 +178,8 @@ export function entfernen(reise, seite) {
 // Nimmt nur die letzte Meile ab: Die Reise endet wieder am Bahnhof, an dem der letzte Zug ankommt, auch wenn davor
 // angehängte Züge stehen. null, wenn es keine gibt oder der Plan nicht über diesen Bahnhof führt.
 export function ohneLetzteMeile(reise) {
-	const bis = (liste) => {
-		const i = liste.findIndex(istStadt);
-		const zuege = i < 0 ? liste : liste.slice(0, i);
-		if (!zuege.at(-1)?.fussDanachMin) return zuege;
-		const {fussDanachMin, ...letzter} = zuege.at(-1);
-		return [...zuege.slice(0, -1), letzter];
-	};
 	const bahnhof = uebergabe(reise);
-	const abschnitte = bis(reise.abschnitte), planUrsprung = bis(reise.planUrsprung ?? reise.abschnitte);
+	const abschnitte = zugteil(reise.abschnitte), planUrsprung = zugteil(reise.planUrsprung ?? reise.abschnitte);
 	if (!bahnhof || !abschnitte.length || !planUrsprung.length || !gleicherHalt(abschnitte.at(-1).nach, bahnhof)) return null;
 	return ergebnis(reise, abschnitte, planUrsprung, 'danach', 'entfernen');
 }

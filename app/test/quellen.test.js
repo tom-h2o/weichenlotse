@@ -142,3 +142,11 @@ test('halteSuchen: Was jedes getippte Wort trägt, steht vor ähnlich klingenden
 	}
 	assert.equal((await mitFetch(daten, () => halteSuchen('Hamburg'))).wert[0].name, 'Hamburg Hbf');
 });
+
+test('halteSuchen: Bahnhof und „Haupt“ meinen den Bahnhof der Stadt, nicht eine Haltestelle daneben', async () => {
+	const t = (id, name, modes, stadt) => ({type: 'STOP', id, name, lat: 1, lon: 2, modes, areas: [{name: stadt, default: true}]});
+	const erster = async (daten, text) => (await mitFetch(daten, () => halteSuchen(text))).wert[0].name;
+	const s = [t('de-DELFI_de:08111:1', 'Stuttgart, Hauptfriedhof', ['BUS'], 'Stuttgart'), t('de-DELFI_de:08111:6115', 'Stuttgart Hbf', ['REGIONAL_RAIL'], 'Stuttgart')];
+	for (const text of ['Stuttgart Haupt', 'Stuttgart Hauptbahnhof', 'Stuttgart Bf']) assert.equal(await erster(s, text), 'Stuttgart Hbf', text);
+	assert.equal(await erster([t('de-DELFI_de:08117:9001', 'Göppingen Bahnhof/ZOB', ['BUS'], 'Göppingen'), t('de-DELFI_de:08117:154', 'Göppingen', ['REGIONAL_RAIL'], 'Göppingen')], 'Göppingen Bahnhof'), 'Göppingen');
+});

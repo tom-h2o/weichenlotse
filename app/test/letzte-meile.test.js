@@ -1,15 +1,16 @@
 // Die letzte Meile durch Rechnung, Deutung, Push, Rückfrage, Rückblick und Anhängen.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {berechne, uebernehmen, tafelStarts, tafelAufVerbindungen, planLage} from '../lib/lage.js';
+import {berechne, abschnittLage, stellenImLauf, uebernehmen, tafelStarts, tafelAufVerbindungen, planLage} from '../lib/lage.js';
 import {ankunftsKarte, empfehlung, handlung, umstiegZeile, alternativeZeilen, alternativenLeer, nurBisBahnhof, kopf, frageAnsicht, antwortZeile, gebuchtAnsicht, woandersVerlauf, woandersVerbindungZeilen, fahrtenZeile, umstiegBeimAnhaengen} from '../lib/deutung.js';
 import {meldungen, BUS_MELDEN_AB_MIN} from '../lib/melden.js';
 import {fragenMerken, zugFinden} from '../lib/rueckfrage.js';
-import {korrekturQuelle} from '../lib/woanders.js';
+import {korrekturQuelle, korrekturPlan} from '../lib/woanders.js';
 import {entschaedigung} from '../lib/entschaedigung.js';
 import {ausSuche, verbindungAusSuche, pruefeVerbindung, anhaengen, entfernen, ohneLetzteMeile, danachSuchen, zusammen, zielAusFormular} from '../lib/anhaengen.js';
 import {gebuchtFortfuehren, weiterWaehlen} from '../lib/gebucht.js';
-import {z, H, C_ORT, leg, busLeg, reise, reiseBus, laeufeBus, jetzt} from './fixtures.js';
+import {haltestellen} from '../lib/meile.js';
+import {z, H, C_ORT, halt, leg, busLeg, reise, reiseBus, laeufeBus, jetzt} from './fixtures.js';
 
 const naechste = (ab = 157, an = 170) => ({abschnitte: [busLeg('Bus 914', 'b2', 'K', ab, 'L', an)]});
 const planBus = () => ({abschnitte: [busLeg('Bus 932', 'b1', 'K', 137, 'L', 150)]});
@@ -65,7 +66,7 @@ test('Fußweg am Ende zählt zur Ankunft, im Plan und in der Alternative; übern
 	const zuFuss = {abschnitte: [busLeg('Bus 913', 'b3', 'K', 145, 'S', 155, 4, {fussDanachMin: 9})]};
 	const l = lage(15, {s: suchen(zuFuss)});
 	assert.equal(l.ankunft.erwartet, z(164));
-	assert.equal(alternativeZeilen(l.alternativen[0], l).fuss, ', dann 9 min zu Fuß');
+	assert.equal(alternativeZeilen(l.alternativen[0], l).fuss, ' bis Bahnhof S, dann 9 min zu Fuß');
 	const r = reiseBus({abschnitte: uebernehmen(reiseBus(), l, l.alternativen[0])});
 	assert.deepEqual(r.abschnitte.map((a) => a.zug), ['ICE 1', 'Bus 913']);
 	assert.equal(r.abschnitte[1].fussDanachMin, 9);
@@ -137,7 +138,7 @@ test('Texte des Umstiegs und der Empfehlung nennen den Fußweg', () => {
 	assert.equal(empfehlung(berechneUm(60, 8)).text, 'Bis Bahnhof C sitzen bleiben, dann zügig in Bus 932. 5 min, dazu 4 min zu Fuß.');
 	assert.equal(empfehlung(berechneUm(60, 12)).text, 'In Bahnhof C zügig zum Bus 932. 1 min zum Umsteigen, dazu 4 min zu Fuß.');
 	assert.match(empfehlung(berechneUm(60, 15)).text, /^In Bahnhof C zum Bus 932 gehen\. Ist er weg: Bus 914 um /);
-	assert.equal(fahrtenZeile([{zug: 'RE 1'}, {zug: 'Bus 913', fussDanachMin: 9}]), 'RE 1, dann Bus 913, dann 9 min zu Fuß');
+	assert.equal(fahrtenZeile([{zug: 'RE 1'}, {zug: 'Bus 913', nach: 'Schubartstr.', fussDanachMin: 9}]), 'RE 1, dann Bus 913 bis Schubartstr., dann 9 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, 4, 'Göppingen'), '13 min Umstieg in Göppingen, dazu 4 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, undefined, 'Göppingen'), '17 min Umstieg in Göppingen');
 });
@@ -318,4 +319,109 @@ test('Suchen hinter dem Ziel: Züge ab der ID, Busse ab den Koordinaten; nach ei
 	assert.equal(n[0].optionen.nurStadt, true);
 	const doppelt = zusammen([[planBus(), naechste()], [planBus()]], 8);
 	assert.deepEqual(doppelt.map((v) => v.abschnitte[0].zug), ['Bus 932', 'Bus 914']);
+});
+
+// ---------- Aus der Schlussprüfung ----------
+
+const zweiBusse = (j, {bus1 = 9, mehr = [{abschnitte: [busLeg('Bus 7', 'b8', 'M', 173, 'X', 185, 2)]}]} = {}) => {
+	const [ice, bus] = reiseBus().abschnitte;
+	const abschnitte = [ice, {...bus, nach: H('M')}, {...bus, zug: 'Bus 7', tripId: 'b7', fussMin: 2, von: H('M'), nach: H('X'), planAb: z(158), planAn: z(170)}];
+	const l = laeufeBus(0, {bus: bus1});
+	l[1].halte[l[1].halte.length - 1] = {...l[1].halte.at(-1), ...H('M')};
+	return berechne({reise: {...reiseBus(), abschnitte, planUrsprung: abschnitte, zielHalt: H('X'), ziel: 'Bahnhof X', ankunft: z(170)},
+		laeufe: [l[0], l[1], {art: 'bus', halte: [halt('M', 158), halt('X', 170)], ausfall: false, echtzeit: true}],
+		suchen: [{halt: H('M'), zeit: z(30), verbindungen: [{abschnitte: [busLeg('Bus 7', 'b7', 'M', 158, 'X', 170, 2)]}, ...mehr]}], bahn: {}, verlauf: [], jetzt: um(j)});
+};
+
+test('zwei Busse: Reißt der Umstieg zum zweiten, zählt der nächste auch, solange man noch im Zug sitzt', () => {
+	for (const j of [30, 145]) {
+		const l = zweiBusse(j);
+		assert.equal(l.ankunft.geplatzt, true);
+		assert.deepEqual(l.ankunft.weiter?.zuege, ['Bus 7'], `Minute ${j}`);
+		assert.equal(l.letzteMeile, undefined);
+	}
+	// Nur gefährdet: Plan B ist da.
+	assert.deepEqual(zweiBusse(30, {bus1: 6}).ankunft.planB?.zuege, ['Bus 7']);
+});
+
+test('der letzte Bus zählt auch, wenn er nur knapp zu schaffen ist; einer mit Luft geht vor', () => {
+	const l = lage(15, {s: suchen(naechste(141, 155))});
+	assert.equal(l.letzteMeile, undefined);
+	assert.deepEqual(l.ankunft.weiter.zuege, ['Bus 914']);
+	assert.equal(l.ankunft.weiter.stufe, 'gefaehrdet');
+	assert.doesNotMatch(empfehlung(l).text, /kein Bus mehr/);
+	// Nur 5 min später am Ziel, aber unsicher: Darauf kann man sich nicht verlassen, das ist eine Meldung wert.
+	assert.equal(l.ankunft.weiter.abweichungMin, 5);
+	assert.deepEqual(schluessel(l), ['nicht_erreichbar:Bahnhof C']);
+	assert.equal(lage(15, {s: suchen(naechste(141, 155), naechste(157, 170))}).ankunft.weiter.ankunft, z(170));
+	assert.ok(lage(15, {s: suchen(naechste(138, 151))}).letzteMeile, 'nicht zu schaffen: keiner mehr');
+});
+
+test('Rückfrage: Der nächste Bus derselben Linie verdeckt die Frage nach dem verpassten nicht', () => {
+	const s = suchen({abschnitte: [busLeg('Bus 932', 'b2', 'K', 157, 'L', 170)]}, {abschnitte: [busLeg('Bus 932', 'b3', 'K', 187, 'L', 200)]});
+	let fragen = {}, letzte;
+	for (const j of [140, 145, 150, 155, 158, 162]) {
+		letzte = lage(18, {s, jetzt: um(j), r: reiseBus({zustand: {fragen}})});
+		fragen = fragenMerken(fragen, letzte, um(j));
+	}
+	assert.equal(letzte.frage?.text, 'Sitzt du im Bus 932?');
+	assert.equal(letzte.frage.ab, z(157));
+});
+
+test('fällt auch der nächste Bus derselben Linie aus, ist das eine neue Meldung', () => {
+	const s = suchen({abschnitte: [busLeg('Bus 932', 'b2', 'K', 157, 'L', 170)]}, {abschnitte: [busLeg('Bus 932', 'b3', 'K', 187, 'L', 200)]});
+	const l1 = lage(0, {bus: {ausfall: true}, s, jetzt: um(130)}), m1 = meldungen(l1);
+	const r = reiseBus({abschnitte: uebernehmen(reiseBus(), l1, l1.alternativen[0])});
+	const l2 = lage(0, {s, jetzt: um(140), r, l: [laeufeBus(0)[0], {art: 'bus', halte: [halt('K', 157), halt('L', 170)], ausfall: true, echtzeit: true}]});
+	assert.deepEqual(schluessel(l2, m1.gemeldet), [`ausfall:Bus 932@${z(157)}`]);
+});
+
+test('„Am Bahnhof“ an der Haltestelle, an der der geplante Bus abfährt: Der Bus steht in der Liste', async () => {
+	const messen = async (fn) => ({ok: true, daten: await fn(new AbortController().signal)});
+	const zug = {abschnitte: [{...leg('MEX 16', 'm1', false, 'C', 160, 'Q', 165), fussMin: 4, fussDanachMin: 14}]};
+	const q = korrekturQuelle({messen, suchenZaehlen: async () => {}, verbindungen: async () => [planBus(), zug]}, H('L'),
+		{meile: {uebergabe: C_ORT, halte: [C_ORT], haltestellen: haltestellen(reiseBus())}});
+	const v = await q.verbindungen(H('K').id, 0, {halt: H('K'), sonstAlle: true});
+	assert.deepEqual(v.map((x) => x.abschnitte[0].zug), ['Bus 932', 'MEX 16']);
+});
+
+test('„Am Bahnhof“ mit Fußweg zum Bus: Gewartet und gesucht wird weiter am Bahnhof, der Weg zählt ab der Eingabe', () => {
+	const r0 = reiseBus(), l0 = lage(15, {jetzt: um(140)});
+	const neu = {...r0.abschnitte[1], tripId: 'b2', zug: 'Bus 914', planAb: z(157), planAn: z(170)};
+	const abschnitte = korrekturPlan(r0, l0, [neu], {...H('C'), seit: z(140)});
+	assert.equal(abschnitte.at(-1).wartet.name, 'Bahnhof C');
+	const laeufe = [laeufeBus(15)[0], {art: 'bus', halte: [halt('K', 157), halt('L', 170)], ausfall: false, echtzeit: true}].slice(-abschnitte.length);
+	const [ort] = planLage({...r0, abschnitte}, laeufe, um(150)).orte;
+	assert.deepEqual([ort.halt.name, ort.seit], ['Bahnhof C', z(140)]);
+	assert.equal('wartet' in korrekturPlan(r0, l0, [{...neu, fussMin: undefined}], {...H('C'), seit: z(140)}).at(-1), false);
+});
+
+test('hält ein Bus zweimal an derselben Haltestelle, gilt die geplante Durchfahrt', () => {
+	const lauf = {echtzeit: true, halte: [halt('R', 110), halt('S', 120), {...halt('R', 135), ab: z(139)}, halt('S', 150)]};
+	const a = {zug: 'Bus 933', art: 'bus', von: H('R'), nach: H('S'), planAb: z(137), planAn: z(150)};
+	assert.deepEqual(stellenImLauf(lauf.halte, a), {iAb: 2, iAn: 3});
+	const p = abschnittLage(a, lauf, jetzt);
+	assert.deepEqual([p.ab, p.an], [z(139), z(150)]);
+	assert.deepEqual(stellenImLauf(lauf.halte, {...a, planAb: z(1), planAn: z(2)}), {iAb: 0, iAn: 1}, 'ohne passende Zeit die erste');
+	assert.deepEqual(stellenImLauf(lauf.halte, {...a, von: H('Q')}).iAb, -1);
+});
+
+test('der Fußweg im Detail gehört zum kleinsten Puffer, auch vor dem zweiten Fahrzeug', () => {
+	const s = [{halt: H('B'), zeit: z(30), verbindungen: [{abschnitte: [leg('RE 4', 'r4', false, 'B', 70, 'C', 95), busLeg('Bus 911', 'b9', 'K', 104, 'L', 118)]}]}];
+	const l = lage(0, {s});
+	assert.match(alternativeZeilen(l.alternativen[0], l).details, /^5 min Puffer, dazu 4 min zu Fuß/);
+});
+
+test('„Nur bis …“ nur, wenn der Plan über den Übergabebahnhof führt', () => {
+	const zuFuss = {...reiseBus().abschnitte[0], nach: H('Q'), fussDanachMin: 14};
+	const r = reiseBus({abschnitte: [zuFuss]});
+	const l = berechne({reise: r, laeufe: [{...laeufeBus(0)[0], ausfall: true}], suchen: [{halt: H('Q'), zeit: z(30), verbindungen: []}], bahn: {}, verlauf: [], jetzt});
+	assert.equal(ohneLetzteMeile(r), null);
+	assert.equal(nurBisBahnhof({...l, letzteMeile: l.letzteMeile ?? {bahnhof: null}}), null);
+});
+
+test('Koordinaten aus dem Formular nur, wenn es sie gibt', () => {
+	assert.equal(zielAusFormular({id: 'a', name: 'x', ort: '999,999'}).ort, undefined);
+	assert.equal(verbindungAusSuche([roh({vonOrt: '91,9'})])[0].von.ort, undefined);
+	assert.equal(verbindungAusSuche([roh({vonOrt: '48.7,-9.65'})])[0].von.ort, '48.7,-9.65');
 });

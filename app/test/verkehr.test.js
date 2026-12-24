@@ -25,6 +25,10 @@ test('Wörter folgen aus dem Namen', () => {
 	assert.equal(woerter('RE 4').im, 'im RE 4');
 	assert.deepEqual(['Bus 1', 'U-Bahn 4', 'ICE 1', 'S 1', null].map((n) => woerter(n).wort), ['Bus', 'Bahn', 'Zug', 'Zug', 'Zug']);
 	assert.equal(artText({art: 'ubahn', zug: 'U6'}), 'U-Bahn');
+	assert.equal(artText({art: 'bus', zug: 'Stadtbus 4'}), '');
+	assert.equal(nameMitArt('Tram 4', 'tram'), 'Straßenbahn 4');
+	assert.equal(nameMitArt('Stadtbus 4', 'bus'), 'Stadtbus 4');
+	assert.equal(woerter('MetroBus 5').wort, 'Bus');
 	assert.equal(artText({art: 'bus', zug: 'Bus 932'}), '', 'steht schon im Namen');
 	assert.equal(artText({fern: true}), 'Fernzug');
 	assert.equal(artText({}), 'Regionalzug');

@@ -41,6 +41,8 @@ export function meileErlaubt(abschnitte, {start, uebergabe: ort, aufMeile = fals
 // Wo man auf Abschnitt i wartet. Führt ein Fußweg dorthin, ist es der Ausstieg davor: Ab dort zählt der Weg.
 export function wartetIn(abschnitte, i) {
 	const a = abschnitte[i];
+	// „Ich bin woanders“ am Bahnhof, und der Bus fährt ein Stück entfernt ab: Gewartet wird am genannten Bahnhof.
+	if (a.korrektur && a.wartet) return {id: a.wartet.id, name: a.wartet.name};
 	return i > 0 && !a.korrektur && (istStadt(a) || a.fussMin > 0) ? abschnitte[i - 1].nach : a.von;
 }
 
@@ -48,12 +50,23 @@ export function wartetIn(abschnitte, i) {
 // halte: alle Halte mit ort, die gerade bekannt sind (Zugläufe, gespeicherter Plan).
 export const suchStart = (halt, halte) => (halte ?? []).find((h) => h?.ort && gleicherHalt(h, halt))?.ort ?? halt.id;
 
+// Die Haltestellen, an denen man auf dieser Reise in Bus, Straßenbahn oder U-Bahn ein- oder aussteigt.
+export const haltestellen = (reise) => [reise?.abschnitte, reise?.planUrsprung].flatMap((a) => a ?? []).filter(istStadt).flatMap((a) => [a.von, a.nach]);
+
 // Der Start einer Suche auf einer Reise mit letzter Meile: Koordinaten nur, wo ein Bus der erste Abschnitt sein darf (am
 // Übergabebahnhof und dahinter). Sonst die Halt-ID wie bei jeder Zugreise: Ab Koordinaten rechnet die Auskunft auch vor
 // einem Zug einen Fußweg und ließe die nächsten Minuten aus.
 export function suchOrt(halt, reise, laeufe) {
-	const meile = [reise.abschnitte, reise.planUrsprung].flatMap((a) => a ?? []).filter(istStadt).flatMap((a) => [a.von, a.nach]);
-	return [uebergabe(reise), ...meile].some((h) => gleicherHalt(h, halt)) ? suchStart(halt, halteVon(reise, laeufe)) : halt.id;
+	return [uebergabe(reise), ...haltestellen(reise)].some((h) => gleicherHalt(h, halt)) ? suchStart(halt, halteVon(reise, laeufe)) : halt.id;
+}
+
+// Die Züge vor der letzten Meile, der letzte ohne den Fußweg danach.
+export function zugteil(abschnitte) {
+	const i = abschnitte.findIndex(istStadt);
+	const zuege = i < 0 ? abschnitte : abschnitte.slice(0, i);
+	if (!zuege.at(-1)?.fussDanachMin) return zuege;
+	const {fussDanachMin, ...letzter} = zuege.at(-1);
+	return [...zuege.slice(0, -1), letzter];
 }
 
 // Alle Halte einer Reise und ihrer Zugläufe, für suchStart.

@@ -239,9 +239,9 @@ async function mitFahrt(quelle, reise, lage, fahrt, halt, lauf) {
 // die Quelle lieferte, nie die Eingabe. Eine offene Rückfrage gilt als beantwortet. Bleibt im Zeitrahmen ab start keine
 // Zeit mehr für die zweite Runde, wird nicht gespeichert. Rückgabe: null, wenn gespeichert; sonst der Zustand fürs Blatt,
 // 'fehler' (keine Zeit) oder 'geaendert' (die Reise hat sich seit der frischen Lage geändert).
-async function korrigieren(id, reise, lage, neue, vermerk, start) {
+async function korrigieren(id, reise, lage, neue, vermerk, start, wartet = null) {
 	if (!korrekturZeit({start, jetzt: Date.now()}).speichernErlaubt) return 'fehler';
-	const abschnitte = korrekturPlan(reise, lage, neue);
+	const abschnitte = korrekturPlan(reise, lage, neue, wartet);
 	const zustand = {...reise.zustand, suchen: {}, verfolgt: weiterverfolgen(reise, lage)};
 	const daten = {...datenVon(reise), abschnitte, planUrsprung: gebuchteZuege(reise)};
 	if (await reiseAendern(id, {daten, zustand}, {nurFassung: reise.fassung}) == null) return 'geaendert';
@@ -345,11 +345,13 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 		const passt = (x) => Boolean(x) && verbindungKennung(x) === kennung;
 		const v = passt(gefunden[n]) ? gefunden[n] : gefunden.find(passt);
 		if (!v) return 'weg';
-		return {neue: v.abschnitte.map(neuerAbschnitt), vermerk: {art: 'bahnhof', halt: v.abschnitte[0].von}};
+		return {neue: v.abschnitte.map(neuerAbschnitt), vermerk: {art: 'bahnhof', halt: v.abschnitte[0].von},
+			// Fährt der Bus ein Stück entfernt ab, wartet man weiter hier: Der Weg zählt ab jetzt.
+			wartet: halt.name ? {id: halt.id, name: halt.name, seit: new Date(jetzt).toISOString()} : null};
 	});
 	// 'weg': die Liste neu.
 	if (typeof ergebnis === 'string') zurueck(start, id, ort, ergebnis === 'fehler' ? 'fehler' : null);
-	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
+	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start, ergebnis.wartet);
 	if (nicht) zurueck(start, id, ort, nicht);
 	weiter(`/reise/${id}`);
 }
@@ -361,7 +363,7 @@ export async function antwortAendernAktion(id, schluessel) {
 	const {fragen, antworten} = reise?.zustand ?? {};
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	// Eine Seite, die lange offen stand, zeigt „Ändern“ noch, wenn der Zug längst angekommen ist.
-	if (!aenderbar(fragen, antworten, schluessel) || !antwortFenster(fragen[schluessel], lage, Date.now())) redirect(`/reise/${id}`);
+	if (!aenderbar(fragen, antworten, schluessel) || !antwortFenster(schluessel, fragen[schluessel], lage, Date.now())) redirect(`/reise/${id}`);
 
 	await antwortLoeschen(id, schluessel, {fest: fragen[schluessel].art === 'weiter'});
 	await vermerken(id, 'antwort-zurueck', {schluessel, zug: fragen[schluessel].zug});

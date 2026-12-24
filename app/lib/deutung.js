@@ -2,10 +2,10 @@
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
 import {uhr, tag, minuten} from './zeit.js';
-import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz} from './verkehr.js';
+import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz, bisHalt} from './verkehr.js';
 import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
-import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
+import {optionInLage, aenderbar, antwortFenster, gefragteFahrt} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
 
@@ -79,12 +79,11 @@ export const ohneBeantworteteFrage = (lage, antworten) =>
 export function antwortZeile(zustand, lage) {
 	if (lage.frage) return null;
 	const {fragen, antworten} = zustand ?? {};
-	const imPlan = (f) => lage.plan.find((p) => p.zug === f.zug);
-	const ab = (f) => new Date(imPlan(f)?.ab ?? f.ab).getTime();
+	const ab = (k, f) => new Date(gefragteFahrt(lage.plan, k, f)?.ab ?? f.ab).getTime();
 	const [schluessel, f] = Object.entries(fragen ?? {})
-		.filter(([k, f]) => antworten?.[k] && antwortFenster(f, lage, ms(lage.zeit))
-			&& !(f.art === 'weiter' && antworten[k] === 'ja' && !imPlan(f)))
-		.sort((a, b) => ab(b[1]) - ab(a[1]))[0] ?? [];
+		.filter(([k, f]) => antworten?.[k] && antwortFenster(k, f, lage, ms(lage.zeit))
+			&& !(f.art === 'weiter' && antworten[k] === 'ja' && !gefragteFahrt(lage.plan, k, f)))
+		.sort((a, b) => ab(...b) - ab(...a))[0] ?? [];
 	if (!f) return null;
 	const text = antworten[schluessel] === 'ja' ? `Du sitzt ${woerter(f.zug).im}.` : `Du bist nicht ${woerter(f.zug).im}.`;
 	return {schluessel, text, aendern: aenderbar(fragen, antworten, schluessel)};
@@ -155,7 +154,7 @@ export function woandersVerbindungZeilen(v, e, lage, ziel) {
 		an: `an ${ziel} ${uhr(ankunft)}`,
 		versatzMin: lage?.ankunft?.plan ? minuten(ankunft, lage.ankunft.plan) : null,
 		umstiege: `${umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`}${zurHaltestelle}`,
-		...(letzter.fussDanachMin > 0 ? {fuss: dannFuss(letzter)} : {}),
+		...(letzter.fussDanachMin > 0 ? {fuss: bisHalt(letzter)} : {}),
 		grund: e.erlaubt ? e.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${e.vermerk}`,
 		pille: e.erlaubt ? null : {text: 'nicht erlaubt', farbe: 'unbekannt'},
 		knopf: e.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
@@ -192,7 +191,7 @@ export function zugFehltZeile(lage, zug) {
 }
 
 // Unter „Danach anhängen“: die Fahrten einer Verbindung in einer Zeile und der Umstieg, mit den Fußwegen.
-export const fahrtenZeile = (abschnitte) => `${abschnitte.map((a) => a.zug).join(', dann ')}${dannFuss(abschnitte.at(-1))}`;
+export const fahrtenZeile = (abschnitte) => `${abschnitte.map((a) => a.zug).join(', dann ')}${bisHalt(abschnitte.at(-1))}`;
 export const umstiegBeimAnhaengen = (min, fussMin, ort) => `${min - (fussMin ?? 0)} min Umstieg in ${ort}${dazuFuss(fussMin)}`;
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
@@ -270,7 +269,7 @@ const keinBusMehr = (lage) => satz(`Heute fährt ${lage.letzteMeile.kein} mehr b
 // oft noch Züge. Nicht, wenn man schon im Bus sitzt oder saß.
 export function nurBisBahnhof(lage) {
 	const m = lage.letzteMeile;
-	if (!m || (lage.plan ?? []).slice(0, (lage.aktuell ?? 0) + 1).some((p) => istStadt(p) && p.status !== 'kommt')) return null;
+	if (!m?.bahnhof || (lage.plan ?? []).slice(0, (lage.aktuell ?? 0) + 1).some((p) => istStadt(p) && p.status !== 'kommt')) return null;
 	return `Nur bis ${m.bahnhof} planen`;
 }
 
@@ -435,7 +434,7 @@ export function alternativeZeilen(o, lage) {
 	const stufe = stufeVon(o);
 	const stufenWort = STUFE_PILLE[stufe] ?? stufe;
 	const details = [
-		`${o.pufferMin} min Puffer${dazuFuss(o.abschnitte?.[0]?.fussMin)}`,
+		`${o.pufferMin} min Puffer${dazuFuss(o.pufferFussMin)}`,
 		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
 		o.folge && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
 		o.letzte && stufeVon(o) !== 'sicher' && 'letzte gefundene Verbindung heute',
@@ -449,7 +448,7 @@ export function alternativeZeilen(o, lage) {
 		ausstieg: o.erlaubt ? null : `Aussteigen in ${o.ausstieg.name}`,
 		an: `an ${lage.reiseziel ?? lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
 		// Der Weg von der letzten Haltestelle zum Ziel, hinter den Fahrten.
-		fuss: dannFuss(o.abschnitte?.at(-1)),
+		fuss: bisHalt(o.abschnitte?.at(-1)),
 		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
 		details,
 		// seit: Man steht schon an diesem Bahnhof.

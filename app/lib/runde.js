@@ -3,7 +3,7 @@
 import {meldungen} from './melden.js';
 import {senden} from './push.js';
 import {messen, abrufeNehmen, zuglauf, verbindungen, tafel, hatBahnZugang, dhid, zugnummern, gleicherHalt} from './quellen.js';
-import {berechne, planLage, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
+import {berechne, planLage, stellenImLauf, bahnEinarbeiten, kommendeHalte, letzteBahnVersp, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS, SAFETY_NET_VORLAUF_MIN, tafelStarts, tafelAufVerbindungen, gebuchtLage, gleicheFahrt, abweichungVomGebuchten} from './lage.js';
 import {fragenMerken, annahme} from './rueckfrage.js';
 import {fahrtFinden} from './anlegen.js';
 import {istStadt} from './verkehr.js';
@@ -78,7 +78,9 @@ async function verfolgen(eintrag, jetzt) {
 	if (eintrag.angekommen) return eintrag;
 	const r = await messen((signal) => zuglauf(eintrag.tripId, signal));
 	if (!r.ok) return eintrag;
-	const h = r.daten.halte.find((x) => gleicherHalt(x, eintrag.ausstieg ?? eintrag.ziel));
+	// Hält ein Bus dort zweimal, zählt der Halt, der der zuletzt bekannten Ankunft am nächsten liegt.
+	const abstand = (x) => Math.abs(new Date(x.an ?? x.planAn ?? 0) - new Date(eintrag.ankunft));
+	const h = r.daten.halte.filter((x) => gleicherHalt(x, eintrag.ausstieg ?? eintrag.ziel)).sort((a, b) => abstand(a) - abstand(b))[0];
 	const an = h ? mitFuss(h.an ?? h.planAn, eintrag.fussDanachMin) ?? eintrag.ankunft : eintrag.ankunft;
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
@@ -337,7 +339,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 				const lauf = r.daten;
 				const bekannt = [...(zwischen[j] ?? []).map((z) => ({halt: zuglaeufe[j]?.halte[z.index], eintrag: z.eintrag})),
 					...(ankuenfte[j] ? [{halt: reise.abschnitte[j].nach, eintrag: ankuenfte[j]}] : [])];
-				gZw[k] = bekannt.map((b) => ({index: lauf.halte.findIndex((h) => b.halt && gleicherHalt(h, b.halt)), eintrag: b.eintrag}))
+				gZw[k] = bekannt.map((b) => ({index: b.halt ? stellenImLauf(lauf.halte, {nach: b.halt, planAn: b.halt.planAn}).iAn : -1, eintrag: b.eintrag}))
 					.filter((b) => b.index >= 0);
 			}
 			return {...r.daten, zeit: new Date().toISOString()};

@@ -4,7 +4,7 @@
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, mitFuss, stundeOrt, tagOrt} from './zeit.js';
 import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht, satz} from './verkehr.js';
-import {mitBus, uebergabe, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
+import {mitBus, uebergabe, zugteil, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
 import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
@@ -47,11 +47,21 @@ const ms = (iso) => new Date(iso).getTime();
 // „Ich bin woanders“: Der Abschnitt beginnt dort, wo man laut eigener Korrektur ist. Zu ihm gibt es keinen Umstieg.
 const korrigiert = (reise, i) => Boolean(reise.abschnitte[i]?.korrektur);
 
+// Ein- und Ausstieg im Zuglauf (Indizes, -1: nicht darin). Eine Buslinie hält oft zweimal an derselben Haltestelle oder an
+// zweien mit demselben Namen: Es gilt die mit der geplanten Zeit, sonst die erste.
+export function stellenImLauf(halte, a) {
+	const stelle = (halt, feld, zeit, ab) => {
+		const passend = halte.flatMap((h, i) => i >= ab && gleicherHalt(h, halt) ? [i] : []);
+		return passend.find((i) => zeit && halte[i][feld] && ms(halte[i][feld]) === ms(zeit)) ?? passend[0] ?? -1;
+	};
+	const iAb = stelle(a.von, 'planAb', a.planAb, 0);
+	return {iAb, iAn: stelle(a.nach, 'planAn', a.planAn, iAb + 1)};
+}
+
 // Ein Abschnitt des Plans mit den aktuellen Zeiten aus dem Zuglauf. Auch für das Weiterkommen im Rückblick (gebucht.js).
 export function abschnittLage(a, lauf, jetzt, drin = false) {
 	const halte = lauf?.halte ?? [];
-	const iAb = halte.findIndex((h) => gleicherHalt(h, a.von));
-	const iAn = halte.findIndex((h, i) => i > iAb && gleicherHalt(h, a.nach));
+	const {iAb, iAn} = stellenImLauf(halte, a);
 	const abH = halte[iAb], anH = halte[iAn];
 	const ab = abH?.ab ?? abH?.planAb ?? a.planAb;
 	const an = anH?.an ?? anH?.planAn ?? a.planAn;
@@ -159,6 +169,7 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 		puffer.push(zuSpaet(ab, an) ? Math.min(-1, m) : m);
 	}
 	const kleinster = Math.min(...puffer);
+	const fussDort = v.abschnitte[puffer.indexOf(kleinster)].fussMin;
 	return {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,
 		ausstieg: {id: sucheHalt.id, name: sucheHalt.name},
@@ -174,6 +185,8 @@ function option(v, sucheHalt, eigenAn, namen, seit = null) {
 		// Laut Fahrplan schon weg, dank Verspätung erreichbar: um wie viele Minuten.
 		dankVerspaetungMin: ms(erster.planAb) < ms(da) && ms(erster.ab) >= ms(da) ? minuten(erster.ab, erster.planAb) : null,
 		pufferMin: kleinster,
+		// Der Fußweg an dem Umstieg mit dem kleinsten Puffer, für „dazu 4 min zu Fuß“.
+		...(fussDort > 0 ? {pufferFussMin: fussDort} : {}),
 		ersterPufferMin: puffer[0],
 		abfahrtInMin: minuten(erster.ab, da),
 		ampel: ampel(kleinster),
@@ -237,8 +250,7 @@ export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte =
 	return laeufe.map((lauf, i) => {
 		const ab = abfahrten[i], an = ankuenfte[i], zw = [].concat(zwischen[i] ?? []);
 		if (!lauf) return ab?.ausfall ? {halte: [], ausfall: true, echtzeit: false} : lauf;
-		const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitte[i].von));
-		const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitte[i].nach));
+		const {iAb, iAn} = stellenImLauf(lauf.halte, abschnitte[i]);
 		if (ab?.ausfall && iAb < 0) return {...lauf, ausfall: true};
 		const hatEchtzeit = (h) => h.echtzeit ?? Boolean(lauf.echtzeit);
 		const prognose = (e) => e && !e.ausfall && e.zeit && e.zeitArt !== 'SCHEDULE';
@@ -295,8 +307,7 @@ function zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit) {
 // und ein verspäteter Zug schiene an seinen Halten schon vorbei.
 export function kommendeHalte(abschnitt, lauf, jetzt = Date.now(), verspMs = 0) {
 	if (!lauf) return [];
-	const iAb = lauf.halte.findIndex((h) => gleicherHalt(h, abschnitt.von));
-	const iAn = lauf.halte.findIndex((h, j) => j > iAb && gleicherHalt(h, abschnitt.nach));
+	const {iAb, iAn} = stellenImLauf(lauf.halte, abschnitt);
 	if (iAb < 0 || iAn < 0) return [];
 	const erwartet = (ist, plan) => Math.max(ms(ist ?? plan), ms(plan) + verspMs);
 	const abH = lauf.halte[iAb];
@@ -418,7 +429,8 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 			const unterwegs = iAktuell > 0 && ms(plan[iAktuell - 1].an) > jetzt;
 			const da = unterwegs ? plan[iAktuell - 1].an : nun;
 			// Nach einer Korrektur ist man hier, die Ankunft des Zugs davor war an einem anderen Bahnhof.
-			orte.push({halt: wartetIn(reise.abschnitte, iAktuell), an: da, steht: true, seit: iAktuell > 0 && !unterwegs && !korrigiert(reise, iAktuell) ? plan[iAktuell - 1].an : null});
+			orte.push({halt: wartetIn(reise.abschnitte, iAktuell), an: da, steht: true, 
+				seit: iAktuell > 0 && !unterwegs && !korrigiert(reise, iAktuell) ? plan[iAktuell - 1].an : reise.abschnitte[iAktuell].wartet?.seit ?? null});
 		}
 		if (aktuell.status === 'fertig') orte.push({halt: aktuell.nach, an: nun, steht: true, seit: aktuell.an});
 		for (const h of aktuell.kommende) {
@@ -477,7 +489,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const eigeneAnkunft = (halt) => orte.find((o) => gleicherHalt(o.halt, halt))?.an ?? null;
 
 	// Auf der letzten Meile gelten Busse nur ab dem Übergabebahnhof (meile.js).
-	const meile = mitBus(reise) ? {uebergabe: uebergabe(reise), aufMeile: istStadt(aktuell)} : null;
+	const meile = mitBus(reise) ? {uebergabe: uebergabe(reise)} : null;
 
 	// Alle brauchbaren Optionen aus den Suchen.
 	const optionen = [];
@@ -491,7 +503,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		const istUmstieg = gleicherHalt(s.halt, ankommend.nach);
 		const amStart = Boolean(ort.steht) && aktuell.status === 'kommt';
 		const restPlan = folge(plan.slice(amStart ? iAktuell : iBasis + 1));
-		const gueltig = meile ? s.verbindungen.filter((v) => v.abschnitte.length && meileErlaubt(v.abschnitte, {start: s.halt, ...meile})) : s.verbindungen;
+		// Man sitzt im Bus oder kommt mit einem an: Dann geht es an jeder Haltestelle weiter.
+		const aufMeile = istStadt(aktuell) || istStadt(ankommend);
+		const gueltig = meile ? s.verbindungen.filter((v) => v.abschnitte.length && meileErlaubt(v.abschnitte, {start: s.halt, ...meile, aufMeile})) : s.verbindungen;
 		for (const v of gueltig) {
 			if (!v.abschnitte.length || v.abschnitte.some((a) => a.ausfall || istFlix(a.zug))) continue;
 			// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
@@ -540,9 +554,14 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const neinGesagt = (o) => reise.zustand?.antworten?.[frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb)] === 'nein';
 	// Der Umstieg in den ersten Zug muss mindestens knapp sein. Steht man schon am Bahnhof, zählt er ab der eigenen
 	// Ankunft dort; dann reicht, dass der Zug noch nicht weg ist.
-	const kandidaten = !weiterBei ? [] : optionen
-		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.ersterPufferMin >= KNAPP_AB_MIN && o.abfahrtInMin >= 0 && !neinGesagt(o))
+	const dort = !weiterBei ? [] : optionen
+		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.abfahrtInMin >= 0 && !neinGesagt(o))
 		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
+	const bequem = dort.filter((o) => o.ersterPufferMin >= KNAPP_AB_MIN);
+	// Der letzte Bus des Tages zählt auch, wenn er nur knapp zu schaffen ist: „Heute fährt keiner mehr“ wäre falsch.
+	const heute = (o) => betriebstag(o.ankunft) <= betriebstag(reise.ankunft);
+	const letzteKnapp = meile && geplatzt && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0) : [];
+	const kandidaten = letzteKnapp.length ? letzteKnapp : bequem;
 
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
 	const ticket = reise.ticket;
@@ -681,7 +700,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		return {
 			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, seit: o.seit, abschnitte: o.abschnitte,
 			ankunft: o.ankunft, gewinnMin: erwartet ? minuten(erwartet, o.ankunft) : null,
-			pufferMin: o.pufferMin, ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
+			pufferMin: o.pufferMin, ...(o.pufferFussMin ? {pufferFussMin: o.pufferFussMin} : {}), ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
 			zusatzUmstiege: Math.max(0, umstiegeOption - umstiegePlan),
 			erlaubt: recht.erlaubt, vermerk: recht.vermerk,
 			// Was ein verpasster Anschluss kostet. Ohne spätere Verbindung am selben Tag: letzte Verbindung.
@@ -725,7 +744,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const zugKommtHeute = besteWeiter && zugAn(besteWeiter) && betriebstag(zugAn(besteWeiter)) <= betriebstag(rechteAnkunft.plan);
 	const letzteMeile = !heuteNicht ? null : {
 		kein: nurBusGerissen || zugKommtHeute ? keinMehr(reise.planUrsprung?.some(istStadt) ? reise.planUrsprung : reise.abschnitte) : null,
-		ziel: zielHalt.name, bahnhof: meile.uebergabe.name,
+		ziel: zielHalt.name,
+		// Nur, wenn der Plan über ihn führt: Sonst lässt sich die Reise nicht dorthin kürzen (ohneLetzteMeile).
+		bahnhof: gleicherHalt(zugteil(reise.abschnitte).at(-1)?.nach, meile.uebergabe) ? meile.uebergabe.name : null,
 	};
 
 	const stand = [...(laeufe || []).map((l) => l?.zeit), ...(suchen || []).map((s) => s.zeit)].filter(Boolean).sort()[0] ?? null;
@@ -785,7 +806,7 @@ export function uebernehmen(reise, lage, alternative) {
 		return rest;
 	});
 	// Ab dem korrigierten Startbahnhof: Auch der neue erste Zug hat keinen Umstieg vom Zug davor.
-	if (amStart && aktuell.korrektur) neu[0].korrektur = true;
+	if (amStart && aktuell.korrektur) Object.assign(neu[0], {korrektur: true}, aktuell.wartet && {wartet: aktuell.wartet});
 	// Weiterfahrt ab einem späteren Umstieg, an dem der Plan reißt: Der Plan bleibt bis dorthin.
 	const k = reise.abschnitte.findIndex((a, j) => j > i && gleicherHalt(reise.abschnitte[j - 1].nach, alternative.ausstieg));
 	if (!amStart && k > i && !lage.kommende.some((h) => gleicherHalt(h, alternative.ausstieg))) return [...ohneWegDanach(reise.abschnitte.slice(0, k)), ...neu];

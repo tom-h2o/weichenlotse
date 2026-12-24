@@ -6,12 +6,16 @@ import {PRUEFEN_TEXT, PRUEFEN_PUSH} from './lage.js';
 import {istStadt, woerter} from './verkehr.js';
 
 // Ein Bus (Straßenbahn, U-Bahn) ist eine Meldung nur wert, wenn man mit der nächsten Möglichkeit mindestens so viel
-// später ankommt als geplant, oder wenn keine mehr fährt. In der App steht es immer.
+// später ankommt als geplant, wenn auch sie gefährdet ist (der letzte Bus, gerade noch zu schaffen) oder wenn keine mehr
+// fährt. In der App steht es immer.
 export const BUS_MELDEN_AB_MIN = 10;
 function busZaehlt(lage) {
 	const naechste = lage.ankunft?.geplatzt ? lage.ankunft.weiter : lage.ankunft?.planB;
-	return !naechste || naechste.abweichungMin == null || naechste.abweichungMin >= BUS_MELDEN_AB_MIN;
+	return !naechste || naechste.abweichungMin == null || naechste.abweichungMin >= BUS_MELDEN_AB_MIN || naechste.stufe === 'gefaehrdet';
 }
+
+// Ein Bus trägt nur seine Linie im Namen: Fällt der nächste derselben Linie auch aus, ist das eine neue Meldung.
+const kennung = (p) => istStadt(p) ? `${p.zug}@${p.planAb}` : p.zug;
 
 // Liefert die neuen Meldungen und die fortgeschriebene Liste der schon gemeldeten Schlüssel.
 export function meldungen(lage, gemeldet = []) {
@@ -54,9 +58,9 @@ export function meldungen(lage, gemeldet = []) {
 	const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
 	let ereignis = false;
 	if (!amGefragten) {
-		if (hier?.ausfall && !hier.haltFehlt && !still(hier)) { ereignis = true; melde(`ausfall:${hier.zug}`, titel, ratText); }
+		if (hier?.ausfall && !hier.haltFehlt && !still(hier)) { ereignis = true; melde(`ausfall:${kennung(hier)}`, titel, ratText); }
 		if (lage.verpasst && !still(verpassterZug)) { ereignis = true; melde(`verpasst:${lage.verpasst.bahnhof}`, titel, ratText); }
-		if (fehlt && !still(fehlt)) { ereignis = true; melde(`haltfehlt:${fehlt.zug}`, titel, ratText); }
+		if (fehlt && !still(fehlt)) { ereignis = true; melde(`haltfehlt:${kennung(fehlt)}`, titel, ratText); }
 	}
 
 	// 2: Umstiege, die ohne Trend gefährdet oder nicht erreichbar sind. Ein Ereignis hat sie schon erklärt.

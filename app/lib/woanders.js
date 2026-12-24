@@ -87,7 +87,8 @@ export function inRichtung(kandidat, lauf, haltOrt, zielOrt) {
 // aktuellen Stelle kommt, fällt weg, auch ein verpasster Anschluss, der inzwischen angekommen ist, und der Zug, in dem
 // man laut App sitzt. Ausnahme: Ein Zug des Plans danach ist genau die gewählte Fahrt. Dann bleibt er, mit Ticket und
 // Einstieg, und endet am Ausstieg der neuen Verbindung.
-export function korrekturPlan(reise, lage, neue) {
+// wartet: {id, name, seit}, wenn man an einem Bahnhof steht und zum ersten Einstieg noch gehen muss.
+export function korrekturPlan(reise, lage, neue, wartet = null) {
 	const k = lage.plan.findLastIndex((p, i) => i <= lage.aktuell && p.status === 'fertig');
 	const davor = reise.abschnitte.slice(0, k + 1);
 	const [erster, ...rest] = neue;
@@ -98,7 +99,7 @@ export function korrekturPlan(reise, lage, neue) {
 		return [...davor, {...fahrt, ...stadtFelder(erster), nach: erster.nach, planAn: erster.planAn, gleisAn: gleicherAusstieg ? drin.gleisAn : null,
 			korrektur: true, gewaehlt: true}, ...rest];
 	}
-	return [...davor, {...erster, korrektur: true, gewaehlt: true}, ...rest];
+	return [...davor, {...erster, korrektur: true, gewaehlt: true, ...(wartet && erster.fussMin > 0 ? {wartet} : {})}, ...rest];
 }
 
 // „Zurück zur gebuchten Verbindung“ anbieten? Ohne Korrektur wie bisher. Nach einer Korrektur nur, wenn der gebuchte Zug,
@@ -347,14 +348,14 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 		zuglauf: (tripId) => holen((signal) => zuglauf(tripId, signal)),
 		haltSuchen: (name) => holen((signal) => haltSuchen(name, signal)),
 		// halt: Man steht dort oder kommt dort an; ohne ihn sucht man die Fahrt, in der man sitzt. Ein Bus zählt nur ab dem
-		// Übergabebahnhof, in der eigenen Fahrt (kein halt) und aus einem Bus heraus (imBus). sonstAlle: Bleibt so nichts
+		// Übergabebahnhof, an den Haltestellen des Plans, in der eigenen Fahrt (kein halt) und aus einem Bus heraus (imBus). sonstAlle: Bleibt so nichts
 		// übrig, zählt jede Verbindung, in der nach dem Bus kein Zug kommt: Besser ein Bus als keine Auskunft.
 		verbindungen: async (vonId, zeit, {halt = null, imBus = false, sonstAlle = false} = {}) => {
 			if (!meile) return holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true);
 			const start = halt ? suchStart(halt, [halt, ...meile.halte]) : vonId;
 			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel}), true))
 				.filter((v) => v.abschnitte.length && nurAmEnde(v.abschnitte));
-			const gueltig = alle.filter((v) => meileErlaubt(v.abschnitte, {start: halt, uebergabe: meile.uebergabe, aufMeile: imBus || !halt}));
+			const gueltig = alle.filter((v) => meileErlaubt(v.abschnitte, {start: halt, uebergabe: meile.uebergabe, aufMeile: imBus || !halt || (meile.haltestellen ?? []).some((h) => gleicherHalt(h, halt))}));
 			return gueltig.length || !sonstAlle ? gueltig : alle;
 		},
 	};

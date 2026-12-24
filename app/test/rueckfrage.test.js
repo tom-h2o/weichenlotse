@@ -315,14 +315,14 @@ test('antwortFenster: solange der Zug im Plan nicht angekommen ist, sonst bis zu
 	const weiter = {art: 'weiter', zug: 'RE 4', ankunft: z(210)};
 	const lage = (status) => ({plan: [{zug: 'RE 2', status}]});
 	const um = (min) => new Date(z(min)).getTime();
-	assert.equal(antwortFenster(umstieg, lage('läuft'), um(150)), true);
-	assert.equal(antwortFenster(umstieg, lage('fertig'), um(150)), false);
-	assert.equal(antwortFenster(umstieg, {plan: []}, um(150)), false);
-	assert.equal(antwortFenster(weiter, lage('läuft'), um(209)), true);
-	assert.equal(antwortFenster(weiter, lage('läuft'), um(210)), false);
-	assert.equal(antwortFenster({...weiter, zug: 'RE 2'}, lage('fertig'), um(150)), false);
-	assert.equal(antwortFenster(umstieg, null, um(150)), false);
-	assert.equal(antwortFenster(undefined, lage('läuft'), um(150)), false);
+	assert.equal(antwortFenster('k', umstieg, lage('läuft'), um(150)), true);
+	assert.equal(antwortFenster('k', umstieg, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster('k', umstieg, {plan: []}, um(150)), false);
+	assert.equal(antwortFenster('k', weiter, lage('läuft'), um(209)), true);
+	assert.equal(antwortFenster('k', weiter, lage('läuft'), um(210)), false);
+	assert.equal(antwortFenster('k', {...weiter, zug: 'RE 2'}, lage('fertig'), um(150)), false);
+	assert.equal(antwortFenster('k', umstieg, null, um(150)), false);
+	assert.equal(antwortFenster('k', undefined, lage('läuft'), um(150)), false);
 });
 
 test('zugSchluessel: ganzer Name, Teil vor der Klammer, Nummer in der Klammer', () => {
