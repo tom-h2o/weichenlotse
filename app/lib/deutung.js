@@ -2,7 +2,7 @@
 // Rein, ohne Netz und Datenbank. Gespeicherte Lagen von vor dem Umbau (ohne Stufe, ohne Weiterfahrt)
 // lassen sich ebenso deuten.
 import {uhr, tag, minuten} from './zeit.js';
-import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen} from './verkehr.js';
+import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz} from './verkehr.js';
 import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster} from './rueckfrage.js';
@@ -150,10 +150,11 @@ export function woandersVerbindungZeilen(v, e, lage, ziel) {
 	const letzter = v.abschnitte.at(-1);
 	const ankunft = ankunftAmZiel(letzter);
 	const umstiege = v.abschnitte.length - 1;
+	const zurHaltestelle = v.abschnitte[0].fussMin > 0 ? ` · ${v.abschnitte[0].fussMin} min zu Fuß bis zum Einstieg` : '';
 	return {
 		an: `an ${ziel} ${uhr(ankunft)}`,
 		versatzMin: lage?.ankunft?.plan ? minuten(ankunft, lage.ankunft.plan) : null,
-		umstiege: umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`,
+		umstiege: `${umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`}${zurHaltestelle}`,
 		...(letzter.fussDanachMin > 0 ? {fuss: dannFuss(letzter)} : {}),
 		grund: e.erlaubt ? e.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${e.vermerk}`,
 		pille: e.erlaubt ? null : {text: 'nicht erlaubt', farbe: 'unbekannt'},
@@ -263,7 +264,7 @@ export const HALT_FEHLT_TITEL = 'Halt';
 export const HALT_FEHLT_TEXT = 'Diesen Halt gibt es im aktuellen Plan nicht mehr.';
 
 // Nach dem letzten Bus des Tages. Fahrgastrechte gibt es dafür nicht, also auch keinen Hinweis darauf.
-const keinBusMehr = (lage) => `Heute fährt ${lage.letzteMeile.kein} mehr bis ${lage.letzteMeile.ziel}.`;
+const keinBusMehr = (lage) => satz(`Heute fährt ${lage.letzteMeile.kein} mehr bis ${lage.letzteMeile.ziel}.`);
 
 // Der Knopf, der die letzte Meile abnimmt, wenn man heute nicht mehr bis zur Haltestelle kommt: Bis zum Bahnhof fahren
 // oft noch Züge. Nicht, wenn man schon im Bus sitzt oder saß.
@@ -478,7 +479,7 @@ export function empfehlung(lage) {
 	const zusatz = ticketZustand(lage.ticket) === 'pruefen' && f?.ab && (!empfohlen || ms(f.ankunft) < ms(empfohlen))
 		? `Im DB Navigator prüfen, ob die Zugbindung aufgehoben ist. Dann wäre ${f.zuege} um ${uhr(f.ab)} schneller.`
 		: null;
-	const mit = (text, anlass) => ({text, zusatz, anlass});
+	const mit = (text, anlass) => ({text: satz(text), zusatz, anlass});
 	// Fehlt eine Weiterfahrt, entfällt der Teil „Nimm …“ und es gilt der Satz der Zeile 12. Eine Lage von vor dem
 	// Umbau kennt die Weiterfahrt nicht als Feld, nur ihre Ankunft: Dann nicht behaupten, es gebe keine.
 	const alteWeiterfahrt = a.weiter === undefined && a.geplatzt && a.erwartet;

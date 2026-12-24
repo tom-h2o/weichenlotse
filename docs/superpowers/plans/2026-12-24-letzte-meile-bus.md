@@ -34,19 +34,19 @@ welche Verbindung gilt, Start der Suche). Alles andere wird in den bestehenden M
 
 ## Schritte (je: Test zuerst, dann Code, `node --test`, Commit)
 
-- [ ] **1 Quellen** (`verkehr.js`, `zeit.js` `mitFuss`, `quellen.js`; Tests `verkehr.test.js`, `quellen.test.js`): Art und Name aus
+- [x] **1 Quellen** (`verkehr.js`, `zeit.js` `mitFuss`, `quellen.js`; Tests `verkehr.test.js`, `quellen.test.js`): Art und Name aus
   `mode`; `verbindungen(…, {mitBus, nurStadt, start})` mit Fußwegen; `zuglauf` und `abfahrten` mit Art und Name; Haltesuche ohne
   Dubletten, DELFI zuerst; Zugsuche unverändert (`transitModes`, Felder).
-- [ ] **2 Regeln der letzten Meile** (`meile.js`, `meile.test.js`): `mitBus`, `uebergabe`, `meileErlaubt`, `wartetIn`, `suchStart`.
-- [ ] **3 Rechnung** (`lage.js`, `gebucht.js`, `rueckfrage.js`, `entschaedigung.js`; Tests dort): Puffer mit Fußweg, verpasst mit
+- [x] **2 Regeln der letzten Meile** (`meile.js`, `meile.test.js`): `mitBus`, `uebergabe`, `meileErlaubt`, `wartetIn`, `suchStart`.
+- [x] **3 Rechnung** (`lage.js`, `gebucht.js`, `rueckfrage.js`, `entschaedigung.js`; Tests dort): Puffer mit Fußweg, verpasst mit
   Fußweg, Ankunft mit Fußweg am Ende, Filter der Optionen, keine Tafel im Safety Net, Rechte bis zum letzten Zug, `letzteMeile`,
   `uebernehmen`, Rückblick, Fragen „im Bus 932“ / „in der U6“.
-- [ ] **4 Runde und Suchen** (`runde.js`, `anlegen.js`, `woanders.js`, `woanders-quelle.js`; `runde.test.js`): Suchen mit Bussen und
+- [x] **4 Runde und Suchen** (`runde.js`, `anlegen.js`, `woanders.js`, `woanders-quelle.js`; `runde.test.js`): Suchen mit Bussen und
   Koordinaten, keine Tafel für Busse, Fahrt-ID nachtragen; eine ganze Runde mit Bus; eine Zugreise fragt genau wie vorher.
-- [ ] **5 Anhängen** (`anhaengen.js`, `anhaengen.test.js`): Fußweg zur ersten Haltestelle, Ziel ist die gewählte Haltestelle, nach
+- [x] **5 Anhängen** (`anhaengen.js`, `anhaengen.test.js`): Fußweg zur ersten Haltestelle, Ziel ist die gewählte Haltestelle, nach
   einem Bus nur noch Bus, davor nie.
-- [ ] **6 Texte und Push** (`deutung.js`, `melden.js`; Tests dort): alle Wortlaute aus dem Entwurf, 10-Minuten-Regel.
-- [ ] **7 Seiten** (`teile.js`, Reise, Anhängen, Ticket, Rückblick, Woanders, `aktionen.js`), Ansicht bei 390 px.
+- [x] **6 Texte und Push** (`deutung.js`, `melden.js`; Tests dort): alle Wortlaute aus dem Entwurf, 10-Minuten-Regel.
+- [x] **7 Seiten** (`teile.js`, Reise, Anhängen, Ticket, Rückblick, Woanders, `aktionen.js`), Ansicht bei 390 px.
 - [ ] **8 Prüfung:** alle Tests, Build, echte Suche Göppingen → Faurndau, frischer Prüfer über den ganzen Branch.
 
 ## Worauf der Prüfer achten soll

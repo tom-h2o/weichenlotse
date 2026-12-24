@@ -3,7 +3,7 @@
 // der Hauptbildschirm zeigt.
 import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, mitFuss, stundeOrt, tagOrt} from './zeit.js';
-import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht} from './verkehr.js';
+import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht, satz} from './verkehr.js';
 import {mitBus, uebergabe, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
 import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
@@ -859,7 +859,7 @@ export function gebuchtLage(reise, laeufe, plan, jetzt = Date.now()) {
 		zurueck = false;
 		grund = gekuerzt ? `Du bist in ${reise.abschnitte[d].nach.name} schon ausgestiegen.` : 'Der Zug ist schon abgefahren.';
 	} else {
-		if (ausfall) { zurueck = false; grund = ausfall.haltFehlt ? `${haeltNicht(ausfall, ausfall.nach.name)}.` : `${ausfall.zug} fällt aus.`; }
+		if (ausfall) { zurueck = false; grund = ausfall.haltFehlt ? satz(`${haeltNicht(ausfall, ausfall.nach.name)}.`) : `${ausfall.zug} fällt aus.`; }
 		else if (bruch >= 0) { zurueck = false; grund = `Der Anschluss in ${umstiege[bruch].bahnhof.name} ist nicht zu schaffen.`; }
 	}
 	const letzter = zuege.at(-1);

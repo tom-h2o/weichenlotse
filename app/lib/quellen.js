@@ -220,7 +220,7 @@ export async function haltSuchen(name, signal) {
 }
 
 // Vorschläge beim Tippen eines Bahnhofs oder einer Haltestelle: bis zu sechs Treffer, Bahnhöfe mit Zügen zuerst, Halte
-// ohne Fahrten zuletzt. Dieselbe Haltestelle steht nur einmal da, unter der ID, unter der Transitous fährt (de-DELFI):
+// ohne Fahrten zuletzt, davor aber, was zum Getippten passt. Dieselbe Haltestelle steht nur einmal da, unter der ID, unter der Transitous fährt (de-DELFI):
 // Mit einer anderen als Ziel endete jede Verbindung mit einem Fußweg dorthin.
 export async function halteSuchen(text, signal) {
 	const roh = await transitous('v1/geocode', {text, type: 'STOP'}, signal);
@@ -233,13 +233,18 @@ export async function halteSuchen(text, signal) {
 		const da = einmal.get(schluessel);
 		if (!da || besser(t, da) < 0) einmal.set(schluessel, t);
 	}
-	return [...einmal.values()].sort((a, b) => rang(a) - rang(b)).slice(0, 6)
+	// Zuerst, was jedes getippte Wort im Namen oder in der Stadt trägt: Sonst stünden ähnlich klingende Bahnhöfe vor der
+	// Haltestelle („Mundsburg“).
+	const worte = text.split(/[\s,]+/).map(glatt).filter(Boolean);
+	const passt = (t) => { const ganz = glatt(`${t.name} ${stadtVon(t) ?? ''}`); return worte.every((w) => ganz.includes(w)) ? 0 : 1; };
+	return [...einmal.values()].sort((a, b) => passt(a) - passt(b) || rang(a) - rang(b)).slice(0, 6)
 		.map((t) => ({id: t.id, name: t.name, ort: `${t.lat},${t.lon}`, ...ortschaft(t, rang(t) > 0)}));
 }
 
 // „Marktplatz“ gibt es in vielen Städten: An einer Haltestelle steht die Stadt dabei, wenn der Name sie nicht nennt.
+const stadtVon = (t) => (t.areas || []).find((a) => a.default)?.name ?? null;
 function ortschaft(t, haltestelle) {
-	const stadt = haltestelle && (t.areas || []).find((a) => a.default)?.name;
+	const stadt = haltestelle && stadtVon(t);
 	return stadt && !glatt(t.name).includes(glatt(stadt)) ? {stadt} : {};
 }
 

@@ -19,7 +19,11 @@ export function nameMitArt(linie, art) {
 }
 
 // Die Art in einem Wort, wo bei Zügen „Fernzug“ oder „Regionalzug“ steht.
-export const artText = (a) => ART_NAME[a?.art] ?? (a?.fern ? 'Fernzug' : 'Regionalzug');
+// Steht sie schon im Namen („Bus 932“), bleibt sie weg: ''.
+export const artText = (a) => {
+	const wort = ART_NAME[a?.art];
+	return !wort ? (a?.fern ? 'Fernzug' : 'Regionalzug') : String(a.zug ?? '').startsWith(wort) ? '' : wort;
+};
 
 // Die Wörter zu einem Namen. Sie folgen aus dem Namen, weil Fragen und Protokoll nur ihn kennen.
 // im: „im Bus 932“, „in der U6“; zum: „zum Bus 932“, „zur U6“; wort: Bus, Bahn oder Zug; beispiel: für das Eingabefeld.
@@ -38,6 +42,9 @@ export function keinMehr(abschnitte) {
 
 // „ICE 1 hält laut Bahn nicht in Ulm“. Über Busse weiß die Bahn nichts.
 export const haeltNicht = (a, ort) => `${a.zug} hält ${istStadt(a) ? '' : 'laut Bahn '}nicht in ${ort}`;
+
+// Haltestellen enden oft auf einen Punkt („Lehlestr.“): Am Satzende steht er nur einmal.
+export const satz = (text) => text.replace(/\.\.(?=\s|$)/g, '.');
 
 // Der Fußweg in Worten: neben Minuten zum Umsteigen, und am Ende hinter dem letzten Fahrzeug. Ohne Weg ''.
 export const dazuFuss = (min) => min > 0 ? `, dazu ${min} min zu Fuß` : '';

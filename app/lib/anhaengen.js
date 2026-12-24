@@ -2,7 +2,7 @@
 // Deutschland-Ticket, das im geteilten Text fehlte. Angehängte Züge stehen nie auf dem Ticket.
 import {gleicherHalt} from './quellen.js';
 import {fuerDichBeendet} from './gebucht.js';
-import {istStadt, artAus, stadtFelder} from './verkehr.js';
+import {istStadt, artAus, stadtFelder, satz} from './verkehr.js';
 import {ankunftAmZiel, planAnkunft, nurAmEnde, uebergabe, FUSS_AM_ENDE_BIS_MIN} from './meile.js';
 import {mitFuss} from './zeit.js';
 
@@ -88,7 +88,7 @@ export function pruefeVerbindung(reise, seite, abschnitte) {
 	if (seite === 'danach') {
 		const erster = abschnitte[0], letzter = reise.abschnitte.at(-1);
 		// Zum Bus führt ein Fußweg an eine andere Haltestelle; ein Zug fährt im Bahnhof selbst ab.
-		if (!gleicherHalt(erster.von, reise.zielHalt) && !(istStadt(erster) && erster.fussMin > 0)) return `Die Verbindung beginnt nicht in ${reise.zielHalt.name}.`;
+		if (!gleicherHalt(erster.von, reise.zielHalt) && !(istStadt(erster) && erster.fussMin > 0)) return satz(`Die Verbindung beginnt nicht in ${reise.zielHalt.name}.`);
 		if (!nurAmEnde([...(istStadt(letzter) ? [letzter] : []), ...abschnitte])) {
 			return abschnitte.at(-1).fussDanachMin > FUSS_AM_ENDE_BIS_MIN ? 'Der Fußweg am Ende ist zu lang.' : 'Nach einem Bus, einer Straßenbahn oder U-Bahn lässt sich kein Zug mehr anhängen.';
 		}

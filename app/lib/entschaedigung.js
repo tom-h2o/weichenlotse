@@ -20,7 +20,9 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, reise.zielHalt);
 	const iEnde = ticketBisZiel ? plan.length - 1 : plan.findIndex((p) => gleicherHalt(p.nach, ticket.ziel));
 	const ende = plan[iEnde] ?? null;
-	let ist = ticketBisZiel ? ankunft : ende?.an ?? null;
+	// Mit letzter Meile zählt der letzte Zug: Für Stadtbusse gelten die Fahrgastrechte der Bahn nicht.
+	const zug = plan.some(istStadt) ? letzterZug(plan) : null;
+	let ist = ticketBisZiel ? zug?.an ?? ankunft : ende?.an ?? null;
 	let soll = ticket.planAn ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
 	let hinweis = null;
 	// Das Ticketziel liegt nicht mehr auf dem gefahrenen Weg: Zeit an diesem Halt, sonst das Reiseziel.
@@ -35,8 +37,6 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 			soll = ticket.planAn ?? treffer.h.plan ?? null;
 			hinweis = `Gerechnet mit der Zeit von ${treffer.p.zug} in ${treffer.h.name}.`;
 		} else {
-			// Mit letzter Meile zählt der letzte Zug: Für Stadtbusse gelten die Fahrgastrechte der Bahn nicht.
-			const zug = plan.some(istStadt) ? letzterZug(plan) : null;
 			ist = zug ? zug.an : ankunft;
 			soll = (zug && letzterZug(reise.planUrsprung)?.planAn) ?? reise.ankunft;
 			hinweis = 'Gerechnet bis zum Reiseziel, das Ticketziel lag nicht mehr auf dem Weg.';

@@ -554,3 +554,82 @@ test('Weiterkommen mit demselben Zug wie im Plan: Es gilt der Zuglauf des Plans,
 	assert.equal(w4, 2);
 	assert.equal((await eintrag(id)).weiter.abschnitte[0].ab, imPlan.ab);
 });
+
+// ---------- Letzte Meile ----------
+
+// ICE 1 Hamburg → Köln (10:00–11:00), 4 min zu Fuß, Bus 932 Köln ZOB → Neumarkt (11:10–11:20).
+const ZOB = {id: 'de-DELFI_de:05315:9001:0:1', name: 'Köln ZOB'};
+const NEUMARKT = {id: 'de-DELFI_de:05315:2004:0:1', name: 'Neumarkt'};
+const KOELN_ORT = {...KOELN, ort: '50.94,6.95'};
+const B1 = {zug: 'Bus 932', art: 'bus', fussMin: 4, fern: false, aufTicket: false, angehaengt: true, tripId: 'b1', von: ZOB, nach: NEUMARKT, planAb: T(11, 10), planAn: T(11, 20)};
+const busZug = (tripId, linie, ab, an, mehr) => ({...leg(tripId, linie, ZOB, NEUMARKT, ab, an, mehr), mode: 'BUS'});
+const zuFuss = (min) => ({mode: 'WALK', duration: min * 60, from: {name: 'START'}, to: H(ZOB, T(11, 0), T(11, 0), false)});
+async function reiseMitBus(bus = B1) {
+	const abschnitte = [{...G1, nach: KOELN_ORT}, bus];
+	return s.reiseAnlegen({person: 'anna', gelesenVon: 'parser', rohText: '', start: HAMBURG.name, ziel: NEUMARKT.name, abfahrt: G1.planAb, ankunft: B1.planAn,
+		daten: {abschnitte, startHalt: HAMBURG, zielHalt: NEUMARKT, ticket: {art: 'sparpreis', ziel: KOELN_ORT, planAn: G1.planAn}, planUrsprung: abschnitte}});
+}
+// Wie netz(), schreibt aber jede Anfrage mit: Tafeln mit ihrer DHID, Suchen mit Start und Verkehrsarten.
+function netzMitTafeln(laeufe, plan) {
+	netz(laeufe, plan);
+	const innen = globalThis.fetch, log = {tafeln: [], suchen: []};
+	globalThis.fetch = async (url, optionen) => {
+		const u = new URL(String(url));
+		if (u.pathname.endsWith('/v5/plan')) log.suchen.push([u.searchParams.get('fromPlace'), u.searchParams.get('transitModes'), u.searchParams.get('numItineraries')]);
+		else if (optionen?.body) log.tafeln.push(...JSON.parse(optionen.body).stopPlaceOrStation.dhids);
+		return innen(url, optionen);
+	};
+	return log;
+}
+
+test('eine Runde mit Bus: Anschluss reißt, der nächste Bus steht da, die Bahn wird nach keinem Bus gefragt', async () => {
+	const log = netzMitTafeln({
+		g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0), {an: 12}), b1: busZug('b1', '932', T(11, 10), T(11, 20)),
+	}, {'50.94,6.95': [{legs: [zuFuss(4), busZug('b2', '914', T(11, 25), T(11, 36))]}]});
+	const id = await reiseMitBus();
+	const {lage} = await rundeUm(id, T(10, 30));
+	assert.equal(lage.plan[1].zug, 'Bus 932');
+	assert.equal(lage.plan[1].haltFehlt || lage.plan[1].ausfall, false);
+	assert.equal(lage.plan[1].echtzeit, true);
+	assert.equal(lage.plan[0].umstieg.stufe, 'nicht_erreichbar');
+	assert.deepEqual(lage.ankunft.weiter.zuege, ['Bus 914']);
+	assert.equal(lage.ankunft.erwartet, T(11, 36));
+	assert.equal(lage.alternativen[0].abschnitte[0].fussMin, 4);
+	assert.ok(!log.tafeln.some((d) => d.includes(':9001') || d.includes(':2004')), log.tafeln.join());
+	const abKoeln = log.suchen.filter(([von]) => von === '50.94,6.95');
+	assert.ok(abKoeln.length >= 1);
+	assert.ok(log.suchen.every(([, modes]) => modes.endsWith('BUS,TRAM,SUBWAY')));
+	assert.ok(!log.suchen.some(([von]) => von === KOELN.id), 'am Übergabebahnhof mit Koordinaten');
+});
+
+test('mit dem Bus am Ziel: Die Reise endet, die gebuchte Fahrt hat gehalten', async () => {
+	netz({g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0)), b1: busZug('b1', '932', T(11, 10), T(11, 20), {an: 3})});
+	const id = await reiseMitBus();
+	await rundeUm(id, T(10, 30));
+	await rundeUm(id, T(11, 15));
+	const r = await rundeUm(id, T(12, 0));
+	assert.equal(r.beendet, true);
+	assert.equal((await s.reiseLaden(id)).zustand.ankunft, T(11, 23));
+	assert.equal((await eintrag(id)).bruch, null);
+});
+
+test('Fußweg nach dem letzten Bus: angekommen ist man erst danach', async () => {
+	netz({g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0)), b1: busZug('b1', '932', T(11, 10), T(11, 20))});
+	const id = await reiseMitBus({...B1, fussDanachMin: 9});
+	const {lage} = await rundeUm(id, T(11, 15));
+	assert.equal(lage.ankunft.erwartet, T(11, 29));
+	await rundeUm(id, T(12, 0));
+	assert.equal((await s.reiseLaden(id)).zustand.ankunft, T(11, 29));
+});
+
+test('eine Zugreise sucht wie immer: Halt-ID, nur Züge, dieselbe Anzahl', async () => {
+	const log = netzMitTafeln({g1: leg('g1', 'ICE 1', HAMBURG, KOELN, T(10, 0), T(11, 0), {an: 30}), g2: leg('g2', 'RE 2', KOELN, BONN, T(11, 10), T(12, 0))}, {[KOELN.id]: RE4});
+	const id = await reiseMit([G1, G2]);
+	await rundeUm(id, T(10, 30));
+	assert.ok(log.suchen.length > 0);
+	for (const [von, modes, anzahl] of log.suchen) {
+		assert.ok([HAMBURG.id, KOELN.id].includes(von), von);
+		assert.equal(modes, 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN');
+		assert.equal(anzahl, '6');
+	}
+});

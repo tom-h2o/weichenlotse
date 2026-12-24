@@ -10,7 +10,7 @@ import {fuerDichBeendet} from '../../../lib/gebucht.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
-import {artText, istStadt, woerter} from '../../../lib/verkehr.js';
+import {artText, istStadt, satz, woerter} from '../../../lib/verkehr.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
 import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, nurBisBahnhof, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
@@ -70,7 +70,7 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			{fahrt && <Fahrt f={fahrt} />}
 			<HaltZeile href={haltLink(0)}>ab <Zeit plan={p.planAb} ist={p.ab} /> {p.von.name}{p.gleisAb ? `, Gleis ${p.gleisAb}` : ''}</HaltZeile>
 			<HaltZeile href={haltLink((p.halte?.length ?? 1) - 1)}>an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</HaltZeile>
-			{p.haltFehlt && <span className="halt fehlt-text">{istStadt(p) ? `Laut Transitous hält ${woerter(p.zug).der}` : 'Laut Bahn hält der Zug'} nicht in {p.nach.name}.{p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}</span>}
+			{p.haltFehlt && <span className="halt fehlt-text">{satz(`${istStadt(p) ? `Laut Transitous hält ${woerter(p.zug).der}` : 'Laut Bahn hält der Zug'} nicht in ${p.nach.name}.${p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}`)}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu {istStadt(p) ? woerter(p.zug).wort === 'Bus' ? 'diesem Bus' : 'dieser Bahn' : 'diesem Zug'}, gezeigt ist der Fahrplan.</span>}
 			<Halteliste halte={p.halte} richtung={p.richtung} jetzt={jetzt} haltLink={haltLink} tendenzen={tendenzen} />
 			<FussDanach a={p} />
