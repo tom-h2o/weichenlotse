@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten} from '../lib/lage.js';
+import {PRUEFEN_TEXT, berechne, uebernehmen, ampel, stufe, farbe, sichtbareLage, nachAusstieg, bahnEinarbeiten, naechsterHalt, kommendeHalte, letzteBahnVersp, tafelAufVerbindungen, tafelNoetig, tafelStarts, planLage, gebuchtLage, abweichungVomGebuchten, umstiegLage} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
 import {empfehlung} from '../lib/deutung.js';
 import {uhr} from '../lib/zeit.js';
@@ -1155,4 +1155,12 @@ test('Alternative: Echtzeit zählt wie im Plan am Einstieg; ein gewählter Zug n
 	const neu = uebernehmen(reise(true, 'flexpreis'), l, o);
 	assert.ok(neu.some((a) => a.zug === 'ICE 9'));
 	assert.ok(neu.every((a) => !('halte' in a) && !('quelle' in a) && !('richtung' in a)));
+});
+
+test('Umstieg: Um Sekunden verpasst sind 0 min auf der Uhr, aber nicht zu schaffen', () => {
+	const sek = (iso, s) => new Date(Date.parse(iso) + s * 1000).toISOString();
+	const u = (an, ab) => umstiegLage({nach: {name: 'Stuttgart Hbf'}, an}, {ab}, 0, 0);
+	assert.deepEqual([u(sek(z(10), 40), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'nicht_erreichbar']]);
+	assert.deepEqual([u(sek(z(10), 10), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'gefaehrdet']]);
+	assert.deepEqual([u(z(10), z(14))].map((x) => [x.pufferMin, x.stufe]), [[4, 'knapp']]);
 });

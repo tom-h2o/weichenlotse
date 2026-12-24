@@ -587,14 +587,16 @@ const ankunftAngenommen = (protokoll) => Boolean((protokoll ?? []).find((p) => p
 
 // Ein Umstieg zwischen zwei gebuchten Zügen: geplante und tatsächliche Minuten. Stammen beide Seiten nur aus dem
 // Fahrplan, gibt es keine tatsächlichen Minuten zu nennen. Steht er noch nicht fest, ist es eine Prognose.
-function umstiegAnsicht({bahnhof, planMin, istMin, fest}, ankommend, abfahrend) {
+function umstiegAnsicht({bahnhof, planMin, istMin: gerechnet, stufe, fest}, ankommend, abfahrend) {
+	// Aus den Zeiten, die daneben stehen (gespeicherte Minuten waren früher auf Sekunden gerundet).
+	const istMin = gerechnet == null ? null : minuten(abfahrend.ab, ankommend.an);
 	const ist = istMin != null && (echteQuelle(ankommend.quelleAn) || echteQuelle(abfahrend.quelleAb)) ? istMin : null;
 	const wort = fest ? GEBUCHT_WORTE.tatsaechlich : PROGNOSE;
 	const name = bahnhof?.name ?? ankommend.nach?.name;
 	const teile = [planMin != null && `${minText(planMin)} geplant`, ist != null && `${minText(ist)} ${wort}`].filter(Boolean);
 	return {
 		bahnhof: name, geplant: planMin != null ? minText(planMin) : null, tatsaechlich: ist != null ? minText(ist) : null, istWort: wort,
-		reisst: ist != null && ist < 0, text: `Umstieg ${name}${teile.length ? `: ${teile.join(' · ')}` : ''}`,
+		reisst: ist != null && (ist < 0 || (ist === 0 && stufe === 'nicht_erreichbar')), text: `Umstieg ${name}${teile.length ? `: ${teile.join(' · ')}` : ''}`,
 	};
 }
 
@@ -693,6 +695,22 @@ function alteZuege(ursprung, d, lage) {
 	return {zuege, umstiege};
 }
 
+// Das Weiterkommen mit den Namen des Plans („Stuttgart Hbf“ statt „Hauptbahnhof“). Ein Zug, mit dem man wirklich fuhr,
+// hat die Zeiten der Fahrt: Es ist derselbe Zug, auch wenn ihn die beiden Abfragen verschieden kannten.
+function weiterWieGefahren(eintrag, reise, ankunft, lage) {
+	const w = eintrag.weiter;
+	if (!w?.abschnitte?.length) return eintrag;
+	const plan = lage?.plan ?? [];
+	const bekannte = [reise.startHalt, reise.zielHalt, ...[...(reise.planUrsprung ?? []), ...(reise.abschnitte ?? [])].flatMap((a) => [a.von, a.nach])].filter((h) => h?.id);
+	const benannt = (h) => ({...h, name: bekannte.find((b) => gleicherHalt(b, {id: h.id}))?.name ?? h.name});
+	const abschnitte = w.abschnitte.map((a) => {
+		const p = plan.find((x) => x.gefunden && !x.ausfall && !x.haltFehlt && gleicheFahrt(x, a) && gleicherHalt(x.nach, a.nach));
+		const zeiten = p && {ab: p.ab, an: p === plan.at(-1) ? ankunft ?? p.an : p.an, quelleAb: p.quelleAb ?? a.quelleAb, quelleAn: p.quelleAn ?? a.quelleAn};
+		return {...a, ...zeiten, von: benannt(a.von), nach: benannt(a.nach)};
+	});
+	return {...eintrag, weiter: {...w, abschnitte, ankunft: abschnitte.at(-1).an}};
+}
+
 // Der Abschnitt „Die gebuchte Fahrt“ im Rückblick. eintrag: zustand.gebuchtFahrt (gebucht.js) oder null bei alten
 // Reisen; ankunft: zustand.ankunft; angenommen: Die Ankunft ist nur angenommen (sonst aus dem Vermerk im Protokoll);
 // protokoll: protokollVon; letzteLage: die zuletzt gespeicherte Lage (nur für alte Reisen).
@@ -711,7 +729,7 @@ export function gebuchtAnsicht({eintrag, reise, ankunft = null, protokoll = [], 
 		return {zuege, weiter: null, ergebnis: {zeilen: []}, hinweis: GEBUCHT_ALT};
 	}
 
-	const e = reise.status === 'beendet' ? {...eintrag, fertig: true} : eintrag;
+	const e = weiterWieGefahren(reise.status === 'beendet' ? {...eintrag, fertig: true} : eintrag, reise, ankunft, letzteLage);
 	const g = gebuchtAnkunft(e);
 	const zuege = e.zuege.map((z) => zugAnsicht(z, z.fest && z.abFest));
 	zuege.forEach((z, i) => { z.umstieg = e.umstiege[i] ? umstiegAnsicht(e.umstiege[i], e.zuege[i], e.zuege[i + 1]) : null; });

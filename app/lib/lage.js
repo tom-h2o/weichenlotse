@@ -32,6 +32,9 @@ export const stufe = (puffer) => puffer == null ? 'unbekannt'
 	: puffer >= SICHER_AB_MIN ? 'sicher' : puffer >= KNAPP_AB_MIN ? 'knapp' : puffer >= 0 ? 'gefaehrdet' : 'nicht_erreichbar';
 export const farbe = (s) => s === 'gefaehrdet' || s === 'nicht_erreichbar' ? 'unwahrscheinlich' : s;
 export const ampel = (puffer) => farbe(stufe(puffer));
+// Fährt der Anschluss in derselben Minute, aber vor der eigenen Ankunft, zeigt die Uhr 0 min; zu schaffen ist er
+// trotzdem nicht. Eine halbe Minute Luft, weil Prognosen auf die Sekunde nicht stimmen.
+const zuSpaet = (ab, an) => Boolean(ab && an) && ms(an) - ms(ab) > 30_000;
 const STUFEN_RANG = {sicher: 0, unbekannt: 1, knapp: 2, gefaehrdet: 3, nicht_erreichbar: 4};
 const RANG = {sicher: 0, unbekannt: 1, knapp: 2, unwahrscheinlich: 3};
 const schlechtere = (a, b) => RANG[a] >= RANG[b] ? a : b;
@@ -94,7 +97,7 @@ export function umstiegLage(dieser, naechster, jetzt, wachstum, antwort = null) 
 	const verpasst = ms(naechster.ab) <= jetzt && ms(dieser.an) > ms(naechster.ab);
 	// Fehlt dem nächsten Zug nur sein Ausstieg, fährt er hier trotzdem ab: Der Umstieg hinein hält.
 	const faellt = naechster.ausfall && !naechster.haltFehlt;
-	const ohneTrend = faellt || dieser.haltFehlt || verpasst ? 'nicht_erreichbar' : stufe(puffer);
+	const ohneTrend = faellt || dieser.haltFehlt || verpasst || zuSpaet(naechster.ab, dieser.an) ? 'nicht_erreichbar' : stufe(puffer);
 	// Wächst die Verspätung des eigenen Zugs, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab,
 	// höchstens bis „gefährdet“.
 	let mitTrend = ohneTrend;
@@ -130,7 +133,11 @@ const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
 function option(v, sucheHalt, eigenAn, namen, seit = null) {
 	const erster = v.abschnitte[0], letzter = v.abschnitte.at(-1);
 	const puffer = [minuten(erster.ab, seit ?? eigenAn)];
-	for (let i = 1; i < v.abschnitte.length; i++) puffer.push(minuten(v.abschnitte[i].ab, v.abschnitte[i - 1].an));
+	for (let i = 1; i < v.abschnitte.length; i++) {
+		const ab = v.abschnitte[i].ab, an = v.abschnitte[i - 1].an, m = minuten(ab, an);
+		// Die Stufe einer Option folgt überall aus dem Puffer: Ein um Sekunden verpasster Umstieg zählt als −1.
+		puffer.push(zuSpaet(ab, an) ? Math.min(-1, m) : m);
+	}
 	const kleinster = Math.min(...puffer);
 	return {
 		id: `${folge(v.abschnitte)}@${sucheHalt.name}`,

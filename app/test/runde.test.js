@@ -537,3 +537,20 @@ test('Zuglauf mit anderem Fehler (500): keine neue Suche nach der Fahrt', async 
 	await vonHand(id, T(9, 0));
 	assert.equal(netzwerk.ziele.filter((z) => z === KOELN.id).length, 0);
 });
+
+test('Weiterkommen mit demselben Zug wie im Plan: Es gilt der Zuglauf des Plans, mit den Werten der Bahn', async () => {
+	const W4 = {zug: 'RE 4', fern: false, tripId: 'w4', von: KOELN, nach: BONN, planAb: T(11, 40), planAn: T(12, 30), gewaehlt: true};
+	netz({...laeufeWechsel(), w4: RE4[0].legs[0]}, {[KOELN.id]: RE4});
+	const id = await reiseMit([G1, W4]);
+	await rundeUm(id, T(11, 35));
+	assert.deepEqual((await eintrag(id)).weiter.abschnitte.map((a) => a.zug), ['RE 4']);
+	// Die eigene Abfrage des Weiterkommens (die zweite nach w4) bekäme andere Zeiten als der Plan.
+	const echt = globalThis.fetch;
+	let w4 = 0;
+	globalThis.fetch = async (url) => String(url).includes('tripId=w4')
+		? antwort({legs: [leg('w4', 'RE 4', KOELN, BONN, T(11, 40), T(12, 30), {ab: ++w4 === 1 ? 0 : 5})]}) : echt(url);
+	const r = await rundeUm(id, T(11, 50));
+	const imPlan = r.lage.plan.find((p) => p.zug === 'RE 4');
+	assert.equal(w4, 2);
+	assert.equal((await eintrag(id)).weiter.abschnitte[0].ab, imPlan.ab);
+});
