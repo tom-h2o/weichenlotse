@@ -41,7 +41,7 @@ function Ergebnis({v, reise, seite, name, aendern, gewaehlt}) {
 	const umstiege = v.abschnitte.length - 1;
 	return (
 		<form className="karte ergebnis" action={anhaengenAktion.bind(null, reise.id, seite)}>
-			<input type="hidden" name="verbindung" value={JSON.stringify(v.abschnitte)} />
+			<input type="hidden" name="verbindung" value={JSON.stringify(v.abschnitte.map(({halte, ...a}) => a))} />
 			<input type="hidden" name="name" value={name} />
 			{aendern && <input type="hidden" name="aendern" value="1" />}
 			<div className="zeile">

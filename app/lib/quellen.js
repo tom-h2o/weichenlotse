@@ -110,6 +110,12 @@ const abschnitt = (l) => ({
 	planAn: l.to.scheduledArrival, an: l.to.arrival,
 	ausfall: Boolean(l.cancelled),
 	echtzeit: Boolean(l.realTime),
+	richtung: l.headsign ?? null,
+	// Alle Halte des Abschnitts für den Laufweg einer Alternative, ohne Koordinaten: Sie liegen in jeder gespeicherten Lage.
+	halte: [l.from, ...(l.intermediateStops ?? []), l.to].map((p) => {
+		const {ort, ...h} = halt(p);
+		return h;
+	}),
 });
 
 const ALLE_ZUEGE = 'HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN';

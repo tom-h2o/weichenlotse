@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {planParameter, echtzeitAmHalt, tafelEintrag, dhid} from '../lib/quellen.js';
+import {planParameter, echtzeitAmHalt, tafelEintrag, dhid, verbindungen} from '../lib/quellen.js';
 
 test('planParameter: Standard wie bisher, ohne arriveBy', () => {
 	const p = planParameter('a', 'b', '2027-01-01T10:00:00Z', 4);
@@ -47,4 +47,28 @@ test('dhid: Kennungen von Transitous auf die DHID des Bahnhofs kürzen', () => {
 	assert.equal(dhid('de-DELFI_de:03351:50'), 'de:03351:50');
 	assert.equal(dhid('irgendwas'), null);
 	assert.equal(dhid(null), null);
+});
+
+test('verbindungen: Halte des Abschnitts mit Zeiten, Gleis und Echtzeit, ohne Koordinaten; Richtung aus headsign', async () => {
+	const halt = (id, name, an, ab, extra = {}) => ({stopId: id, name, lat: 53, lon: 10, scheduledArrival: an, arrival: an, scheduledDeparture: ab, departure: ab, track: '5', ...extra});
+	const vorher = globalThis.fetch;
+	globalThis.fetch = async () => new Response(JSON.stringify({itineraries: [{legs: [
+		{mode: 'WALK', from: halt('a', 'A'), to: halt('a', 'A')},
+		{tripId: 't1', displayName: 'ICE 1173', mode: 'HIGHSPEED_RAIL', realTime: true, headsign: 'München Hbf',
+			from: halt('a', 'A', null, '2026-12-24T04:29:00Z'),
+			intermediateStops: [halt('b', 'B', '2026-12-24T04:39:00Z', '2026-12-24T04:41:00Z', {arrivalTimestampReason: 'NO_RT_DATA'}), halt('c', 'C', '2026-12-24T05:05:00Z', '2026-12-24T05:08:00Z', {cancelled: true})],
+			to: halt('d', 'D', '2026-12-24T09:38:00Z', null)},
+	]}]}), {status: 200});
+	try {
+		const [v] = await verbindungen('a', 'd', '2026-12-24T04:00:00Z', 1);
+		const a = v.abschnitte[0];
+		assert.equal(a.richtung, 'München Hbf');
+		assert.deepEqual(a.halte.map((h) => h.name), ['A', 'B', 'C', 'D']);
+		assert.deepEqual(a.halte[1], {id: 'b', name: 'B', planAn: '2026-12-24T04:39:00Z', an: '2026-12-24T04:39:00Z', planAb: '2026-12-24T04:41:00Z', ab: '2026-12-24T04:41:00Z', gleis: '5', ausfall: false, echtzeit: false});
+		assert.equal(a.halte[2].ausfall, true);
+		assert.equal(a.halte[3].echtzeit, undefined);
+		assert.equal('ort' in a.halte[0], false);
+	} finally {
+		globalThis.fetch = vorher;
+	}
 });
