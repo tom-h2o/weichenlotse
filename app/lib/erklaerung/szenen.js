@@ -26,12 +26,11 @@ const VERBINDUNGEN = {[STUTTGART.id]: AB_STUTTGART, [ULM.id]: AB_ULM};
 function runde(reise, {zuglaeufe, versp, jetzt, verlauf = []}) {
 	const {abfahrten, ankuenfte} = tafeln(reise.abschnitte, versp);
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte});
-	const bahn = Object.fromEntries(reise.abschnitte.map((a, i) => [a.zug, ankuenfte[i]]));
 	const zeit = new Date(jetzt).toISOString();
 	const suchen = planLage(reise, laeufe, jetzt).orte
 		.filter((o) => VERBINDUNGEN[o.halt.id])
 		.map((o) => ({halt: o.halt, zeit, verbindungen: VERBINDUNGEN[o.halt.id]}));
-	return berechne({reise, laeufe, suchen, bahn, verlauf, jetzt});
+	return berechne({reise, laeufe, suchen, bahn: ankuenfte, verlauf, jetzt});
 }
 const verlaufVon = (lagen) => lagen.map((lage) => ({zeit: lage.zeit, lage}));
 

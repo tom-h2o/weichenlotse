@@ -1,6 +1,6 @@
 // Statusprüfung für Admins: Jede Quelle wird live gefragt, jede mit eigener Frist.
 // Hängt eine, wird nur sie rot; die Seite lädt trotzdem.
-import {einstellung, aktiveReisen, suchenHeute} from './speicher.js';
+import {einstellung, aktiveReisen, suchenHeute, TAGESBUDGET} from './speicher.js';
 import {haltSuchen, tafel, hatBahnZugang} from './quellen.js';
 import {hatClaude} from './claude.js';
 
@@ -35,7 +35,7 @@ export async function mitFrist(name, fn, ms = 8000) {
 
 export async function pruefen() {
 	return Promise.all([
-		mitFrist('Datenbank', async () => `${await suchenHeute()} von 600 Suchen heute`),
+		mitFrist('Datenbank', async () => `${await suchenHeute()} von ${TAGESBUDGET} Suchen heute`),
 		mitFrist('Transitous', async (signal) => {
 			const halt = await haltSuchen('Hamburg Hbf', signal);
 			if (!halt) throw new Error('Bahnhofssuche ohne Treffer');

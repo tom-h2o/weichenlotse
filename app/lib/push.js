@@ -16,6 +16,16 @@ export async function schluessel() {
 }
 export const oeffentlich = async () => (await schluessel()).publicKey;
 
+// Die Push-Dienste der Browser: Chrome und Android, Firefox, Safari, Edge. Eine andere Adresse kommt von keinem Browser,
+// und die App riefe sie von ihrem Server aus auf.
+const DIENSTE = ['googleapis.com', 'google.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
+export function istPushDienst(endpoint) {
+	let u;
+	try { u = new URL(endpoint); } catch { return false; }
+	return u.protocol === 'https:' && !u.port && !u.username && !u.password
+		&& DIENSTE.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+}
+
 const absender = () => process.env.VERCEL_PROJECT_PRODUCTION_URL
 	? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://github.com/tom-h2o/weichenlotse';
 

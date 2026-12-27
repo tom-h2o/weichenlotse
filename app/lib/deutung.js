@@ -131,6 +131,8 @@ export const woandersTexte = {
 // Auf einer Reise mit letzter Meile kann man auch im Bus sitzen oder an einer Haltestelle stehen.
 export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
+export const KONTINGENT_LEER = 'Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht.';
+export const woandersKontingent = `${KONTINGENT_LEER} Dein Plan bleibt, wie er ist.`;
 // Die Reise hat sich zwischen Runde und Speichern geändert (etwa durch eine Runde nebenher): nichts übernommen.
 export const woandersGeaendert = 'Die Reise hat sich gerade geändert. Bitte noch einmal versuchen.';
 // Weitere Texte der Seite: Auswahl, Suche am Bahnhof, Wartetexte der Knöpfe.
@@ -592,7 +594,7 @@ export function suchpauseText(lage) {
 	const von = uhr(zeiten[0]), bis = uhr(zeiten.at(-1));
 	const alter = !zeiten.length ? 'Bis dahin kommen keine neuen Alternativen dazu.'
 		: `Die Alternativen unten ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
-	return `Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht. ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
+	return `${KONTINGENT_LEER} ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
 }
 
 // Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.

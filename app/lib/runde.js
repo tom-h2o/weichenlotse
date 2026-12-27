@@ -9,11 +9,12 @@ import {fahrtFinden} from './anlegen.js';
 import {istStadt} from './verkehr.js';
 import {mitFuss} from './zeit.js';
 import {mitBus, uebergabe, meileErlaubt, suchOrt, ankunftAmZiel} from './meile.js';
-import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenHeute, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
+import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenFrei, TAGESBUDGET, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
 import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
 
-// Transitous bittet um Abstimmung ab etwa 720 Verbindungssuchen in 24 Stunden.
-export const TAGESBUDGET = 600;
+export {TAGESBUDGET};
+// So lange wird eine Push-Meldung wiederholt, die auf keinem Gerät ankam.
+const PUSH_WIEDERHOLEN_MIN = 30;
 const MAX_SUCHORTE = 5;
 // Ruhig: alle Orte alle 15 Minuten. Unruhig: die nächsten zwei alle 5 Minuten. Es zählt das Alter der letzten Suche,
 // nicht die Zahl der Runden: Mit offener Seite läuft jede Minute eine. Je eine Minute Luft, weil der Zeitgeber schwankt.
@@ -168,7 +169,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	const zustand = {runde: 0, unruhig: false, suchen: {}, verfolgt: [], ...reise.zustand};
 	zustand.runde += 1;
 	let suchenGemacht = 0;
-	let budget = TAGESBUDGET - await suchenHeute();
+	let budget = await suchenFrei();
 
 	// Fehlende Fahrten nachtragen, etwa wenn der Fahrplan des Tages beim Anlegen noch fehlte.
 	let abschnitte = reise.abschnitte;
@@ -398,17 +399,12 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 
 	if (tafelFehler.length) console.log('tafel fehler', JSON.stringify(tafelFehler).slice(0, 1500));
 
-	// Die Prognose der Bahn je Zug am Ausstieg, für die Zugbindung.
-	const bahn = {};
-	for (const [i, e] of Object.entries(ankuenfte)) bahn[reise.abschnitte[i].zug] = e;
-
 	// Das Protokoll nur, wenn eine Antwort „nein“ auch „Anderer Zug …“ gewesen sein kann.
 	const mitNein = Object.values(zustand.antworten ?? {}).includes('nein');
 	const [verlauf, [letzte], protokoll] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1),
 		mitNein ? protokollVon(reise.id) : []]);
 	const vorher = letzte?.lage ?? null;
-	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn, verlauf, jetzt});
-	lage.bahn = bahn;
+	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn: ankuenfte, verlauf, jetzt});
 	// Es war zu suchen, aber das Tageskontingent ist aufgebraucht: Die Alternativen können alt sein oder fehlen.
 	lage.suchpause = dran.length > 0 && budget <= 0 && gesucht.length < dran.length;
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
@@ -456,8 +452,18 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 		// Push: nur was neu ist. Scheitert der Versand, läuft die Runde trotzdem weiter.
 		const meldung = meldungen(lage, zustand.gemeldet);
 		zustand.gemeldet = meldung.gemeldet;
+		const offen = zustand.pushOffen ?? {};
+		zustand.pushOffen = {};
 		for (const m of meldung.neu) {
 			const r = await senden(reise.person, {titel: m.titel, text: m.text, adresse: `/reise/${reise.id}`, kennung: `${reise.id}:${m.schluessel}`}).catch(() => null);
+			// Kam sie auf keinem Gerät an, gilt sie als nicht gemeldet: Die nächste Runde versucht es wieder, solange der
+			// Anlass besteht und höchstens PUSH_WIEDERHOLEN_MIN lang. Ohne angemeldetes Gerät gibt es nichts zu wiederholen.
+			const seit = offen[m.schluessel] ?? jetzt;
+			if (!r?.gesendet && r?.geraete !== 0 && jetzt - seit < PUSH_WIEDERHOLEN_MIN * 60000) {
+				zustand.pushOffen[m.schluessel] = seit;
+				zustand.gemeldet = zustand.gemeldet.filter((k) => k !== m.schluessel && !m.mit?.includes(k));
+				continue;
+			}
 			await vermerken(reise.id, 'gemeldet', {titel: m.titel, text: m.text, geraete: r?.gesendet ?? 0});
 		}
 	}
@@ -490,7 +496,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 		return {lage, iAktuell, dauerMs: Date.now() - start, beendet: false, verworfen: true};
 	}
 	if (ohneAnkunft) await vermerken(reise.id, 'ohne-ankunft', null);
-	if (!imHintergrund) await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null), bahn});
+	if (!imHintergrund) await lageSpeichern(reise.id, Date.now() - start, lage, {laeufe, abfahrten, ankuenfte, zwischen, gesucht: dran.map((o) => zustand.suchen[schluessel(o.halt)] ?? null)});
 	// beendet: für die Person, auch wenn die Runden die gebuchte Fahrt noch im Hintergrund verfolgen.
 	return {lage, iAktuell, dauerMs: Date.now() - start, beendet: Boolean(zustand.eigeneReiseFertig)};
 }

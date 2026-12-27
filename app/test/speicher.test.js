@@ -185,3 +185,33 @@ test('Erklärung: eine Person mit Reisen wird nicht umgeleitet, auch ohne Merker
 	assert.equal(await s.erklaerungGesehen('bestand'), null);
 	assert.equal(await s.ersteErklaerung('bestand'), false);
 });
+
+test('Passkey: Eine Kennung, die einer anderen Person gehört, wird nicht überschrieben', async () => {
+	assert.equal(await s.passkeyAnlegen('kennung', 'anna', 'schluessel-anna', 0, ''), true);
+	assert.equal(await s.passkeyAnlegen('kennung', 'bob', 'schluessel-bob', 0, ''), false);
+	assert.deepEqual(await s.passkeyLaden('kennung').then((p) => [p.person, p.schluessel]), ['anna', 'schluessel-anna']);
+	assert.equal(await s.passkeyAnlegen('kennung', 'anna', 'schluessel-neu', 0, ''), true);
+	assert.equal((await s.passkeyLaden('kennung')).schluessel, 'schluessel-neu');
+});
+
+test('Aufräumen: nur Rohdaten beendeter Reisen, nach 30 Tagen, einmal am Tag; die Lage bleibt', async () => {
+	const sql = (text, werte) => globalThis.__pglite.query(text, werte).then((r) => r.rows);
+	const mitRunde = async (status, tage) => {
+		const id = await reise('aufraeumer');
+		await s.reiseAendern(id, {status});
+		await s.lageSpeichern(id, 1, {ankunft: {erwartet: 'x'}}, {laeufe: [1]});
+		await sql(`update lagen set zeit = now() - make_interval(days => $2) where reise = $1`, [id, tage]);
+		return id;
+	};
+	const alt = await mitRunde('beendet', 31), jung = await mitRunde('beendet', 29), offen = await mitRunde('bereit', 31);
+	const roh = async (id) => (await sql(`select roh, lage from lagen where reise = $1`, [id]))[0];
+	assert.equal(await s.rohdatenAufraeumen(), 1);
+	assert.deepEqual(await roh(alt), {roh: null, lage: {ankunft: {erwartet: 'x'}}});
+	assert.deepEqual((await roh(jung)).roh, {laeufe: [1]});
+	assert.deepEqual((await roh(offen)).roh, {laeufe: [1]});
+	const spaeter = await mitRunde('beendet', 40);
+	assert.equal(await s.rohdatenAufraeumen(), 0, 'heute schon gelaufen');
+	await s.einstellungSchreiben('aufgeraeumt', '2026-01-01');
+	assert.equal(await s.rohdatenAufraeumen(), 1);
+	assert.equal((await roh(spaeter)).roh, null);
+});

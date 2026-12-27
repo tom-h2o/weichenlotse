@@ -1,7 +1,7 @@
 // Aus dem geteilten Text wird eine Reise: lesen, Bahnhöfe und Züge bei Transitous finden, ablegen.
 import {lesen, ohneLink, Lesefehler} from './parser.js';
 import {messen, haltSuchen, verbindungen, gleicherZug, gleicherHalt} from './quellen.js';
-import {reiseAnlegen, suchenZaehlen} from './speicher.js';
+import {reiseAnlegen, suchenZaehlen, suchenFrei} from './speicher.js';
 import {mitClaudeLesen, hatClaude} from './claude.js';
 import {ticketGrenzen} from './anhaengen.js';
 import {gleicheFahrt} from './lage.js';
@@ -36,15 +36,20 @@ export async function anlegen(person, text) {
 	const halte = {};
 	for (const name of namen) {
 		const r = await messen((signal) => haltSuchen(name, signal));
-		halte[name] = r.ok && r.daten ? {id: r.daten.id, name, ort: r.daten.ort} : {id: null, name, ort: null};
+		// Antwortet die Auskunft nicht, sagt das nichts über den Bahnhof.
+		if (!r.ok) throw new Error('Die Fahrplanauskunft antwortet gerade nicht. Bitte versuche es gleich noch einmal.');
+		halte[name] = r.daten ? {id: r.daten.id, name, ort: r.daten.ort} : {id: null, name, ort: null};
 	}
 	const fehlend = namen.filter((n) => !halte[n].id);
 	if (fehlend.length) throw new Lesefehler(`Bahnhof nicht gefunden: ${fehlend.join(', ')}`);
 
+	// Ist das Tageskontingent aufgebraucht, entsteht die Reise ohne Fahrt-IDs. Die Runden tragen sie nach.
+	let frei = await suchenFrei();
 	const abschnitte = [];
 	for (const a of gelesen.abschnitte) {
 		const abschnitt = {...a, von: halte[a.von], nach: halte[a.nach], aufTicket: a.fern, tripId: null};
-		const fahrt = await fahrtFinden(abschnitt);
+		const fahrt = frei > 0 ? await fahrtFinden(abschnitt) : null;
+		frei -= 1;
 		if (fahrt) Object.assign(abschnitt, fahrt);
 		abschnitte.push(abschnitt);
 	}

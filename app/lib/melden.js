@@ -76,7 +76,10 @@ export function meldungen(lage, gemeldet = []) {
 		const ausfall = weg && `anschlussausfall:${weg.u.bahnhof.name}${istStadt(weg.nach) ? `:${kennung(weg.nach)}` : ''}`;
 		if (weg && !schon.has(ausfall)) {
 			melde(ausfall, titel, ratText);
-			for (const y of unsicher) schon.add(`${y.stufe}:${y.u.bahnhof.name}`);
+			// mit: was diese Meldung miterklärt. Kommt sie nicht an, gilt auch das als nicht gemeldet (runde.js).
+			const mit = unsicher.map((y) => `${y.stufe}:${y.u.bahnhof.name}`).filter((k) => !schon.has(k));
+			neu.at(-1).mit = mit;
+			for (const k of mit) schon.add(k);
 		} else {
 			const x = unsicher.find((y) => y.stufe === 'nicht_erreichbar') ?? unsicher[0];
 			if (x) melde(`${x.stufe}:${x.u.bahnhof.name}`, titel, ratText);

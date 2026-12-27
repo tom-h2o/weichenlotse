@@ -131,7 +131,7 @@ test('Deine Ankunft ab +20, Bahn weniger: prüfen', () => {
 });
 
 test('Prognose der Bahn ab 20 Minuten, Handschalter und Flexpreis geben Fernzüge frei', () => {
-	const bahn = {'ICE 1': {plan: z(120), zeit: z(141), ausfall: false}};
+	const bahn = {0: {plan: z(120), zeit: z(141), ausfall: false}};
 	const mitBahn = berechne({reise: reise(), laeufe: laeufe(0), suchen: suchen(), bahn, verlauf: [], jetzt});
 	assert.equal(mitBahn.ticket.zustand, 'aufgehoben');
 	assert.equal(mitBahn.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 9').erlaubt, true);
@@ -686,7 +686,7 @@ test('Anschluss laut Bahn nicht erreichbar: Zugbindung prüfen, frühestens der 
 	assert.equal(ic.vermerk, 'frei, sobald der Anschluss verpasst ist');
 	assert.equal(l.alternativen.find((o) => o.abschnitte[0].zug === 'RB 8').zusatzUmstiege, 0);
 	// Die Prognose der Bahn für den Zug zum Ticketziel zählt nicht, den erreicht man nicht mehr.
-	const mitBahn = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {'RB 8': {plan: z(251), zeit: z(251)}}, verlauf: [], jetzt: jetztDrei});
+	const mitBahn = berechne({reise: reiseDrei(), laeufe: laeufeDrei(), suchen: sucheAbC, bahn: {2: {plan: z(251), zeit: z(251)}}, verlauf: [], jetzt: jetztDrei});
 	assert.equal(mitBahn.ticket.bahnVersp, null);
 });
 
@@ -1163,4 +1163,14 @@ test('Umstieg: Um Sekunden verpasst sind 0 min auf der Uhr, aber nicht zu schaff
 	assert.deepEqual([u(sek(z(10), 40), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'nicht_erreichbar']]);
 	assert.deepEqual([u(sek(z(10), 10), z(10))].map((x) => [x.pufferMin, x.stufe]), [[0, 'gefaehrdet']]);
 	assert.deepEqual([u(z(10), z(14))].map((x) => [x.pufferMin, x.stufe]), [[4, 'knapp']]);
+});
+
+test('Dieselbe Linie zweimal: Die Prognose der Bahn für die erste Fahrt gilt nicht für die zweite', () => {
+	const s1 = (tripId, von, nach, ab, an) => ({zug: 'S 1', fern: false, aufTicket: true, tripId, von: H(von), nach: H(nach), planAb: z(ab), planAn: z(an)});
+	const abschnitte = [s1('x1', 'A', 'C', 0, 60), {...s1('x2', 'C', 'D', 75, 120), zug: 'ICE 5', fern: true}, s1('x3', 'D', 'E', 130, 160)];
+	const r = {abschnitte, startHalt: H('A'), zielHalt: H('E'), ankunft: z(160), ticket: {art: 'sparpreis', ziel: null, planAn: z(160)}, zustand: {}};
+	const l = abschnitte.map((a) => ({ausfall: false, echtzeit: true, halte: [{...a.von, planAb: a.planAb, ab: a.planAb, ausfall: false}, {...a.nach, planAn: a.planAn, an: a.planAn, ausfall: false}]}));
+	const ticket = (bahn) => berechne({reise: r, laeufe: l, suchen: [], bahn, verlauf: [], jetzt}).ticket;
+	assert.equal(ticket({0: {plan: z(60), zeit: z(85)}}).zustand, 'gilt');
+	assert.equal(ticket({2: {plan: z(160), zeit: z(185)}}).zustand, 'aufgehoben');
 });

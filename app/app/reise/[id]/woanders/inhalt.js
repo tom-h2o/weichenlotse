@@ -15,7 +15,7 @@ import {
 	vorbelegterHalt, seitAm, fahrtenSuchen, bahnhofSuche, bahnhofZeilen, woandersVorbelegung, verbindungKennung, erlaubtFuer, haltEingabe,
 	woandersSuche, bahnhofAdresse,
 } from '../../../../lib/woanders.js';
-import {seitenQuelle, live} from '../../../../lib/woanders-quelle.js';
+import {seitenQuelle, live, fehlerText} from '../../../../lib/woanders-quelle.js';
 import {
 	woandersTexte, woandersTexteMitBus, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
 } from '../../../../lib/deutung.js';
@@ -55,7 +55,7 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 		const jetzt = Date.now();
 		return fahrtenSuchen(seitenQuelle(reise), {eingabe: zug, halt, ziel: reise.zielHalt, seit: seitAm(lage, halt, jetzt), jetzt});
 	}, null);
-	if (!fahrten) return <p className="karte fehler">{woandersFehler}</p>;
+	if (!fahrten) return <p className="karte fehler">{await fehlerText()}</p>;
 	if (!fahrten.length) return <p className="karte leise">{woandersKeinZug(zug, halt, reise.zielHalt)}</p>;
 	return (
 		<>
@@ -103,7 +103,7 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 // Ohne eigene Suspense-Grenze: Der Knopf „Verbindungen zeigen“ wartet so, bis die Liste da ist (siehe suche.js).
 async function BahnhofListe({id, reise, lage, halt}) {
 	const liste = await live(() => bahnhofSuche(seitenQuelle(reise), halt, Date.now()), null);
-	if (!liste) return <p className="karte fehler">{woandersFehler}</p>;
+	if (!liste) return <p className="karte fehler">{await fehlerText()}</p>;
 	if (!liste.length) return <p className="karte leise">{woandersSeite.keineVerbindung}</p>;
 	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage) : null);
 	const ziel = reise.zielHalt?.name ?? reise.ziel;
@@ -149,7 +149,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 			{titel}
 			{a.fehler && (
 				<div className="karte fehler" role="status">
-					<p>{woandersFehler}</p>
+					<p>{await fehlerText()}</p>
 					{s.nochmal && <BahnhofLink imBlatt={imBlatt} className="textknopf" text={woandersSeite.nochmal} warten={woandersSeite.sucht} href={s.nochmal} />}
 				</div>
 			)}

@@ -35,8 +35,7 @@ export async function anlegenFertig(wer, antwort) {
 	}).catch(() => null);
 	if (!pruefung?.verified) return false;
 	const {credential} = pruefung.registrationInfo;
-	await passkeyAnlegen(credential.id, wer, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, (credential.transports || []).join(','));
-	return true;
+	return passkeyAnlegen(credential.id, wer, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, (credential.transports || []).join(','));
 }
 
 export async function anmeldenStart() {
