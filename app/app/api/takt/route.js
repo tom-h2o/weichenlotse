@@ -1,8 +1,9 @@
 // Wird alle 5 Minuten vom Zeitgeber aufgerufen und rechnet für jede aktive Reise eine Runde.
 // Ohne aktive Reise passiert nichts, und es wird keine Quelle abgefragt.
 import {after} from 'next/server';
-import {aktiveReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben} from '../../../lib/speicher.js';
+import {aktiveReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben, rohdatenAufraeumen} from '../../../lib/speicher.js';
 import {runde} from '../../../lib/runde.js';
+import {alleRechnen} from '../../../lib/takt.js';
 import {istZeitgeber, person} from '../../../lib/zugang.js';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,10 @@ async function takt() {
 		const zu = await reiseBeenden(r.id, r.fassung);
 		if (zu != null && !r.zustand.ankunft) await vermerken(r.id, 'ohne-ankunft', null);
 	}
+	after(async () => {
+		const n = await rohdatenAufraeumen().catch((e) => { console.error('Aufräumen fehlgeschlagen', e); return 0; });
+		if (n) console.log(`aufgeräumt: Rohdaten von ${n} Runde(n)`);
+	});
 	const reisen = await aktiveReisen();
 	console.log(`takt: ${reisen.length} aktive Reise(n)`);
 	if (!reisen.length) return Response.json({aktiv: 0});
@@ -25,7 +30,7 @@ async function takt() {
 	after(async () => {
 		// Nur der Takt sucht an der Bruchstelle der gebuchten Fahrt: Sie liegt in der Vergangenheit, und Runden von Hand
 		// bleiben so in ihrer Zeit.
-		for (const reise of reisen) await runde(reise, {gebuchtSuchen: true}).catch((e) => console.error(`Runde ${reise.id} fehlgeschlagen`, e));
+		await alleRechnen(reisen, (reise) => runde(reise, {gebuchtSuchen: true}));
 	});
 	return Response.json({aktiv: reisen.length}, {status: 202});
 }

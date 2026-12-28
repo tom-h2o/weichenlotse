@@ -1,14 +1,14 @@
 // Züge vor den Start oder hinter das Ziel hängen: Bahnhof wählen, Verbindung antippen.
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, hatDeutschlandticket, suchenZaehlen} from '../../../../lib/speicher.js';
+import {reiseLaden, hatDeutschlandticket, suchenZaehlen, suchenFrei} from '../../../../lib/speicher.js';
 import {messen, verbindungen, halteSuchen, haltSuchen, gleicherHalt} from '../../../../lib/quellen.js';
 import {verbindungAusSuche, danachSuchen, zusammen, pruefeVerbindung, schonAbgefahren, darf, ohneEnde, angehaengtAmEnde} from '../../../../lib/anhaengen.js';
 import {istFlix} from '../../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {planAnkunft} from '../../../../lib/meile.js';
 import {istStadt} from '../../../../lib/verkehr.js';
-import {fahrtenZeile, umstiegBeimAnhaengen} from '../../../../lib/deutung.js';
+import {fahrtenZeile, umstiegBeimAnhaengen, KONTINGENT_LEER} from '../../../../lib/deutung.js';
 import {anhaengenAktion, entfernenAktion} from '../../../aktionen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 import {HaltFeld} from './haltfeld.js';
@@ -21,6 +21,7 @@ const ANZAHL_DANACH = 8;
 
 // Sucht die Verbindungen zum gewählten Bahnhof (danach auch zur Haltestelle, mit Bussen: danachSuchen) und behält nur die, die an die Reise passen.
 async function suchen(reise, seite, halt, nurNah) {
+	if (await suchenFrei() <= 0) return {fehler: KONTINGENT_LEER, liste: []};
 	const danach = seite === 'danach';
 	const jetzt = Date.now();
 	// Hinten ab der Ankunft des letzten Zugs, aber nicht in der Vergangenheit: Wer am Umstieg wartet, will die nächsten Züge.

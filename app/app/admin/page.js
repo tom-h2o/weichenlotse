@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {verlangtAdmin} from '../../lib/zugang.js';
 import {istAdmin} from '../../lib/admin.js';
-import {personenUebersicht, alleReisen, liveReisen, abrufeJeTag, offeneEinladungen, suchenHeute, claudeGelesen} from '../../lib/speicher.js';
+import {personenUebersicht, alleReisen, liveReisen, abrufeJeTag, offeneEinladungen, suchenHeute, TAGESBUDGET, claudeGelesen} from '../../lib/speicher.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
 import {uhr, tag} from '../../lib/zeit.js';
 import {einladungLoeschenAktion} from '../aktionen.js';
@@ -50,7 +50,7 @@ export default async function Admin() {
 			</div>
 
 			<div className="kacheln">
-				<div className="karte"><span className="gross">{suchen}</span><span className="leise"> von 600 Suchen heute</span></div>
+				<div className="karte"><span className="gross">{suchen}</span><span className="leise"> von {TAGESBUDGET} Suchen heute</span></div>
 				<div className="karte"><span className="gross">{reisen.length}</span><span className="leise"> Reisen</span></div>
 				<div className="karte"><span className="gross">{claude}</span><span className="leise"> von Claude gelesen</span></div>
 			</div>
@@ -63,7 +63,7 @@ export default async function Admin() {
 						{abrufe.map((a) => <tr key={a.tag}><td>{tag(`${a.tag}T12:00:00Z`)}</td><td>{zahl(a.suchen)}</td><td>{zahl(a.laeufe)}</td><td>{zahl(a.tafeln)}</td></tr>)}
 					</tbody>
 				</table>
-				<p className="leise">Suchen und Zugläufe gehen an Transitous, nur Suchen zählen zum Tageskontingent von 600. Zugläufe und DB-Tafeln werden seit dem 22.12.2026 gezählt.</p>
+				<p className="leise">Suchen und Zugläufe gehen an Transitous, nur Suchen zählen zum Tageskontingent von {TAGESBUDGET}. Zugläufe und DB-Tafeln werden seit dem 22.12.2026 gezählt.</p>
 			</div>
 
 			<h2>Kurzbefehl für alle</h2>

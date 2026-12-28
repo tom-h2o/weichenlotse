@@ -68,7 +68,7 @@ test('Zugbindung prüfen, aufgehoben, kurz davor; Handschalter meldet nicht', ()
 	assert.doesNotMatch(p.text, /unten/);
 	const kurz = meldungen(lageMit(reise(), laeufe(17)));
 	assert.ok(kurz.neu.some((m) => m.schluessel === 'ticket:kurz' && m.titel === 'Zugbindung kurz vor dem Fall'));
-	const bahn = {'ICE 1': {plan: z(120), zeit: z(141), ausfall: false}};
+	const bahn = {0: {plan: z(120), zeit: z(141), ausfall: false}};
 	const auf = meldungen(lageMit(reise(), laeufe(0), {bahn}));
 	assert.ok(auf.neu.some((m) => m.schluessel === 'ticket:aufgehoben' && m.titel === 'Zugbindung aufgehoben'));
 	const hand = meldungen(lageMit({...reise(), zustand: {handschalter: true}}, laeufe(0)));

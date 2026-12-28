@@ -290,7 +290,7 @@ test('zugbindungZeilen', () => {
 	assert.equal(zz.bahn.min, null);
 	assert.ok(zz.erklaerung.startsWith('Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt'));
 
-	const mitBahn = berechne({reise: reise(false), laeufe: laeufe(0), suchen: suchen(), bahn: {'RE 2': {plan: z(180), zeit: z(183)}}, verlauf: [], jetzt});
+	const mitBahn = berechne({reise: reise(false), laeufe: laeufe(0), suchen: suchen(), bahn: {1: {plan: z(180), zeit: z(183)}}, verlauf: [], jetzt});
 	assert.equal(zugbindungZeilen(mitBahn).bahn.min, 3);
 	assert.equal(zugbindungZeilen(mitBahn).bahn.wert, '+3 von 20 min');
 	assert.equal(zugbindungZeilen(mitBahn).bahnFehlt, null);

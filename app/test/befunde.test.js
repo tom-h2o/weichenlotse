@@ -66,7 +66,7 @@ for (const [fall, versp, min] of [['verpasst', 20, 138], ['ausfall', 0, 125]]) {
 		assert.equal([...y.alternativen, ...y.weitere].find((o) => o.abschnitte[0].zug === 'ICE 8').erlaubt, true);
 	});
 }
-const prognose = (d) => ({bahn: {'ICE 2': {plan: z(180), zeit: z(180 + d)}}});
+const prognose = (d) => ({bahn: {1: {plan: z(180), zeit: z(180 + d)}}});
 test('4: Nur die Prognose sinkt wieder unter 20: zu prüfen, nicht gilt und nicht frei', () => {
 	const x = lage(reiseTicket(), laeufe(0), 30, prognose(22));
 	assert.equal(x.ticket.zustand, 'aufgehoben');

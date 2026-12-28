@@ -315,7 +315,7 @@ export function mitFrist(versprechen, ms, sonst = null) {
 // der Reise. rest: wie viele Abrufe noch gehen. meile: nur auf Reisen mit letzter Meile, {uebergabe, halte}: Dann zählen
 // auch Busse, und eine Suche mit halt beginnt an dessen Koordinaten.
 export const KORREKTUR_FRIST_MS = 25_000;
-export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
+export function korrekturQuelle({messen, suchenZaehlen, suchenFrei = null, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
 	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS, meile = null} = {}) {
 	let rest = max;
 	// Lässt sich eine Suche nicht zählen (Datenbank), steht das im Log; die Korrektur geht weiter.
@@ -326,6 +326,15 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 			console.error('Korrektur: Suche nicht gezählt', e);
 		}
 	};
+	// Ist das Tageskontingent aufgebraucht? Lässt es sich nicht lesen, geht die Korrektur weiter.
+	const aufgebraucht = async () => {
+		try {
+			return suchenFrei != null && await suchenFrei() <= 0;
+		} catch (e) {
+			console.error('Korrektur: Kontingent nicht lesbar', e);
+			return false;
+		}
+	};
 	const frist = AbortSignal.timeout(fristMs);
 	const um = new Promise((_, nein) => frist.addEventListener('abort', () => nein(new QuelleFehler('Zeitbudget der Korrektur um')), {once: true}));
 	um.catch(() => {});
@@ -333,6 +342,7 @@ export function korrekturQuelle({messen, suchenZaehlen, abfahrten, zuglauf, halt
 		if (frist.aborted) throw new QuelleFehler('Zeitbudget der Korrektur um');
 		if (rest <= 0) throw new QuelleFehler('Zu viele Abrufe für eine Korrektur');
 		rest -= 1;
+		if (suche && await aufgebraucht()) throw new QuelleFehler('Tageskontingent aufgebraucht');
 		// Eine begonnene Suche zählt aufs Tagesbudget, auch wenn die Frist sie abbricht.
 		const gezaehlt = suche ? zaehlen() : null;
 		try {

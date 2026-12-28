@@ -1,0 +1,29 @@
+# Tests und Bau der App bei jedem Pull Request und jedem Stand von main. Braucht keine Geheimnisse:
+# Die Datenbank liegt im Arbeitsspeicher, die Fahrplanauskunft ist nachgestellt.
+name: Prüfen
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

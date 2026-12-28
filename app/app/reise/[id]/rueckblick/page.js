@@ -9,32 +9,15 @@ import Kopieren from '../../../kopieren.js';
 import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import Kurve from '../../../kurve.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
-import {woerter} from '../../../../lib/verkehr.js';
 import {spaeterText, Versatz} from '../../../teile.js';
 import {BEOBACHTUNG_VORLAUF_MS} from '../../../../lib/lage.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
-import {anzeigeWechsel, wechselZeilen, anzeigeTitel, TICKET_WORT, woandersVerlauf, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
+import {anzeigeWechsel, wechselZeilen, anzeigeTitel, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
+import {vermerkText} from '../../../../lib/vermerke.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
-
-const ART = {
-	'ticket-zugeordnet': () => 'Ticket zugeordnet',
-	ticket: (d) => `Zugbindung: ${TICKET_WORT[d.zu] ?? d.zu}${d.grund ? ` (${d.grund})` : ''}`,
-	handschalter: (d) => d.an ? 'Von Hand eingetragen: laut Bahn aufgehoben' : 'Handschalter zurückgenommen',
-	'zurück': (d) => `Zurück zur gebuchten Verbindung${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
-	'gewählt': (d) => `Genommen: Umstieg in ${d.ausstieg} in ${d.zuege.join(', ')}, Ankunft ${uhr(d.ankunft)} laut Anzeige`,
-	korrigiert: (d) => woandersVerlauf(d),
-	verpasst: (d) => `Anschluss verpasst in ${d.bahnhof}`,
-	angekommen: (d) => d.angenommen ? `Angekommen um ${uhr(d.ankunft)} (angenommen, nicht bestätigt)` : `Angekommen um ${uhr(d.ankunft)}`,
-	'ohne-ankunft': () => 'Beobachtung beendet, ohne Ankunft laut Daten',
-	antwort: (d) => `Rückfrage: ${d.zug} – ${d.antwort === 'ja' ? 'drin' : d.anders ? woerter(d.zug).anderer.replace('A', 'a') : 'nicht erreicht'}`,
-	'antwort-zurueck': (d) => `Rückfrage: Antwort zu ${d.zug} zurückgenommen`,
-	angehaengt: (d) => `${d?.seite === 'davor' ? 'Davor' : 'Danach'} angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
-	'letzte-meile-weg': (d) => `Nur noch bis ${d.bahnhof} geplant`,
-	gemeldet: () => 'Push-Meldung verschickt',
-};
 
 const plus = (m) => `${m >= 0 ? '+' : '−'}${Math.abs(m)} min`;
 // Uhrzeit eines Vermerks, mit Datum, wenn er vor der Beobachtung liegt (Tage vorher angehängt).
@@ -241,7 +224,7 @@ export default async function Rueckblick({params}) {
 				{!protokoll.length && <span className="leise">Nichts vermerkt.</span>}
 				{protokoll.length > 0 && (
 					<table><tbody>
-						{protokoll.map((p, i) => <tr key={i}><td>{wann(p.zeit, reise)}</td><td>{ART[p.art]?.(p.daten ?? {}) ?? p.art}</td></tr>)}
+						{protokoll.map((p, i) => <tr key={i}><td>{wann(p.zeit, reise)}</td><td>{vermerkText(p)}</td></tr>)}
 					</tbody></table>
 				)}
 			</div>

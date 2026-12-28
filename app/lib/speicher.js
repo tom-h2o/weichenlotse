@@ -39,6 +39,7 @@ const TABELLEN = [
 	)`,
 	// fassung steigt, wenn die Person etwas an der Reise ändert: Eine Runde, die davor begann, erkennt sich daran als überholt.
 	`alter table reisen add column if not exists fassung integer not null default 0`,
+	`create index if not exists reisen_person_abfahrt on reisen (person, abfahrt)`,
 	`create table if not exists lagen (
 		id bigserial primary key,
 		zeit timestamptz not null default now(),
@@ -55,6 +56,7 @@ const TABELLEN = [
 		art text not null,
 		daten jsonb
 	)`,
+	`create index if not exists protokoll_reise_zeit on protokoll (reise, zeit)`,
 	`create table if not exists zaehler (tag date primary key, suchen integer not null default 0)`,
 	`alter table zaehler add column if not exists laeufe integer not null default 0, add column if not exists tafeln integer not null default 0`,
 	// Wann eine Person die App zuletzt offen hatte.
@@ -100,6 +102,7 @@ const TABELLEN = [
 	)`,
 ];
 
+const HEUTE = `(now() at time zone 'Europe/Berlin')::date`;
 const iso = (z) => z == null ? null : new Date(z).toISOString();
 const reise = (z) => z && {
 	id: z.id, person: z.person, angelegt: iso(z.angelegt), status: z.status, gelesenVon: z.gelesen_von,
@@ -157,12 +160,13 @@ export async function reiseAendern(id, {status, daten, zustand, spalten}, {nurFa
 	if (status) setzen.push(`status = ${wert(status)}`);
 	if (daten) setzen.push(`daten = ${wert(JSON.stringify(daten))}::jsonb`);
 	if (daten && !nachtrag) setzen.push('fassung = fassung + 1');
-	// Antworten auf die Rückfrage und den Handschalter setzt nur die Person (antwortSetzen, handschalterSetzen).
+	// Antworten auf die Rückfrage, den Handschalter und die Sperre von „neu berechnen“ setzt nur die Person
+	// (antwortSetzen, handschalterSetzen, vonHandBelegen).
 	// Wer den ganzen Zustand schreibt, etwa eine Runde mit ihrer Kopie vom Anfang, lässt sie, wie sie in der
 	// Datenbank stehen: Sonst ginge eine Antwort verloren, die während der Runde kam.
 	if (zustand) {
 		setzen.push(`zustand = ${wert(JSON.stringify(zustand))}::jsonb
-			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter'))`);
+			|| jsonb_strip_nulls(jsonb_build_object('antworten', zustand->'antworten', 'handschalter', zustand->'handschalter', 'vonHand', zustand->'vonHand'))`);
 	}
 	if (!setzen.length) return null;
 	const bedingung = nurFassung == null ? '' : ` and fassung = ${wert(nurFassung)}`;
@@ -192,6 +196,18 @@ export const antwortLoeschen = (id, schluessel, {fest = false} = {}) => q(
 export const handschalterSetzen = (id, an) => q(
 	`update reisen set fassung = fassung + 1, zustand = zustand || jsonb_build_object('handschalter', $2::boolean) where id = $1`, [id, Boolean(an)]);
 
+// „Jetzt neu berechnen“ höchstens einmal je Minute. Prüfen und Belegen in einer Anweisung: Von mehreren Aufrufen zugleich
+// bekommt nur einer den Zuschlag. Liefert 0 (belegt, jetzt rechnen) oder die Sekunden bis zum nächsten Mal.
+export const VON_HAND_SPERRE_S = 60;
+export async function vonHandBelegen(id) {
+	const seit = `(zustand->>'vonHand')::timestamptz`;
+	const belegt = await q(`update reisen set zustand = zustand || jsonb_build_object('vonHand', now())
+		where id = $1 and (${seit} is null or ${seit} <= now() - make_interval(secs => $2)) returning id`, [id, VON_HAND_SPERRE_S]);
+	if (belegt.length) return 0;
+	const [z] = await q(`select ceil($2 - extract(epoch from now() - ${seit}))::int as warten from reisen where id = $1`, [id, VON_HAND_SPERRE_S]);
+	return Math.min(VON_HAND_SPERRE_S, Math.max(1, z?.warten ?? 1));
+}
+
 export const reiseLoeschen = async (id, person) => {
 	// Verlauf und Protokoll gehen nur mit, wenn die Reise wirklich dieser Person gehört.
 	await q(`with weg as (delete from reisen where id = $1 and person = $2 returning id),
@@ -202,6 +218,18 @@ export const reiseLoeschen = async (id, person) => {
 export const lageSpeichern = (reiseId, dauerMs, lage, roh) => q(
 	`insert into lagen (reise, dauer_ms, lage, roh) values ($1, $2, $3::jsonb, $4::jsonb)`,
 	[reiseId, dauerMs, JSON.stringify(lage), JSON.stringify(roh ?? null)]);
+
+// Aufräumen, höchstens einmal am Tag: Die Rohdaten der Runden (für die Fehlersuche) fallen weg, wenn die Reise beendet ist
+// und die Runde älter als ROHDATEN_TAGE. Rückblick und Kurve lesen nur die Lage, sie bleibt. Liefert die Zahl der Runden.
+export const ROHDATEN_TAGE = 30;
+export async function rohdatenAufraeumen() {
+	const dran = await q(`insert into einstellungen (name, wert) values ('aufgeraeumt', ${HEUTE}::text)
+		on conflict (name) do update set wert = excluded.wert where einstellungen.wert <> excluded.wert returning name`);
+	if (!dran.length) return 0;
+	return (await q(`with leer as (update lagen set roh = null where roh is not null and zeit < now() - make_interval(days => $1)
+			and reise in (select id from reisen where status = 'beendet') returning 1)
+		select count(*)::int as n from leer`, [ROHDATEN_TAGE]))[0].n;
+}
 
 export const letzteLagen = async (reiseId, anzahl = 1) => (await q(
 	`select zeit, lage from lagen where reise = $1 order by zeit desc limit $2`, [reiseId, anzahl]))
@@ -255,10 +283,13 @@ export const protokollVon = async (reiseId) => (await q(
 	.map((z) => ({zeit: iso(z.zeit), art: z.art, daten: z.daten}));
 
 // Tageszähler: Verbindungssuchen und Zugläufe bei Transitous, Tafeln der Bahn. Der Tag beginnt um 0 Uhr deutscher Zeit.
-const HEUTE = `(now() at time zone 'Europe/Berlin')::date`;
+// Transitous bittet um Abstimmung ab etwa 720 Verbindungssuchen in 24 Stunden.
+export const TAGESBUDGET = 600;
 export async function suchenHeute() {
 	return (await q(`select suchen from zaehler where tag = ${HEUTE}`))[0]?.suchen ?? 0;
 }
+// Wie viele Verbindungssuchen heute noch gehen.
+export const suchenFrei = async () => Math.max(0, TAGESBUDGET - await suchenHeute());
 export const abrufeZaehlen = ({suchen = 0, laeufe = 0, tafeln = 0}) => suchen + laeufe + tafeln > 0 && q(
 	`insert into zaehler (tag, suchen, laeufe, tafeln) values (${HEUTE}, $1, $2, $3)
 		on conflict (tag) do update set suchen = zaehler.suchen + excluded.suchen,
@@ -275,7 +306,7 @@ export const stand = async () => ({
 	suchenHeute: await suchenHeute(),
 	reisen: await q(`
 		with r as (
-			select reise, zeit, dauer_ms, pg_column_size(roh) + pg_column_size(lage) as bytes,
+			select reise, zeit, dauer_ms, coalesce(pg_column_size(roh), 0) + pg_column_size(lage) as bytes,
 				extract(epoch from zeit - lag(zeit) over (partition by reise order by zeit)) / 60 as abstand_min
 			from lagen
 		)
@@ -326,10 +357,12 @@ export const probeAnlegen = async (probe, person) => {
 // Verbraucht die Probe; wahr nur beim ersten Mal, vor Ablauf und für dieselbe Person.
 export const probeEinloesen = async (probe, person) => (await q(
 	`delete from proben where probe = $1 and ablauf > now() and person is not distinct from $2 returning probe`, [probe, person])).length === 1;
-export const passkeyAnlegen = (id, person, schluessel, zaehler, transporte) => q(
+// Eine Kennung, die schon einer anderen Person gehört, bleibt unberührt: dann false.
+export const passkeyAnlegen = async (id, person, schluessel, zaehler, transporte) => (await q(
 	`insert into passkeys (id, person, schluessel, zaehler, transporte) values ($1, $2, $3, $4, $5)
-		on conflict (id) do update set schluessel = excluded.schluessel, zaehler = excluded.zaehler, transporte = excluded.transporte`,
-	[id, person, schluessel, zaehler, transporte]);
+		on conflict (id) do update set schluessel = excluded.schluessel, zaehler = excluded.zaehler, transporte = excluded.transporte
+		where passkeys.person = excluded.person returning id`,
+	[id, person, schluessel, zaehler, transporte])).length === 1;
 export const passkeyLaden = async (id) => (await q(`select id, person, schluessel, zaehler, transporte from passkeys where id = $1`, [id]))[0] ?? null;
 export const passkeysVon = (person) => q(`select id, angelegt, zuletzt from passkeys where person = $1 order by angelegt`, [person]);
 export const passkeyBenutzt = (id, zaehler) => q(`update passkeys set zaehler = $2, zuletzt = now() where id = $1`, [id, zaehler]);

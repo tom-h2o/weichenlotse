@@ -4,7 +4,7 @@ import {redirect, RedirectType} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
 import {
-	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen,
+	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen, vonHandBelegen,
 	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
 	einstellungSchreiben, einstellungLoeschen, einladungLoeschen, ersteErklaerung,
 } from '../lib/speicher.js';
@@ -55,7 +55,8 @@ export async function ticketAktion(id, formular) {
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const aufTicket = formular.getAll('zug').map(Number);
-	await reiseAendern(id, {daten: ticketZuordnen(reise, aufTicket, formular.get('art')), status: 'bereit'});
+	// Nur ein Entwurf wird damit beobachtet. Eine beendete Reise bleibt beendet.
+	await reiseAendern(id, {daten: ticketZuordnen(reise, aufTicket, formular.get('art')), ...(reise.status === 'entwurf' ? {status: 'bereit'} : {})});
 	await vermerken(id, 'ticket-zugeordnet', {aufTicket, art: formular.get('art')});
 	redirect(`/reise/${id}`);
 }
@@ -430,11 +431,10 @@ export async function neuBerechnenAktion(id) {
 	const person = await verlangt();
 	const reise = await reiseLaden(id, person);
 	if (!reise || reise.status !== 'bereit' || fuerDichBeendet(reise)) return {fehler: 'Diese Reise wird gerade nicht beobachtet.'};
-	const seit = Date.now() - new Date(reise.zustand?.vonHand || 0).getTime();
-	if (seit < 60_000) return {warten: Math.ceil((60_000 - seit) / 1000)};
-	const zustand = {...reise.zustand, vonHand: new Date().toISOString()};
+	const warten = await vonHandBelegen(id);
+	if (warten) return {warten};
 	try {
-		await runde({...reise, zustand}, {alleOrte: true});
+		await runde(reise, {alleOrte: true});
 	} catch {
 		return {fehler: 'Neue Daten ließen sich gerade nicht laden.'};
 	}
@@ -485,7 +485,7 @@ export async function pushSchluesselAktion() {
 export async function pushAnmeldenAktion(abo) {
 	const wer = await verlangt();
 	const endpoint = String(abo?.endpoint || ''), p256dh = String(abo?.keys?.p256dh || ''), auth = String(abo?.keys?.auth || '');
-	if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) return {ok: false};
+	if (!push.istPushDienst(endpoint) || endpoint.length > 1000 || !p256dh || !auth) return {ok: false};
 	await aboAnlegen(wer, {endpoint, p256dh, auth});
 	return {ok: true};
 }

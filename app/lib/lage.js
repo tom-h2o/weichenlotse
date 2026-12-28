@@ -7,7 +7,7 @@ import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht, satz} from '.
 import {mitBus, uebergabe, zugteil, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
 import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
-// Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, darunter unwahrscheinlich.
+// Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, 0 bis 3 gefährdet, darunter nicht erreichbar.
 export const SICHER_AB_MIN = 10;
 export const KNAPP_AB_MIN = 4;
 // Zugbindung: aufgehoben ab 20 Minuten erwarteter Verspätung am Ticketziel.
@@ -465,7 +465,8 @@ export function planLage(reise, laeufe, jetzt = Date.now()) {
 // reise:   {abschnitte, startHalt, zielHalt, ticket: {art, ziel, planAn}, ankunft (Plan am Ziel), zustand}
 // laeufe:  Zuglauf je Abschnitt des Plans (oder null)
 // suchen:  [{halt: {id, name}, zeit, verbindungen}] – Verbindungssuchen ab kommenden Halten
-// bahn:    {Zugname: {plan, zeit, gleis, gleisPlan, ausfall}} – Ankunft laut Bahn am Ausstieg des Zugs
+// bahn:    {Stelle im Plan: {plan, zeit, gleis, gleisPlan, ausfall}} – Ankunft laut Bahn am Ausstieg des Zugs. Nicht nach
+//          Namen: Dieselbe Linie kann zweimal vorkommen (S 1 zum Bahnhof und S 1 am Ziel).
 // verlauf: frühere Lagen [{zeit, lage}]
 export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now()}) {
 	const {plan, iAktuell, beendet, orte} = planLage(reise, laeufe, jetzt);
@@ -577,7 +578,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const ticketZugVerloren = (iBruch >= 0 && iTicketEnde > iBruch) || (planAusfall && iTicketEnde > iAktuell);
 	// Bei getrennten Fahrscheinen bleibt die Zugbindung bestehen: Dort zählt die Prognose des Ticketzugs weiter.
 	const ticketZugWeg = !ungeschuetzt && ticketZugVerloren;
-	const bahnEintrag = ticketZug ? bahn?.[ticketZug.zug] : null;
+	const bahnEintrag = ticketZug ? bahn?.[iTicketEnde] : null;
 	const bahnVersp = bahnEintrag && !ticketZugWeg ? minuten(bahnEintrag.zeit, bahnEintrag.plan) : null;
 	const ticketAusfall = plan.find((p) => p.aufTicket && p.ausfall && !p.haltFehlt) ?? (bahnEintrag?.ausfall ? ticketZug : null);
 	// Ein fehlender Halt ist kein gemeldeter Ausfall: Die Zugbindung bestätigt man selbst im DB Navigator.
