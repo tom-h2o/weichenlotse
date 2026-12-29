@@ -2,17 +2,17 @@
 process.env.PGLITE = 'speicher';
 delete process.env.DATABASE_URL;
 delete process.env.DB_CLIENT_ID;
-process.env.ZUGANGSCODES = 'anna:anna-code-fuer-tests-123';
-process.env.PRUEFCODE = '';
+process.env.TAKT_GEHEIMNIS = 'takt-geheimnis';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import {EventEmitter} from 'node:events';
-import {kopf, danachFertig} from './next-ersatz.js';
+import {kopf, anmelden, danachFertig} from './next-ersatz.js';
 const s = await import('../lib/speicher.js');
 const {ticketAktion, neuBerechnenAktion, pushAnmeldenAktion} = await import('../app/aktionen.js');
 const {GET: takt} = await import('../app/api/takt/route.js');
-kopf.authorization = 'Bearer anna-code-fuer-tests-123';
+anmelden('anna');
+kopf['x-vercel-protection-bypass'] = 'takt-geheimnis';
 console.log = () => {};
 
 const T = (min) => new Date(Date.now() + min * 60000).toISOString();

@@ -1,16 +1,19 @@
 'use client';
 // Schalter „Ich habe ein Deutschland-Ticket“: springt sofort um, gespeichert wird im Hintergrund.
-import {useOptimistic, useTransition} from 'react';
+import {useOptimistic} from 'react';
+import {ausfuehren} from '../../lib/zugang-browser.js';
+import {useAktion} from '../aktion.js';
 import {deutschlandticketAktion} from '../aktionen.js';
 
 export function DeutschlandticketSchalter({an}) {
 	const [zeigen, setZeigen] = useOptimistic(an);
-	const [laeuft, starten] = useTransition();
-	const umlegen = () => starten(async () => {
+	const {laeuft, tun, hinweis} = useAktion();
+	const umlegen = () => tun(async () => {
 		setZeigen(!zeigen);
-		await deutschlandticketAktion(!zeigen);
+		await ausfuehren(deutschlandticketAktion, !zeigen);
 	});
 	return (
+		<>
 		<button type="button" role="switch" aria-checked={zeigen} aria-busy={laeuft} className="schalter-zeile" onClick={umlegen}>
 			<span>
 				<strong>Ich habe ein Deutschland-Ticket</strong>
@@ -18,5 +21,7 @@ export function DeutschlandticketSchalter({an}) {
 			</span>
 			<span className="schalter" aria-hidden="true" />
 		</button>
+		{hinweis}
+		</>
 	);
 }

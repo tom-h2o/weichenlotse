@@ -11,14 +11,14 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
     "@neondatabase/serverless": "^1.2.2",
-    "@simplewebauthn/browser": "^14.2.0",
-    "@simplewebauthn/server": "^14.2.1",
     "next": "^16.5.3",
+    "pforte-auth": "github:tom-h2o/pforte-auth#29e1cb12371f72dd349e387a78d981a33e9014e1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "jose": "^6.3.1"
   }
 }

@@ -9,24 +9,24 @@ const daten = {abschnitte: [{zug: 'ICE 1'}], ticket: {art: 'sparpreis'}};
 const reise = (person) => s.reiseAnlegen({person, gelesenVon: 'parser', rohText: 'x', start: 'A', ziel: 'B',
 	abfahrt: '2027-01-01T10:00:00Z', ankunft: '2027-01-01T12:00:00Z', daten});
 
-test('Übersicht über Personen, Reisen und Einladungen', async () => {
+test('Übersicht über Personen und Reisen: mit dem Namen aus der Pforte, sonst mit der ID', async () => {
 	const eins = await reise('thomas');
 	await reise('charlotte');
 	await s.lageSpeichern(eins, 900, {ankunft: {}}, null);
-	await s.zugangAnlegen('h1', 'charlotte', 'app');
-	await s.einladungAnlegen('t1', 'peter', 'thomas', 7);
+	await s.zugangAnlegen('h1', 'charlotte', 'kurzbefehl');
+	await s.benutztMerken('thomas', 'Thomas');
+	await s.benutztMerken('thomas', 'Tommy');
+	await s.benutztMerken('peter', 'Peter');
 
 	const personen = await s.personenUebersicht();
-	assert.deepEqual(personen.map((p) => [p.person, p.reisen]).sort(), [['charlotte', 1], ['peter', 0], ['thomas', 1]]);
+	assert.deepEqual(personen.map((p) => [p.person, p.name, p.reisen, p.code]).sort(), [['charlotte', null, 1, true], ['peter', 'Peter', 0, false], ['thomas', 'Tommy', 1, false]]);
 
 	const reisen = await s.alleReisen();
 	assert.equal(reisen.length, 2);
 	assert.equal(reisen.find((r) => r.person === 'thomas').runden, 1);
 	assert.equal(reisen.find((r) => r.person === 'charlotte').runden, 0);
 
-	assert.deepEqual((await s.offeneEinladungen()).map((e) => [e.person, e.von]), [['peter', 'thomas']]);
-	await s.einladungLoeschen('peter');
-	assert.deepEqual(await s.offeneEinladungen(), []);
+	assert.deepEqual(reisen.map((r) => r.name).sort(), ['Tommy', 'charlotte']);
 	assert.equal(await s.claudeGelesen(), 0);
 });
 
@@ -184,14 +184,6 @@ test('Erklärung: eine Person mit Reisen wird nicht umgeleitet, auch ohne Merker
 	await reise('bestand');
 	assert.equal(await s.erklaerungGesehen('bestand'), null);
 	assert.equal(await s.ersteErklaerung('bestand'), false);
-});
-
-test('Passkey: Eine Kennung, die einer anderen Person gehört, wird nicht überschrieben', async () => {
-	assert.equal(await s.passkeyAnlegen('kennung', 'anna', 'schluessel-anna', 0, ''), true);
-	assert.equal(await s.passkeyAnlegen('kennung', 'bob', 'schluessel-bob', 0, ''), false);
-	assert.deepEqual(await s.passkeyLaden('kennung').then((p) => [p.person, p.schluessel]), ['anna', 'schluessel-anna']);
-	assert.equal(await s.passkeyAnlegen('kennung', 'anna', 'schluessel-neu', 0, ''), true);
-	assert.equal((await s.passkeyLaden('kennung')).schluessel, 'schluessel-neu');
 });
 
 test('Aufräumen: nur Rohdaten beendeter Reisen, nach 30 Tagen, einmal am Tag; die Lage bleibt', async () => {

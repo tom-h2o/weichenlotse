@@ -59,32 +59,15 @@ const TABELLEN = [
 	`create index if not exists protokoll_reise_zeit on protokoll (reise, zeit)`,
 	`create table if not exists zaehler (tag date primary key, suchen integer not null default 0)`,
 	`alter table zaehler add column if not exists laeufe integer not null default 0, add column if not exists tafeln integer not null default 0`,
-	// Wann eine Person die App zuletzt offen hatte.
+	// Wann eine Person die App zuletzt offen hatte, und ihr Name aus der Pforte. person ist überall die Nutzer-ID der Pforte.
 	`create table if not exists benutzung (person text primary key, zuletzt timestamptz not null default now())`,
-	// Zugänge: gespeichert wird nur der Hash des Codes. Eine Einladung gilt einmal.
+	`alter table benutzung add column if not exists name text`,
+	// Codes für den Kurzbefehl: gespeichert wird nur der Hash.
 	`create table if not exists zugaenge (
 		code_hash text primary key,
 		person text not null,
 		zweck text not null default 'app',
 		angelegt timestamptz not null default now()
-	)`,
-	`create table if not exists einladungen (
-		token_hash text primary key,
-		person text not null,
-		von text not null,
-		angelegt timestamptz not null default now(),
-		gueltig_bis timestamptz not null,
-		eingeloest timestamptz
-	)`,
-	// Passkeys: öffentlicher Schlüssel je Gerät oder Schlüsselbund. Proben gelten einmal und fünf Minuten.
-	`create table if not exists passkeys (
-		id text primary key,
-		person text not null,
-		schluessel text not null,
-		zaehler bigint not null default 0,
-		transporte text,
-		angelegt timestamptz not null default now(),
-		zuletzt timestamptz
 	)`,
 	// Push: je Gerät ein Abo. In den Einstellungen liegt das Schlüsselpaar, mit dem die App ihre Nachrichten signiert.
 	`create table if not exists abos (
@@ -95,11 +78,6 @@ const TABELLEN = [
 		angelegt timestamptz not null default now()
 	)`,
 	`create table if not exists einstellungen (name text primary key, wert text not null)`,
-	`create table if not exists proben (
-		probe text primary key,
-		person text,
-		ablauf timestamptz not null
-	)`,
 ];
 
 const HEUTE = `(now() at time zone 'Europe/Berlin')::date`;
@@ -319,54 +297,11 @@ export const stand = async () => ({
 		from r group by reise order by min(zeit) desc limit 20`),
 });
 
-// Zugänge und Einladungen. Übergeben werden immer Hashes, nie der Code selbst.
-// Eine Anmeldung gilt so lange wie ihr Cookie. Der Code des Kurzbefehls läuft nicht ab, ein neuer ersetzt ihn.
-export const ANMELDUNG_TAGE = 400;
-export const personZuHash = async (h) => (await q(
-	`select person from zugaenge where code_hash = $1 and (zweck = 'kurzbefehl' or angelegt > now() - make_interval(days => $2))`, [h, ANMELDUNG_TAGE]))[0]?.person ?? null;
-// Abmelden: Der Code dieser Anmeldung gilt nicht mehr. Der Kurzbefehl behält seinen, auch wenn man sich mit ihm angemeldet hat.
-export const zugangBeenden = (h) => q(`delete from zugaenge where code_hash = $1 and zweck <> 'kurzbefehl'`, [h]);
-// Die übrigen Anmeldungen einer Person; h ist der Hash der eigenen.
-const ANDERE = `from zugaenge where person = $1 and zweck <> 'kurzbefehl' and code_hash <> $2`;
-export const andereZugaenge = async (person, h) => (await q(
-	`select count(*)::int as n ${ANDERE} and angelegt > now() - make_interval(days => $3)`, [person, h, ANMELDUNG_TAGE]))[0].n;
-export const andereZugaengeBeenden = (person, h) => q(`delete ${ANDERE}`, [person, h]);
+// Codes für den Kurzbefehl. Übergeben werden immer Hashes, nie der Code selbst. Sie laufen nicht ab, ein neuer ersetzt den alten.
+export const personZuHash = async (h) => (await q(`select person from zugaenge where code_hash = $1 and zweck = 'kurzbefehl'`, [h]))[0]?.person ?? null;
 export const zugangAnlegen = (h, person, zweck) => q(`insert into zugaenge (code_hash, person, zweck) values ($1, $2, $3)`, [h, person, zweck]);
 export const zugaengeVon = (person) => q(`select zweck, angelegt from zugaenge where person = $1 order by angelegt`, [person]);
 export const zugaengeLoeschen = (person, zweck) => q(`delete from zugaenge where person = $1 and zweck = $2`, [person, zweck]);
-// Gehört der Name schon jemandem? Eine offene Einladung zählt nur, wenn sie von einer anderen Person als von stammt.
-export const nameVergeben = async (name, von) => (await q(
-	`select exists (select 1 from (
-			select person from reisen union all select person from zugaenge union all select person from passkeys
-			union all select person from abos
-			union all select person from einladungen where eingeloest is not null or (gueltig_bis > now() and lower(von) <> lower($2))
-		) alle where lower(person) = lower($1)) as vergeben`, [name, von]))[0].vergeben;
-export const einladungAnlegen = (h, person, von, tage) => q(
-	`insert into einladungen (token_hash, person, von, gueltig_bis) values ($1, $2, $3, now() + make_interval(days => $4))`, [h, person, von, tage]);
-export const einladungOffen = async (h) => (await q(
-	`select person from einladungen where token_hash = $1 and eingeloest is null and gueltig_bis > now()`, [h]))[0]?.person ?? null;
-// Löst die Einladung genau einmal ein; liefert die Person oder null.
-export const einladungEinloesen = async (h) => (await q(
-	`update einladungen set eingeloest = now() where token_hash = $1 and eingeloest is null and gueltig_bis > now() returning person`, [h]))[0]?.person ?? null;
-
-// Passkeys und ihre einmaligen Proben (WebAuthn-Challenges).
-export const probeAnlegen = async (probe, person) => {
-	await q(`delete from proben where ablauf < now()`);
-	await q(`insert into proben (probe, person, ablauf) values ($1, $2, now() + interval '5 minutes')`, [probe, person]);
-};
-// Verbraucht die Probe; wahr nur beim ersten Mal, vor Ablauf und für dieselbe Person.
-export const probeEinloesen = async (probe, person) => (await q(
-	`delete from proben where probe = $1 and ablauf > now() and person is not distinct from $2 returning probe`, [probe, person])).length === 1;
-// Eine Kennung, die schon einer anderen Person gehört, bleibt unberührt: dann false.
-export const passkeyAnlegen = async (id, person, schluessel, zaehler, transporte) => (await q(
-	`insert into passkeys (id, person, schluessel, zaehler, transporte) values ($1, $2, $3, $4, $5)
-		on conflict (id) do update set schluessel = excluded.schluessel, zaehler = excluded.zaehler, transporte = excluded.transporte
-		where passkeys.person = excluded.person returning id`,
-	[id, person, schluessel, zaehler, transporte])).length === 1;
-export const passkeyLaden = async (id) => (await q(`select id, person, schluessel, zaehler, transporte from passkeys where id = $1`, [id]))[0] ?? null;
-export const passkeysVon = (person) => q(`select id, angelegt, zuletzt from passkeys where person = $1 order by angelegt`, [person]);
-export const passkeyBenutzt = (id, zaehler) => q(`update passkeys set zaehler = $2, zuletzt = now() where id = $1`, [id, zaehler]);
-export const passkeyLoeschen = (id, person) => q(`delete from passkeys where id = $1 and person = $2`, [id, person]);
 
 // Push-Abos und Einstellungen.
 export const einstellung = async (name) => (await q(`select wert from einstellungen where name = $1`, [name]))[0]?.wert ?? null;
@@ -398,33 +333,32 @@ export const aboLoeschen = (endpoint, person) => q(`delete from abos where endpo
 // Für die Admin-Seite: alle Personen, die irgendwo vorkommen, mit dem, was zu ihnen gehört.
 export const personenUebersicht = async () => (await q(`
 	with alle as (
-		select person from reisen union select person from zugaenge union select person from passkeys
-		union select person from abos union select person from einladungen
+		select person from benutzung union select person from reisen union select person from abos
+		union select person from zugaenge where zweck = 'kurzbefehl'
 	)
-	select a.person,
+	select a.person, b.name,
 		(select count(*) from reisen r where r.person = a.person)::int as reisen,
-		(select count(*) from passkeys p where p.person = a.person)::int as passkeys,
-		(select count(*) from abos b where b.person = a.person)::int as geraete,
-		greatest((select b.zuletzt from benutzung b where b.person = a.person),
-			(select max(angelegt) from reisen r where r.person = a.person),
-			(select max(zuletzt) from passkeys p where p.person = a.person),
-			(select max(angelegt) from zugaenge z where z.person = a.person)) as zuletzt
-	from alle a order by zuletzt desc nulls last, a.person`))
+		(select count(*) from abos x where x.person = a.person)::int as geraete,
+		exists (select 1 from zugaenge z where z.person = a.person and z.zweck = 'kurzbefehl') as code,
+		greatest(b.zuletzt, (select max(angelegt) from reisen r where r.person = a.person)) as zuletzt
+	from alle a left join benutzung b on b.person = a.person order by zuletzt desc nulls last, a.person`))
 	.map((z) => ({...z, zuletzt: iso(z.zuletzt)}));
 
-// Höchstens einmal je Minute, damit nicht jeder Seitenaufruf schreibt.
-export const benutztMerken = (person) => q(
-	`insert into benutzung (person) values ($1)
-		on conflict (person) do update set zuletzt = now() where benutzung.zuletzt < now() - interval '1 minute'`, [person]);
+// Höchstens einmal je Minute, damit nicht jeder Seitenaufruf schreibt; ein neuer Name sofort.
+export const benutztMerken = (person, name) => q(
+	`insert into benutzung (person, name) values ($1, $2)
+		on conflict (person) do update set zuletzt = now(), name = excluded.name
+		where benutzung.zuletzt < now() - interval '1 minute' or benutzung.name is distinct from excluded.name`, [person, name]);
 
 // Wer gerade beobachtet wird: die aktiven Reisen aller Personen mit dem Stand ihrer letzten Runde.
 export const liveReisen = async (jetzt = new Date()) => (await q(`
-	select r.id, r.person, r.start_name as start, r.ziel_name as ziel, r.abfahrt, l.zeit as letzte,
+	select r.id, r.person, b.name, r.start_name as start, r.ziel_name as ziel, r.abfahrt, l.zeit as letzte,
 		l.lage->'plan'->((l.lage->>'aktuell')::int) as zug, l.lage->'zugVersp' as zug_versp,
 		l.lage->'ankunft'->>'erwartet' as erwartet, l.lage->'ankunft'->'abweichungMin' as abweichung
-	from reisen r left join lateral (select zeit, lage from lagen where reise = r.id order by zeit desc limit 1) l on true
+	from reisen r left join benutzung b on b.person = r.person
+		left join lateral (select zeit, lage from lagen where reise = r.id order by zeit desc limit 1) l on true
 	where ${AKTIV} order by r.abfahrt`, [iso(jetzt)]))
-	.map((z) => ({id: z.id, person: z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), letzte: iso(z.letzte),
+	.map((z) => ({id: z.id, person: z.person, name: z.name ?? z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), letzte: iso(z.letzte),
 		zug: z.zug?.zug ?? null, unterwegs: z.zug?.status === 'läuft', angekommen: z.zug?.status === 'fertig', ausfall: Boolean(z.zug?.ausfall),
 		zugVersp: z.zug_versp ?? null, erwartet: z.erwartet ?? null, abweichungMin: z.abweichung ?? null}));
 
@@ -437,14 +371,10 @@ export const alleReisen = async (limit = 30) => (await q(`
 		select reise, count(*)::int as runden, max(zeit) as letzte, count(*) filter (where abstand > 7)::int as luecken
 		from l group by reise
 	)
-	select r.id, r.person, r.start_name as start, r.ziel_name as ziel, r.abfahrt, r.status, r.gelesen_von,
+	select r.id, r.person, b.name, r.start_name as start, r.ziel_name as ziel, r.abfahrt, r.status, r.gelesen_von,
 		coalesce(j.runden, 0) as runden, j.letzte, coalesce(j.luecken, 0) as luecken
-	from reisen r left join j on j.reise = r.id order by r.abfahrt desc limit $1`, [limit]))
-	.map((z) => ({id: z.id, person: z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), status: z.status,
+	from reisen r left join j on j.reise = r.id left join benutzung b on b.person = r.person order by r.abfahrt desc limit $1`, [limit]))
+	.map((z) => ({id: z.id, person: z.person, name: z.name ?? z.person, start: z.start, ziel: z.ziel, abfahrt: iso(z.abfahrt), status: z.status,
 		gelesenVon: z.gelesen_von, runden: z.runden, letzte: iso(z.letzte), luecken: z.luecken}));
 
-export const offeneEinladungen = async () => (await q(
-	`select person, von, gueltig_bis from einladungen where eingeloest is null and gueltig_bis > now() order by gueltig_bis`))
-	.map((z) => ({person: z.person, von: z.von, gueltigBis: iso(z.gueltig_bis)}));
-export const einladungLoeschen = (person) => q(`delete from einladungen where person = $1 and eingeloest is null`, [person]);
 export const claudeGelesen = async () => (await q(`select count(*)::int as n from reisen where gelesen_von = 'claude'`))[0].n;

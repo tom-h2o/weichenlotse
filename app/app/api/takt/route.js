@@ -4,16 +4,14 @@ import {after} from 'next/server';
 import {aktiveReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben, rohdatenAufraeumen} from '../../../lib/speicher.js';
 import {runde} from '../../../lib/runde.js';
 import {alleRechnen} from '../../../lib/takt.js';
-import {istZeitgeber, person} from '../../../lib/zugang.js';
+import {istZeitgeber} from '../../../lib/zugang.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 async function takt() {
-	const zeitgeber = await istZeitgeber();
-	if (!zeitgeber && !(await person())) return Response.json({fehler: 'kein Zugang'}, {status: 401});
-	// Nur der echte Zeitgeber zählt für die Statusseite, ein Aufruf von Hand soll einen toten Takt nicht verdecken.
-	if (zeitgeber) await einstellungSchreiben('takt', new Date().toISOString()).catch(() => null);
+	if (!await istZeitgeber()) return Response.json({fehler: 'kein Zugang'}, {status: 401});
+	await einstellungSchreiben('takt', new Date().toISOString()).catch(() => null);
 	// Reisen, die ohne Ankunft offen blieben, enden hier. Sonst stünden sie für immer unter den laufenden.
 	for (const r of await verwaisteReisen()) {
 		const zu = await reiseBeenden(r.id, r.fassung);

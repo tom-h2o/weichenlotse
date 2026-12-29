@@ -59,12 +59,12 @@ Push-Meldungen gibt es, sie sind aber Mittel zum Zweck und nicht das Unterscheid
   - Bleibt die Frage unbeantwortet, gilt die Reise mit der Ankunft des frühestmöglichen Zugs als beendet.
 - **Zugang:**
   - Nur auf Einladung.
-  - Anmeldung per Passkey (Face ID oder Touch ID) oder Zugangscode.
-  - Admins legt die Vercel-Variable `ADMIN` fest.
+  - Anmeldung über die Pforte (`login.040labs.de`), den gemeinsamen Login der 040labs-Apps: ein Konto und ein Passkey für alle.
+  - Die Pforte legt fest, wer die App nutzen darf und wer Admin ist.
 - **Technik:**
   - Next.js auf Vercel, Postgres bei Neon, Web-Push mit Service Worker.
   - Die Subdomain ist `weichenlotse.040labs.de`.
-  - Die App gehört zu den 040labs-Apps von Thomas. Der zentrale 040labs-Login ist für diese App nicht umgesetzt; sie hat ihren eigenen Passkey-Login.
+  - Die App gehört zu den 040labs-Apps von Thomas.
 - **Begriffe (im Code und in der Oberfläche):**
   - Reise, Abschnitt, Umstieg, Puffer, Stufe
   - Plan B, frühestens, Weiterfahrt, Alternativen

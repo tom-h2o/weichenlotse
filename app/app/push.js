@@ -2,6 +2,7 @@
 // Schaltet Push für dieses Gerät ein oder aus. Auf dem iPhone geht das nur in der App vom Home-Bildschirm.
 import {useEffect, useState} from 'react';
 import {pushSchluesselAktion, pushAnmeldenAktion, pushAbmeldenAktion, pushProbeAktion} from './aktionen.js';
+import {ausfuehren} from '../lib/zugang-browser.js';
 
 const alsBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
@@ -20,22 +21,22 @@ export function Benachrichtigungen() {
 		setStand(await reg.pushManager.getSubscription() ? 'an' : 'aus');
 	})().catch(() => setStand('fehlt')); }, []);
 
-	const tun = async (was) => { setLaeuft(true); setMeldung(null); try { await was(); } catch { setMeldung('Das hat nicht geklappt. Bitte noch einmal versuchen.'); } setLaeuft(false); };
+	const tun = async (was) => { setLaeuft(true); setMeldung(null); try { await was(); } catch (e) { setMeldung(e?.grund === 'abgemeldet' ? 'Du bist nicht mehr angemeldet. Lade die Seite neu und melde dich an.' : 'Das hat nicht geklappt. Bitte noch einmal versuchen.'); } setLaeuft(false); };
 
 	const einschalten = () => tun(async () => {
 		if (await Notification.requestPermission() !== 'granted') return setStand('gesperrt');
 		const reg = await navigator.serviceWorker.ready;
-		const abo = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: alsBytes(await pushSchluesselAktion())});
-		if (!(await pushAnmeldenAktion(abo.toJSON())).ok) throw new Error('abgelehnt');
+		const abo = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: alsBytes(await ausfuehren(pushSchluesselAktion))});
+		if (!(await ausfuehren(pushAnmeldenAktion, abo.toJSON())).ok) throw new Error('abgelehnt');
 		setStand('an');
 	});
 	const ausschalten = () => tun(async () => {
 		const abo = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-		if (abo) { await pushAbmeldenAktion(abo.endpoint); await abo.unsubscribe(); }
+		if (abo) { await ausfuehren(pushAbmeldenAktion, abo.endpoint); await abo.unsubscribe(); }
 		setStand('aus');
 	});
 	const probe = () => tun(async () => {
-		const r = await pushProbeAktion();
+		const r = await ausfuehren(pushProbeAktion);
 		setMeldung(r.gesendet ? 'Probe ist unterwegs. Sie kommt in wenigen Sekunden.' : 'Die Probe ließ sich nicht zustellen.');
 	});
 

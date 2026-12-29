@@ -21,8 +21,9 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 - `lib/anhaengen.js`, `lib/meile.js`: Züge vorn oder hinten anhängen, am Ende auch Bus, Straßenbahn und U-Bahn.
 - `lib/rueckfrage.js`, `lib/woanders.js`: „Sitzt du im …?“ und „Ich bin woanders“.
 - `lib/melden.js`, `lib/push.js`: wann sich die App meldet, und der Versand. Kommt eine Meldung auf keinem Gerät an, wiederholt sie die nächste Runde bis zu 30 Minuten lang.
-- `lib/speicher.js`: Postgres (Neon). Die Tabellen legt die App selbst an: `reisen`, `lagen` (eine Zeile je Runde), `protokoll`, `zaehler` (Abrufe je Tag), `benutzung`, `zugaenge`, `einladungen`, `passkeys`, `proben`, `abos` (Push), `einstellungen`. 30 Tage nach einer Runde löscht der Takt ihre Rohdaten (`lagen.roh`), wenn die Reise beendet ist; der Rückblick braucht sie nicht.
-- `lib/zugang.js`: Zugangscode pro Person.
+- `lib/speicher.js`: Postgres (Neon). Die Tabellen legt die App selbst an: `reisen`, `lagen` (eine Zeile je Runde), `protokoll`, `zaehler` (Abrufe je Tag), `benutzung` (zuletzt offen, Name), `zugaenge` (Codes für den Kurzbefehl), `abos` (Push), `einstellungen`. 30 Tage nach einer Runde löscht der Takt ihre Rohdaten (`lagen.roh`), wenn die Reise beendet ist; der Rückblick braucht sie nicht. `person` ist überall die Nutzer-ID der Pforte.
+- `lib/pforte.js`, `proxy.js`, `lib/zugang.js`: der Zugang auf dem Server. `proxy.js` ist die erste Schranke, jede Seite, Aktion und Schnittstelle prüft außerdem selbst.
+- `lib/zugang-browser.js`, `app/aktion.js`: der Zugang im Browser. Aktionen immer über `Formular` oder `ausfuehren` aufrufen, nie direkt.
 - `app/`: Bildschirme und Schnittstellen. `/api/takt` wird alle 5 Minuten von einem externen Zeitgeber aufgerufen und rechnet bis zu drei Reisen nebeneinander (`lib/takt.js`).
 
 ## Regeln der Rechnung
@@ -33,9 +34,16 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 
 ## Variablen im Vercel-Projekt
 
-`DATABASE_URL`, `DB_CLIENT_ID`, `DB_API_KEY`, optional `ANTHROPIC_API_KEY`, `PRUEFCODE`, `ZUGANGSCODES` (`name:code,name:code`, Code mindestens 16 Zeichen) und `ADMIN` (Personenname wie unter „Angemeldet als …“, mehrere mit Komma). Admins sehen `/admin` und `/status`; auf `/admin` steht auch der iCloud-Link des fertigen Kurzbefehls. Schlüssel gehören nicht in den Code.
+`DATABASE_URL`, `DB_CLIENT_ID`, `DB_API_KEY`, optional `ANTHROPIC_API_KEY`. Schlüssel gehören nicht in den Code. Für den Login braucht die Produktion keine Variable; `PFORTE_URL` und `PFORTE_TEST_USER` dürfen dort nicht gesetzt sein.
 
-Zugänge erzeugt die App selbst: Ein Einladungslink (`/einladung/<token>`) gilt einmal und sieben Tage; das Einlösen legt einen Code für das Gerät an, gespeichert wird nur dessen Hash. Unter `/zugang` gibt es den Code für den Kurzbefehl und Einladungen für weitere Personen. Zur Wiederanmeldung dient ein Passkey (WebAuthn, `lib/passkey.js`): Er wird unter `/zugang` angelegt, gespeichert wird nur der öffentliche Schlüssel, und er gilt für die Domain, unter der er angelegt wurde. Für einen vergebenen Namen (auch die in `ADMIN` und `ZUGANGSCODES`) erzeugt den Link nur die Person selbst oder ein Admin; ein neuer Link ersetzt den offenen alten. Die erste Einladung entsteht über `POST /api/einladung` mit dem eigenen Code aus `ZUGANGSCODES`.
+## Login
+
+Angemeldet wird in der [Pforte](https://login.040labs.de), dem gemeinsamen Login der 040labs-Apps, über das Paket [`pforte-auth`](https://github.com/tom-h2o/pforte-auth). Das Kürzel dieser App ist `weichenlotse`. Wer hinein darf, steht in der Pforte; eingeladen wird dort unter `/admin`. Die Rolle `admin` sieht `/admin` und `/status`; auf `/admin` steht auch der iCloud-Link des fertigen Kurzbefehls.
+
+- Der Zugang gilt eine Stunde und wird im Hintergrund erneuert. Endet die Sitzung oder ist die Pforte gestört, bleiben Eingaben und eine offene Reise stehen.
+- Der Login klappt nur unter `weichenlotse.040labs.de`. `weichenlotse.vercel.app` leitet dorthin um, außer unter `/api/`.
+- Ohne Cookie kommen nur zwei Schnittstellen aus: `/api/takt` (Geheimnis des Zeitgebers) und `/api/reise` (Code aus `/zugang` für den Kurzbefehl). Der Code gilt weiter, wenn die Pforte jemandem den Zugang nimmt; ein Admin löscht ihn auf `/admin`.
+- Vorschauen haben die Datenbank der Produktion. Der Testnutzer von `pforte-auth` ist dort gesperrt (`lib/pforte.js`), sie zeigen also nur „Gerade nicht erreichbar“ oder die Anmeldung.
 
 ## Lokal prüfen
 
@@ -47,6 +55,18 @@ npm test
 PGLITE=speicher node skripte/probe.mjs "München Hbf" "Hamburg Hbf" 60 direkt
 ```
 
+Die App lokal mit Testnutzer und leerer Datenbank, im Browser unter `localhost`, nicht `127.0.0.1`:
+
+```bash
+PGLITE=speicher PFORTE_TEST_USER='{"id":"dev-1","name":"Test","role":"admin"}' npm run dev
+```
+
+Der Login im echten Browser gegen eine Ersatz-Pforte (braucht Playwright mit Chromium):
+
+```bash
+PFORTE_URL=http://localhost:3998 npm run build && node test/pforte/browser.mjs
+```
+
 Die Tests laufen auch auf GitHub, bei jedem Pull Request und jedem Stand von `main` (`.github/workflows/pruefen.yml`).
 
-Das zweite Kommando sucht einen fahrenden Zug, legt daraus eine Reise in einer Datenbank im Arbeitsspeicher an und rechnet eine Runde.
+`probe.mjs` sucht einen fahrenden Zug, legt daraus eine Reise in einer Datenbank im Arbeitsspeicher an und rechnet eine Runde.

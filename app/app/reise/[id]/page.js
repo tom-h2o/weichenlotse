@@ -22,6 +22,7 @@ import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwo
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
 import {Knopf} from '../../knopf.js';
+import {Formular} from '../../aktion.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -143,7 +144,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 				);
 			})}
 			<p className="leise">{eigen}</p>
-			<form action={nehmenAktion.bind(null, reiseId, o.id)}><Knopf className={knopf.zweit ? 'breit zweit' : 'breit'}>{knopf.text}</Knopf></form>
+			<Formular action={nehmenAktion.bind(null, reiseId, o.id)}><Knopf className={knopf.zweit ? 'breit zweit' : 'breit'}>{knopf.text}</Knopf></Formular>
 		</details>
 	);
 }
@@ -189,7 +190,7 @@ function Gebucht({g, id, jetzt, dticket, anbieten}) {
 				</div>
 			))}
 			{anbieten && (g.zurueck
-				? <form action={zurueckAktion.bind(null, id)}><Knopf className="zweit">Zurück zur gebuchten Verbindung</Knopf></form>
+				? <Formular action={zurueckAktion.bind(null, id)}><Knopf className="zweit">Zurück zur gebuchten Verbindung</Knopf></Formular>
 				: <p className="leise">Zurück geht nicht mehr: {g.grund}</p>)}
 		</details>
 	);
@@ -334,25 +335,25 @@ export default async function Reise({params, searchParams}) {
 						{frage ? (
 							<>
 								{frage.kontext && <p className="leise">{frage.kontext}</p>}
-								<form action={antwortAktion.bind(null, id, lage.frage.schluessel)}>
+								<Formular action={antwortAktion.bind(null, id, lage.frage.schluessel)}>
 									<div className="antworten">
 										<Knopf name="antwort" value="ja">{frage.ja}</Knopf>
 										<Knopf className="zweit" name="antwort" value="nein">{frage.nein}</Knopf>
 									</div>
-								</form>
-								<form className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
+								</Formular>
+								<Formular key={lage.frage.schluessel} className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
 									<input name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
 										placeholder={frage.feld} aria-label={frage.feldLabel} maxLength={40} />
 									<Knopf className="zweit">{frage.uebernehmen}</Knopf>
-								</form>
+								</Formular>
 							</>
 						) : (
 							<>
 								{rat.zusatz && <p className="empfehlung-zusatz">{rat.zusatz}</p>}
-								{tun && <form action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className={tun.zweit ? 'breit zweit' : 'breit'}>{tun.text}</Knopf></form>}
-								{kuerzen && <form action={ohneLetzteMeileAktion.bind(null, id)}><Knopf className="breit zweit">{kuerzen}</Knopf></form>}
+								{tun && <Formular action={nehmenAktion.bind(null, id, tun.optionId)}><Knopf className={tun.zweit ? 'breit zweit' : 'breit'}>{tun.text}</Knopf></Formular>}
+								{kuerzen && <Formular action={ohneLetzteMeileAktion.bind(null, id)}><Knopf className="breit zweit">{kuerzen}</Knopf></Formular>}
 								{gemerkt && <p className="antwort-zeile leise">{gemerkt.text}</p>}
-								{gemerkt?.aendern && <form action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></form>}
+								{gemerkt?.aendern && <Formular action={antwortAendernAktion.bind(null, id, gemerkt.schluessel)}><Knopf className="textknopf">Ändern</Knopf></Formular>}
 							</>
 						)}
 					</div>

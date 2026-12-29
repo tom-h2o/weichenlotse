@@ -125,7 +125,7 @@ export function Anleitung({adresse}) {
 			</div>
 			<h2>Alle Schritte</h2>
 			<ol className="kb-liste">{liste.map((x) => <li key={x.titel}><strong>{x.titel}.</strong> {x.text}</li>)}</ol>
-			<p className="leise">Der Kurzbefehl öffnet Safari. Dort muss dieses Gerät angemeldet sein, also den Einladungslink in Safari einlösen.</p>
+			<p className="leise">Der Kurzbefehl öffnet Safari. Safari braucht eine eigene Anmeldung, auch wenn du in der App vom Home-Bildschirm schon angemeldet bist.</p>
 		</section>
 	);
 }

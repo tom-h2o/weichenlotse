@@ -1,13 +1,13 @@
 // Nimmt den geteilten Text aus dem Kurzbefehl entgegen und legt daraus eine Reise an.
-//   POST /api/reise   Authorization: Bearer <Zugangscode>   Body: der Text (oder JSON {"text": "..."})
-import {person} from '../../../lib/zugang.js';
+//   POST /api/reise   Authorization: Bearer <Code aus den Einstellungen>   Body: der Text (oder JSON {"text": "..."})
+import {personMitCode} from '../../../lib/zugang.js';
 import {anlegen} from '../../../lib/anlegen.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(anfrage) {
-	const wer = await person();
+	const wer = await personMitCode();
 	if (!wer) return Response.json({fehler: 'kein Zugang'}, {status: 401});
 	const roh = await anfrage.text();
 	let text = roh;

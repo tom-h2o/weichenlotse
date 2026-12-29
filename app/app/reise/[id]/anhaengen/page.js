@@ -12,6 +12,7 @@ import {fahrtenZeile, umstiegBeimAnhaengen, KONTINGENT_LEER} from '../../../../l
 import {anhaengenAktion, entfernenAktion} from '../../../aktionen.js';
 import {Kopf, Leiste} from '../../../rahmen.js';
 import {HaltFeld} from './haltfeld.js';
+import {Formular} from '../../../aktion.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,7 @@ function Ergebnis({v, reise, seite, halt, aendern, gewaehlt}) {
 		: {min: minuten(reise.abschnitte[0].planAb, letzter.planAn), ort: reise.startHalt.name};
 	const umstiege = v.abschnitte.length - 1;
 	return (
-		<form className="karte ergebnis" action={anhaengenAktion.bind(null, reise.id, seite)}>
+		<Formular className="karte ergebnis" action={anhaengenAktion.bind(null, reise.id, seite)}>
 			<input type="hidden" name="verbindung" value={JSON.stringify(v.abschnitte.map(({halte, ...a}) => a))} />
 			<input type="hidden" name="name" value={halt.name} />
 			<input type="hidden" name="halt" value={halt.id} />
@@ -65,7 +66,7 @@ function Ergebnis({v, reise, seite, halt, aendern, gewaehlt}) {
 				{umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`}
 				{' · '}{umstiegBeimAnhaengen(umstieg.min, umstieg.fuss, umstieg.ort)}
 			</div>
-		</form>
+		</Formular>
 	);
 }
 
@@ -138,7 +139,7 @@ export default async function Anhaengen({params, searchParams}) {
 				</>
 			)}
 			{aendern && erlaubt && (
-				<form action={entfernenAktion.bind(null, id, seite)}><p><button className="zweit klein">Angehängtes Stück entfernen</button></p></form>
+				<Formular action={entfernenAktion.bind(null, id, seite)}><p><button className="zweit klein">Angehängtes Stück entfernen</button></p></Formular>
 			)}
 			<Leiste aktiv="reisen" />
 		</>

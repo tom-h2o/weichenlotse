@@ -4,6 +4,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {auffrischenAktion} from './aktionen.js';
+import {ausfuehren, zugangStand} from '../lib/zugang-browser.js';
 
 const SCHWELLE = 70;
 const HOECHSTENS = 110;
@@ -32,13 +33,16 @@ export default function Ziehen({id = null}) {
 			let text = `Aktualisiert ${uhr(Date.now())}`;
 			try {
 				if (id) {
-					const r = await auffrischenAktion(id);
+					const r = await ausfuehren(auffrischenAktion, id);
 					if (r.fehler) text = r.stand ? `Keine neuen Daten, Stand ${uhr(r.stand)}` : 'Keine neuen Daten';
 					else if (r.gesperrt) text = `Gerade erst aktualisiert, Stand ${uhr(r.stand)}`;
 				}
-				router.refresh();
-			} catch {
-				text = 'Keine neuen Daten';
+				const zugang = id ? 'ok' : await zugangStand();
+				// Ohne Zugang ersetzte Next die Seite durch die Anmeldung. So bleibt der letzte Stand stehen.
+				if (zugang === 'ok') router.refresh();
+				else text = zugang === 'abgemeldet' ? 'Du bist nicht mehr angemeldet' : 'Keine neuen Daten';
+			} catch (e) {
+				text = e?.grund === 'abgemeldet' ? 'Du bist nicht mehr angemeldet' : 'Keine neuen Daten';
 			}
 			laedtRef.current = false; setLaedt(false); setZug(0); zugRef.current = 0;
 			fertig(text);

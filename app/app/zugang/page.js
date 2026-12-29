@@ -1,32 +1,28 @@
 import Link from 'next/link';
 import {headers} from 'next/headers';
-import {verlangt, andereAnmeldungen} from '../../lib/zugang.js';
-import {zugaengeVon, passkeysVon, hatDeutschlandticket} from '../../lib/speicher.js';
+import {nutzer} from '../../lib/zugang.js';
+import {zugaengeVon, hatDeutschlandticket} from '../../lib/speicher.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
-import {istAdmin} from '../../lib/admin.js';
 import {tag} from '../../lib/zeit.js';
-import {passkeyLoeschenAktion, abmeldenAktion, andereAbmeldenAktion} from '../aktionen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../rahmen.js';
-import {PasskeyAnlegen} from '../passkey.js';
 import {Benachrichtigungen} from '../push.js';
 import {DeutschlandticketSchalter} from './dticket.js';
-import {Kurzbefehl, Einladen} from './formulare.js';
+import {Kurzbefehl} from './formulare.js';
+import {Abmelden} from './abmelden.js';
 import {CodeAnleitung} from './codeanleitung.js';
 
 export const dynamic = 'force-dynamic';
 
 // Reihenfolge: erst was unterwegs zählt (Meldungen, Ticket), dann Einrichtung, dann Konto und Verwaltung.
-export default async function Zugang({searchParams}) {
-	const person = await verlangt();
-	const {neu} = await searchParams;
-	const [passkeys, zugaenge, dticket, fertigerKurzbefehl, andere] = await Promise.all([
-		passkeysVon(person), zugaengeVon(person), hatDeutschlandticket(person), kurzbefehlLink(), andereAnmeldungen(person),
+export default async function Zugang() {
+	const {id: person, name, role} = await nutzer();
+	const [zugaenge, dticket, fertigerKurzbefehl] = await Promise.all([
+		zugaengeVon(person), hatDeutschlandticket(person), kurzbefehlLink(),
 	]);
 	const kurz = zugaenge.find((z) => z.zweck === 'kurzbefehl');
 	return (
 		<>
 			<Kopf titel="Einstellungen" gross />
-			{neu && <p className="karte">Dieses Gerät ist jetzt als <strong>{person}</strong> angemeldet.</p>}
 
 			<h2>Benachrichtigungen</h2>
 			<div className="karte">
@@ -58,33 +54,12 @@ export default async function Zugang({searchParams}) {
 
 			<h2 id="konto">Konto</h2>
 			<div className="karte">
-				<p>Angemeldet als <strong>{person}</strong>.</p>
-				<p className="leise">{passkeys.length
-					? 'Mit dem Passkey meldest du dich auf deinen Geräten per Face ID oder Touch ID wieder an.'
-					: 'Lege einen Passkey an. Damit meldest du dich später per Face ID oder Touch ID wieder an, auch auf einem neuen Gerät oder nach gelöschten Safari-Daten.'}</p>
-				{passkeys.map((p) => (
-					<form key={p.id} action={passkeyLoeschenAktion.bind(null, p.id)} className="zeile eintrag">
-						<span className="leise">Passkey vom {tag(p.angelegt)}{p.zuletzt ? `, zuletzt benutzt ${tag(p.zuletzt)}` : ''}</span>
-						<button className="zweit klein">Entfernen</button>
-					</form>
-				))}
-				<PasskeyAnlegen vorhanden={passkeys.length > 0} />
-				{andere > 0 && (
-					<form action={andereAbmeldenAktion} className="trenner">
-						<p className="leise">Es gibt {andere === 1 ? 'eine weitere Anmeldung' : `${andere} weitere Anmeldungen`}, etwa auf anderen Geräten. Der Kurzbefehl behält seinen Code.</p>
-						<button className="zweit">Andere Geräte abmelden</button>
-					</form>
-				)}
-				<form action={abmeldenAktion} className="trenner"><button className="zweit">Abmelden</button></form>
+				<p>Angemeldet als <strong>{name}</strong>.</p>
+				<p className="leise">Konto und Passkeys gelten für alle 040labs-Apps. Du verwaltest sie in der <a href="https://login.040labs.de">Pforte</a>.</p>
+				<Abmelden />
 			</div>
 
-			<h2>Weitere Person einladen</h2>
-			<div className="karte">
-				<p>Der Link gilt einmal und sieben Tage. Die Person sieht nur ihre eigenen Reisen.</p>
-				<Einladen />
-			</div>
-
-			{istAdmin(person) && (
+			{role === 'admin' && (
 				<>
 					<h2>Verwaltung</h2>
 					<nav className="liste" aria-label="Verwaltung">

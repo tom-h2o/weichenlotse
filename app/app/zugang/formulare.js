@@ -1,13 +1,14 @@
 'use client';
-import {useActionState} from 'react';
-import {kurzbefehlAktion, einladenAktion} from '../aktionen.js';
+import {useState} from 'react';
+import {kurzbefehlAktion} from '../aktionen.js';
+import {Formular} from '../aktion.js';
+import {Knopf} from '../knopf.js';
 import Kopieren from '../kopieren.js';
 
-
 export function Kurzbefehl() {
-	const [stand, los, laeuft] = useActionState(kurzbefehlAktion, null);
+	const [stand, setStand] = useState(null);
 	return (
-		<form action={los}>
+		<Formular action={kurzbefehlAktion} fertig={setStand}>
 			{stand?.code && (
 				<>
 					<p className="leise">Nur jetzt sichtbar. Im Kurzbefehl als Header „Authorization“ eintragen:</p>
@@ -15,28 +16,7 @@ export function Kurzbefehl() {
 					<p><Kopieren text={`Bearer ${stand.code}`} /></p>
 				</>
 			)}
-			<p><button className={stand?.code ? 'zweit' : ''} disabled={laeuft}>{stand?.code ? 'Noch einen neuen erzeugen' : 'Code erzeugen'}</button></p>
-		</form>
-	);
-}
-
-export function Einladen() {
-	const [stand, los, laeuft] = useActionState(einladenAktion, null);
-	const link = stand?.token ? `${window.location.origin}/einladung/${stand.token}` : null;
-	return (
-		<form action={los}>
-			{stand?.fehler && <p className="fehler karte">{stand.fehler}</p>}
-			{link && (
-				<>
-					<p className="leise">Einladung für {stand.fuer}, nur jetzt sichtbar:</p>
-					<p><code className="code">{link}</code></p>
-					<p><Kopieren text={link} /></p>
-				</>
-			)}
-			<label className="feld" htmlFor="name">Name
-				<input id="name" name="name" autoCapitalize="none" autoCorrect="off" required />
-			</label>
-			<p><button disabled={laeuft}>Einladung erzeugen</button></p>
-		</form>
+			<p><Knopf className={stand?.code ? 'zweit' : ''} warten="Wird erzeugt …">{stand?.code ? 'Noch einen neuen erzeugen' : 'Code erzeugen'}</Knopf></p>
+		</Formular>
 	);
 }

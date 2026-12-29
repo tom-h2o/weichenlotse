@@ -1,9 +1,14 @@
 // Ersatz für next/* in den Tests der Aktionen und Schnittstellen: Umleitungen werfen, after läuft gleich.
-// Vor dem Import der Aktionen laden. Der Zugang kommt aus kopf.authorization.
+// Vor dem Import der Aktionen laden. Angemeldet wird mit anmelden(id).
 import {registerHooks} from 'node:module';
 
 const zustand = globalThis.__next = {kopf: {}, danach: []};
 export const kopf = zustand.kopf;
+// Testnutzer von pforte-auth, unter localhost und mit passendem Origin. null: abgemeldet.
+export const anmelden = (id, role = 'user') => {
+	Object.assign(kopf, {host: 'localhost:3000', origin: 'http://localhost:3000'});
+	process.env.PFORTE_TEST_USER = id ? JSON.stringify({id, name: `Name ${id}`, role}) : '';
+};
 // Wartet, bis alles fertig ist, was die Aktionen mit after angestoßen haben.
 export const danachFertig = async () => { while (zustand.danach.length) await zustand.danach.shift(); };
 

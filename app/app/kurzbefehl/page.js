@@ -22,7 +22,7 @@ export default async function Kurzbefehl() {
 							<li>Die App <strong>Kurzbefehle</strong> öffnet sich. Unten auf <strong>Kurzbefehl hinzufügen</strong> tippen.</li>
 							<li>Im <strong>DB Navigator</strong> eine Verbindung öffnen, <strong>Teilen</strong> tippen und <strong>Weichenlotse</strong> wählen.</li>
 						</ol>
-						<p className="leise">Der Kurzbefehl öffnet Safari. Dort muss dieses Gerät angemeldet sein, also den Einladungslink in Safari einlösen.</p>
+						<p className="leise">Der Kurzbefehl öffnet Safari. Safari braucht eine eigene Anmeldung, auch wenn du in der App vom Home-Bildschirm schon angemeldet bist.</p>
 					</div>
 					<h2>Oder selbst bauen</h2>
 					<details className="selbst">

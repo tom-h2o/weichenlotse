@@ -24,6 +24,7 @@ import {Versatz, Zeit} from '../../../teile.js';
 import {Knopf} from '../../../knopf.js';
 import {HaltFeld} from '../anhaengen/haltfeld.js';
 import {BahnhofSuche, BahnhofLink} from './suche.js';
+import {Formular} from '../../../aktion.js';
 
 // Überschrift des Blatts, auf die das <dialog> mit aria-labelledby zeigt.
 export const BLATT_TITEL = 'blatt-titel';
@@ -62,7 +63,7 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 			<h3>{woandersSeite.wahlTitel}</h3>
 			<div className="woanders-wahl">
 				{fahrten.map((k) => (
-					<form key={k.tripId} action={woandersFahrtAktion.bind(null, id, halt.id, k.tripId)}>
+					<Formular key={k.tripId} action={woandersFahrtAktion.bind(null, id, halt.id, k.tripId)}>
 						<input type="hidden" name="haltName" value={halt.name} />
 						<input type="hidden" name="planAb" value={k.planAb ?? ''} />
 						<input type="hidden" name="ort" value={k.ort ?? ''} />
@@ -70,7 +71,7 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 							<span>{woandersWahlZeile(k, halt)}</span>
 							{!k.geprueft && <span className="leise">{woandersSeite.ungeprueft}</span>}
 						</Knopf>
-					</form>
+					</Formular>
 				))}
 			</div>
 		</>
@@ -81,7 +82,7 @@ async function Auswahl({id, reise, lage, zug, halt}) {
 function Verbindung({id, v, i, halt, e, lage, ziel}) {
 	const z = woandersVerbindungZeilen(v, e, lage, ziel);
 	return (
-		<form className={`karte woanders-verbindung${e.erlaubt ? '' : ' gesperrt'}`} action={woandersBahnhofAktion.bind(null, id, halt.id, i)}>
+		<Formular className={`karte woanders-verbindung${e.erlaubt ? '' : ' gesperrt'}`} action={woandersBahnhofAktion.bind(null, id, halt.id, i)}>
 			<input type="hidden" name="haltName" value={halt.name} />
 			<input type="hidden" name="kennung" value={verbindungKennung(v)} />
 			<div className="zeile">
@@ -94,7 +95,7 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 			<div className="leise">{z.umstiege}</div>
 			{z.grund && <div className="leise">{z.grund}</div>}
 			<Knopf className={z.knopf.zweit ? 'breit zweit' : 'breit'} warten={woandersSeite.wirdUebernommen}>{z.knopf.text}</Knopf>
-		</form>
+		</Formular>
 	);
 }
 
@@ -170,7 +171,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 						<Auswahl id={id} reise={reise} lage={lage} zug={a.zug} halt={a.halt} />
 					</Suspense>
 				)}
-				<form className="karte woanders-form" action={woandersZugAktion.bind(null, id)}>
+				<Formular className="karte woanders-form" action={woandersZugAktion.bind(null, id)}>
 					<label className="haltfeld">
 						<span className="leise">{t.feldLabel}</span>
 						<input name="zug" type="text" defaultValue={a.zug ?? ''} placeholder={t.feld} required maxLength={40}
@@ -179,7 +180,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 					<HaltFeld key={einstieg?.id ?? 'leer'} id="woanders-einstieg" felder={{text: null, ort: null, name: 'haltName'}}
 						name={einstieg?.name ?? ''} halt={einstieg?.id ?? ''} beschriftung={t.eingestiegen} />
 					<Knopf className="breit" warten={woandersSeite.wirdUebernommen}>{t.uebernehmen}</Knopf>
-				</form>
+				</Formular>
 			</section>
 
 			<section aria-labelledby="woanders-am-bahnhof">

@@ -163,30 +163,13 @@ test('3: Der Zeitgeber schließt auch Reisen, die niemand mehr öffnet, und beob
 });
 
 // ---------- 2 ----------
-test('2: Abmelden macht den Code ungültig, der Kurzbefehl behält seinen', async () => {
+test('2: Nur der Code des Kurzbefehls gilt, Codes des früheren Logins nicht mehr', async () => {
 	await s.zugangAnlegen('hier', 'berta', 'app');
 	await s.zugangAnlegen('kurz', 'berta', 'kurzbefehl');
-	await s.zugangBeenden('hier');
-	await s.zugangBeenden('kurz');
 	assert.equal(await s.personZuHash('hier'), null);
 	assert.equal(await s.personZuHash('kurz'), 'berta');
-});
-test('2: Andere Anmeldungen beenden lässt diese, den Kurzbefehl und andere Personen stehen', async () => {
-	for (const [h, p, zweck] of [['c1', 'clara', 'app'], ['c2', 'clara', 'passkey'], ['c3', 'clara', 'app'], ['ck', 'clara', 'kurzbefehl'], ['d1', 'dora', 'app']]) await s.zugangAnlegen(h, p, zweck);
-	assert.equal(await s.andereZugaenge('clara', 'c1'), 2);
-	await s.andereZugaengeBeenden('clara', 'c1');
-	assert.deepEqual(await Promise.all(['c1', 'c2', 'c3', 'ck', 'd1'].map(s.personZuHash)), ['clara', null, null, 'clara', 'dora']);
-	assert.equal(await s.andereZugaenge('clara', 'c1'), 0);
-});
-test('2: Eine Anmeldung läuft nach 400 Tagen ab, der Code des Kurzbefehls nicht', async () => {
-	await s.zugangAnlegen('alt', 'emma', 'app');
-	await s.zugangAnlegen('altkurz', 'emma', 'kurzbefehl');
-	const alter = (tage) => globalThis.__pglite.query(`update zugaenge set angelegt = now() - make_interval(days => $1) where person = 'emma'`, [tage]);
-	await alter(399);
-	assert.equal(await s.personZuHash('alt'), 'emma');
-	await alter(401);
-	assert.equal(await s.personZuHash('alt'), null);
-	assert.equal(await s.personZuHash('altkurz'), 'emma');
+	await s.zugaengeLoeschen('berta', 'kurzbefehl');
+	assert.equal(await s.personZuHash('kurz'), null);
 });
 
 // ---------- 11 ----------
@@ -268,12 +251,12 @@ test('Admin: Live-Reisen mit Zug, Verspätung und letzter Runde, ohne beendete u
 	assert.deepEqual([da.unterwegs, da.angekommen, da.zug], [false, false, 'RE 2']);
 });
 test('Admin: zuletzt benutzt zählt das Öffnen der App', async () => {
-	await s.zugangAnlegen('nina1', 'nina', 'app');
-	await globalThis.__pglite.query(`update zugaenge set angelegt = now() - interval '9 days' where person = 'nina'`);
+	await s.benutztMerken('nina', 'Nina');
+	await globalThis.__pglite.query(`update benutzung set zuletzt = now() - interval '9 days' where person = 'nina'`);
 	const alter = async () => Date.now() - new Date((await s.personenUebersicht()).find((p) => p.person === 'nina').zuletzt);
 	assert.ok(await alter() > 8 * 86400_000);
-	await s.benutztMerken('nina');
-	await s.benutztMerken('nina');
+	await s.benutztMerken('nina', 'Nina');
+	await s.benutztMerken('nina', 'Nina');
 	assert.ok(await alter() < 60_000);
 });
 test('Admin: Abrufe je Tag, getrennt nach Suchen, Zugläufen und Tafeln der Bahn', async () => {

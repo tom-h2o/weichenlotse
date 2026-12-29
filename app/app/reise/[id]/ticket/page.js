@@ -8,6 +8,7 @@ import {artText, dannFuss} from '../../../../lib/verkehr.js';
 import {ticketAktion} from '../../../aktionen.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf} from '../../../rahmen.js';
+import {Formular} from '../../../aktion.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export default async function Ticket({params}) {
 			<p className="leise">{tag(reise.abfahrt)}, {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}</p>
 			{reise.gelesenVon === 'claude' && <p className="karte warnung">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
 			{reise.abschnitte.some((a) => !a.tripId) && <p className="karte warnung">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
-			<form action={ticketAktion.bind(null, id)}>
+			<Formular action={ticketAktion.bind(null, id)}>
 				<h2>Welche Züge stehen auf dem Ticket?</h2>
 				<div className="karte">
 					{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
@@ -51,7 +52,7 @@ export default async function Ticket({params}) {
 				</div>
 				{/* Bleibt unten stehen, an der Stelle der Leiste: Die verdeckte hier sonst den Knopf. */}
 				<p className="klebt"><button className="breit">Speichern und beobachten</button></p>
-			</form>
+			</Formular>
 			<h2>Fehlt ein Stück?</h2>
 			<p className="leise einzug">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
 			<Einstiege reise={reise} />

@@ -1,15 +1,13 @@
 'use server';
-// Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang.
+// Alles, was die Bildschirme auslösen. Jede Aktion prüft zuerst den Zugang: Ohne ihn liefert sie {keinZugang: true} und hat
+// nichts getan. Im Browser deshalb immer über Formular oder ausfuehren aufrufen (aktion.js), nie direkt.
 import {redirect, RedirectType} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
-import {verlangt, verlangtAdmin, anmelden, abmelden, andereAbmelden, einloesen, kurzbefehlCode, personName} from '../lib/zugang.js';
+import {mitZugang, verlangtAktion, verlangtAdminAktion, kurzbefehlCode} from '../lib/zugang.js';
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen, vonHandBelegen,
-	aboAnlegen, aboLoeschen, passkeyLoeschen, deutschlandticketSetzen,
-	einstellungSchreiben, einstellungLoeschen, einladungLoeschen, ersteErklaerung,
+	aboAnlegen, aboLoeschen, deutschlandticketSetzen, einstellungSchreiben, einstellungLoeschen, zugaengeLoeschen,
 } from '../lib/speicher.js';
-import {einladen, NAME_VERGEBEN} from '../lib/einladung.js';
-import * as passkey from '../lib/passkey.js';
 import * as push from '../lib/push.js';
 import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
@@ -25,22 +23,8 @@ import {
 import {quelleFuer, live} from '../lib/woanders-quelle.js';
 import {verbindungAusSuche, zielAusFormular, pruefeVerbindung, schonAbgefahren, anhaengen, entfernen, darf, ersetzen, ohneEnde, ohneLetzteMeile} from '../lib/anhaengen.js';
 
-export async function anmeldenAktion(formular) {
-	redirect(await anmelden(formular.get('code')) ? '/' : '/anmelden?fehler=1');
-}
-
-export async function abmeldenAktion() {
-	await abmelden();
-	redirect('/anmelden');
-}
-
-export async function andereAbmeldenAktion() {
-	await andereAbmelden(await verlangt());
-	revalidatePath('/zugang');
-}
-
-export async function anlegenAktion(formular) {
-	const person = await verlangt();
+export const anlegenAktion = mitZugang(async (formular) => {
+	const person = await verlangtAktion();
 	let id;
 	try {
 		id = await anlegen(person, String(formular.get('text') || ''));
@@ -48,10 +32,10 @@ export async function anlegenAktion(formular) {
 		redirect(`/neu?fehler=${encodeURIComponent(String(e?.message || e).slice(0, 300))}`);
 	}
 	redirect(`/reise/${id}/ticket`);
-}
+});
 
-export async function ticketAktion(id, formular) {
-	const person = await verlangt();
+export const ticketAktion = mitZugang(async (id, formular) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const aufTicket = formular.getAll('zug').map(Number);
@@ -59,22 +43,22 @@ export async function ticketAktion(id, formular) {
 	await reiseAendern(id, {daten: ticketZuordnen(reise, aufTicket, formular.get('art')), ...(reise.status === 'entwurf' ? {status: 'bereit'} : {})});
 	await vermerken(id, 'ticket-zugeordnet', {aufTicket, art: formular.get('art')});
 	redirect(`/reise/${id}`);
-}
+});
 
 // Nach einer Änderung: eine Runde mit der Reise, wie sie jetzt gespeichert ist. Eine Runde mit der Fassung von davor
 // würde sich selbst verwerfen. Fällt eine Quelle aus, rechnet die nächste Runde.
 const neuRechnen = async (id) => runde(await reiseLaden(id)).catch(() => null);
 
 // Handschalter: laut Bahn ist die Zugbindung aufgehoben, etwa nach einer Durchsage.
-export async function handschalterAktion(id, an) {
-	const person = await verlangt();
+export const handschalterAktion = mitZugang(async (id, an) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	await handschalterSetzen(id, an);
 	await vermerken(id, 'handschalter', {an});
 	await neuRechnen(id);
 	revalidatePath(`/reise/${id}`);
-}
+});
 
 // Der gemeinsame Teil von "Die nehme ich" und "Ja" auf die Weiterfahrt-Rückfrage:
 // Die Option ersetzt den Rest des Plans, die Runde rechnet neu.
@@ -89,8 +73,8 @@ async function option_uebernehmen(id, reise, lage, option) {
 
 // "Die nehme ich": Die gewählte Alternative ersetzt den Rest des Plans. Sie kann auch aus „Alle Verbindungen anzeigen“ stammen.
 // Ist die Reise für die Person zu Ende (eine alte Seite), ändert sich nichts mehr; die Reiseseite führt zum Rückblick.
-export async function nehmenAktion(id, optionId) {
-	const person = await verlangt();
+export const nehmenAktion = mitZugang(async (id, optionId) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	const lage = reise && !fuerDichBeendet(reise) && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	const option = optionInLage(lage, optionId);
@@ -98,16 +82,16 @@ export async function nehmenAktion(id, optionId) {
 
 	await option_uebernehmen(id, reise, lage, option);
 	redirect(`/reise/${id}`);
-}
+});
 
 // Antwort auf die Rückfrage. Erst wird die Antwort gespeichert, dann rechnet die Runde mit der frisch geladenen Reise.
 // Eine gleichzeitige Runde schreibt ihren ganzen Zustand, lässt die Antworten aber, wie sie in der Datenbank stehen.
 // Was die Antwort bewirkt, entscheidet antwortFolge. Die drei Knöpfe der Rückfrage senden sie als „antwort“.
-export async function antwortAktion(id, schluessel, formular) {
+export const antwortAktion = mitZugang(async (id, schluessel, formular) => {
 	// Eine Seite von vor dem Deploy sendet die Antwort noch als Text. Geprüft wird beides in antwortFolge.
 	// Der Text bleibt auch so: zugEintippenAktion ruft diese Aktion mit 'ja' auf, wenn der gefragte Zug eingetippt wurde.
 	const antwort = typeof formular === 'string' ? formular : formular?.get('antwort');
-	const person = await verlangt();
+	const person = await verlangtAktion();
 	let reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	const folge = reise ? antwortFolge(reise.zustand?.fragen, schluessel, antwort, lage) : null;
@@ -124,7 +108,7 @@ export async function antwortAktion(id, schluessel, formular) {
 	}
 	await neuRechnen(id);
 	redirect(folge.anker ? `/reise/${id}#${folge.anker}` : `/reise/${id}`);
-}
+});
 
 // Anderer Zug, eingetippt: gilt wie „Anderer Zug …“ als „Nein“. Nach dem Neurechnen wird der Zug unter den
 // Verbindungen ab dem Bahnhof der Frage gesucht; ein Treffer wird übernommen wie mit „Die nehme ich“, auch ein
@@ -134,9 +118,9 @@ export async function antwortAktion(id, schluessel, formular) {
 // Zeitrahmen wie bei „Ich bin woanders“ (korrekturZeit ab dem Aufruf): Dauert die Runde länger als rundeMs, steht die
 // Seite von „Ich bin woanders“ mit dem Fehlersatz und der Eingabe da (sie sucht nichts). Zur Auswahl, die live sucht, geht
 // es nur mit Zeit für ihre Suche.
-export async function zugEintippenAktion(id, schluessel, formular) {
+export const zugEintippenAktion = mitZugang(async (id, schluessel, formular) => {
 	const start = Date.now();
-	const person = await verlangt();
+	const person = await verlangtAktion();
 	let reise = await reiseLaden(id, person);
 	if (!reise) redirect(`/reise/${id}`);
 	const eingabe = zugEingabe(formular?.get?.('zug'));
@@ -177,7 +161,7 @@ export async function zugEintippenAktion(id, schluessel, formular) {
 	if (!option) redirect(`/reise/${id}?zug=${encodeURIComponent(eingabe)}#alternativen`);
 	await option_uebernehmen(id, reise, lage, option);
 	redirect(`/reise/${id}`);
-}
+});
 
 // ---------- „Ich bin woanders“ ----------
 // Man korrigiert, wo man ist: im Zug X ab Bahnhof Y, oder am Bahnhof Y. Der Rest des Plans wird ab dort ersetzt.
@@ -220,7 +204,7 @@ async function liveIm(start, reise, fn) {
 
 // Vor einer Korrektur: angemeldet, die eigene Reise, beobachtet und für die Person nicht zu Ende.
 async function korrekturReise(id) {
-	const person = await verlangt();
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	if (reise.status !== 'bereit' || fuerDichBeendet(reise)) redirect(`/reise/${id}`);
@@ -260,7 +244,7 @@ async function korrigieren(id, reise, lage, neue, vermerk, start, wartet = null)
 
 // „Im Zug“: Felder zug, halt (Id des Einstiegs) und haltName. Erst unter den Zügen, die die App schon kennt, sonst live
 // unter den Abfahrten am Einstieg. Eine Fahrt: übernehmen; mehrere: Auswahl; keine: Satz.
-export async function woandersZugAktion(id, formular) {
+export const woandersZugAktion = mitZugang(async (id, formular) => {
 	const start = Date.now();
 	const person = await korrekturReise(id);
 	const eingabe = zugEingabe(formular?.get?.('zug'));
@@ -290,10 +274,10 @@ export async function woandersZugAktion(id, formular) {
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
 	if (nicht) zurueck(start, id, ort, nicht);
 	weiter(`/reise/${id}`);
-}
+});
 
 // Eine Fahrt aus der Auswahl. formular (als Formularaktion): haltName, planAb und ort der gelisteten Abfahrt.
-export async function woandersFahrtAktion(id, haltId, tripId, formular) {
+export const woandersFahrtAktion = mitZugang(async (id, haltId, tripId, formular) => {
 	const start = Date.now();
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
@@ -320,12 +304,12 @@ export async function woandersFahrtAktion(id, haltId, tripId, formular) {
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start);
 	if (nicht) zurueck(start, id, {zug, halt}, nicht);
 	weiter(`/reise/${id}`);
-}
+});
 
 // „Am Bahnhof“: eine Verbindung aus der Suche ab dem Bahnhof, wie die Seite sie zeigt (bahnhofSuche).
 // formular (als Formularaktion): kennung (verbindungKennung der angetippten, Pflicht) und haltName. Steht sie nicht mehr
 // in der Liste, zeigt die Seite die Liste neu (wenn die Zeit für deren Suche reicht, sonst den Fehlersatz).
-export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
+export const woandersBahnhofAktion = mitZugang(async (id, haltId, optionIndex, formular) => {
 	const start = Date.now();
 	const person = await korrekturReise(id);
 	const halt = haltEingabe(haltId, formular?.get?.('haltName'));
@@ -355,11 +339,11 @@ export async function woandersBahnhofAktion(id, haltId, optionIndex, formular) {
 	const nicht = await korrigieren(id, reise, lage, ergebnis.neue, ergebnis.vermerk, start, ergebnis.wartet);
 	if (nicht) zurueck(start, id, ort, nicht);
 	weiter(`/reise/${id}`);
-}
+});
 
 // „Ändern“: Die Antwort wird gelöscht, die Runde rechnet ohne sie neu und fragt wieder, solange der Zug unterwegs ist.
-export async function antwortAendernAktion(id, schluessel) {
-	const person = await verlangt();
+export const antwortAendernAktion = mitZugang(async (id, schluessel) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	const {fragen, antworten} = reise?.zustand ?? {};
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
@@ -370,65 +354,24 @@ export async function antwortAendernAktion(id, schluessel) {
 	await vermerken(id, 'antwort-zurueck', {schluessel, zug: fragen[schluessel].zug});
 	await neuRechnen(id);
 	redirect(`/reise/${id}`);
-}
+});
 
-export async function loeschenAktion(id) {
-	const person = await verlangt();
+export const loeschenAktion = mitZugang(async (id) => {
+	const person = await verlangtAktion();
 	await reiseLoeschen(id, person);
 	redirect('/');
-}
-
-// Einladung einlösen: erzeugt den Zugang für dieses Gerät.
-// Wer neu ist, sieht zuerst einmal „So funktioniert’s“; Schließen führt dann in die Einstellungen wie sonst direkt.
-export async function einloesenAktion(token) {
-	const wer = await einloesen(token);
-	if (!wer) redirect('/anmelden?fehler=2');
-	const ziel = '/zugang?neu=1';
-	// Die Einladung ist schon verbraucht: Scheitert die Prüfung, geht es ohne Erklärung weiter.
-	redirect(await ersteErklaerung(wer).catch(() => false) ? `/so-gehts?zurueck=${encodeURIComponent(ziel)}` : ziel);
-}
+});
 
 // Zeigt den neuen Code für den Kurzbefehl genau einmal an.
-export async function kurzbefehlAktion() {
-	const wer = await verlangt();
+export const kurzbefehlAktion = mitZugang(async () => {
+	const wer = await verlangtAktion();
 	return {code: await kurzbefehlCode(wer)};
-}
-
-// Lädt eine weitere Person ein oder erzeugt einen Link für ein weiteres eigenes Gerät.
-export async function einladenAktion(_vorher, formular) {
-	const wer = await verlangt();
-	const fuer = personName(formular.get('name'));
-	if (!fuer) return {fehler: 'Bitte einen kurzen Namen aus Buchstaben angeben.'};
-	const token = await einladen(wer, fuer);
-	return token ? {fuer, token} : {fehler: NAME_VERGEBEN};
-}
-
-// Passkey anlegen: erst die Vorgaben holen, dann die Antwort des Geräts prüfen.
-export async function passkeyAnlegenStart() {
-	return passkey.anlegenStart(await verlangt());
-}
-export async function passkeyAnlegenFertig(antwort) {
-	const ok = await passkey.anlegenFertig(await verlangt(), antwort);
-	revalidatePath('/zugang');
-	return {ok};
-}
-export async function passkeyLoeschenAktion(id) {
-	await passkeyLoeschen(id, await verlangt());
-	revalidatePath('/zugang');
-}
-
-// Mit Passkey anmelden: ohne Zugang aufrufbar, die Prüfung der Signatur entscheidet.
-export async function passkeyAnmeldenStart() {
-	return passkey.anmeldenStart();
-}
-export async function passkeyAnmeldenFertig(antwort) {
-	return {ok: await passkey.anmeldenFertig(antwort)};
-}
+});
 
 // "Jetzt neu berechnen": holt alles frisch und sucht sofort von allen Orten nach Alternativen.
 // Höchstens einmal pro Minute, damit das Tageskontingent der Verbindungssuche hält.
-export async function neuBerechnenAktion(id) {
-	const person = await verlangt();
+export const neuBerechnenAktion = mitZugang(async (id) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise || reise.status !== 'bereit' || fuerDichBeendet(reise)) return {fehler: 'Diese Reise wird gerade nicht beobachtet.'};
 	const warten = await vonHandBelegen(id);
@@ -440,11 +383,11 @@ export async function neuBerechnenAktion(id) {
 	}
 	revalidatePath(`/reise/${id}`);
 	return {ok: true};
-}
+});
 
 // Zurück zur gebuchten Verbindung: nur, solange die letzte Lage das erlaubt (gebuchter Weg nicht verlassen, noch fahrbar).
-export async function zurueckAktion(id) {
-	const person = await verlangt();
+export const zurueckAktion = mitZugang(async (id) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	const lage = reise && sichtbareLage((await letzteLagen(id, 1))[0] ?? null, reise.abfahrt)?.lage;
 	if (!reise || !reise.planUrsprung?.length || !lage?.gebucht?.zurueck || !zurueckAnbieten(reise, lage)) redirect(`/reise/${id}`);
@@ -454,13 +397,13 @@ export async function zurueckAktion(id) {
 	await vermerken(id, 'zurück', {zuege: reise.planUrsprung.slice(lage.gebucht.ab).map((a) => a.zug)});
 	await neuRechnen(id);
 	redirect(`/reise/${id}`);
-}
+});
 
 // Nach unten ziehen auf der Reiseseite: eine echte Runde, aber höchstens alle 20 Sekunden.
 // Häufigeres Ziehen zeigt nur den vorhandenen Stand.
 const ZIEHEN_SPERRE_MS = 20_000;
-export async function auffrischenAktion(id) {
-	const person = await verlangt();
+export const auffrischenAktion = mitZugang(async (id) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise || reise.status !== 'bereit' || fuerDichBeendet(reise)) return {nurAnzeige: true};
 	const jetzt = Date.now();
@@ -475,32 +418,32 @@ export async function auffrischenAktion(id) {
 	} catch {
 		return {fehler: true, stand: letzte?.zeit ?? null};
 	}
-}
+});
 
 // Push: öffentlichen Schlüssel holen, Gerät an- und abmelden, Probenachricht schicken.
-export async function pushSchluesselAktion() {
-	await verlangt();
+export const pushSchluesselAktion = mitZugang(async () => {
+	await verlangtAktion();
 	return push.oeffentlich();
-}
-export async function pushAnmeldenAktion(abo) {
-	const wer = await verlangt();
+});
+export const pushAnmeldenAktion = mitZugang(async (abo) => {
+	const wer = await verlangtAktion();
 	const endpoint = String(abo?.endpoint || ''), p256dh = String(abo?.keys?.p256dh || ''), auth = String(abo?.keys?.auth || '');
 	if (!push.istPushDienst(endpoint) || endpoint.length > 1000 || !p256dh || !auth) return {ok: false};
 	await aboAnlegen(wer, {endpoint, p256dh, auth});
 	return {ok: true};
-}
-export async function pushAbmeldenAktion(endpoint) {
-	await aboLoeschen(String(endpoint || ''), await verlangt());
+});
+export const pushAbmeldenAktion = mitZugang(async (endpoint) => {
+	await aboLoeschen(String(endpoint || ''), await verlangtAktion());
 	return {ok: true};
-}
-export async function pushProbeAktion() {
-	const wer = await verlangt();
+});
+export const pushProbeAktion = mitZugang(async () => {
+	const wer = await verlangtAktion();
 	return push.senden(wer, {titel: 'Weichenlotse', text: 'Probe: So meldet sich die App, wenn auf deiner Reise etwas kippt.', adresse: '/', kennung: 'probe'});
-}
+});
 
 // Nur für Admins: Link zum fertigen Kurzbefehl hinterlegen oder mit leerem Feld entfernen.
-export async function kurzbefehlLinkAktion(_vorher, formular) {
-	await verlangtAdmin();
+export const kurzbefehlLinkAktion = mitZugang(async (formular) => {
+	await verlangtAdminAktion();
 	const link = pruefeLink(formular.get('link'));
 	if (link === false) return {fehler: 'Das ist kein iCloud-Link zu einem Kurzbefehl. Er beginnt mit https://www.icloud.com/shortcuts/'};
 	if (link) await einstellungSchreiben('kurzbefehl', link);
@@ -508,13 +451,14 @@ export async function kurzbefehlLinkAktion(_vorher, formular) {
 	revalidatePath('/admin');
 	revalidatePath('/kurzbefehl');
 	return {ok: link ? 'Gespeichert. Alle sehen jetzt den Knopf „Kurzbefehl hinzufügen“.' : 'Entfernt. Es gibt wieder nur die Anleitung.'};
-}
+});
 
-export async function einladungLoeschenAktion(fuer) {
-	await verlangtAdmin();
-	await einladungLoeschen(String(fuer || ''));
+// Nur für Admins: Der Code eines Kurzbefehls gilt auch, wenn die Pforte jemandem den Zugang nimmt. Hier endet er.
+export const codeLoeschenAktion = mitZugang(async (person) => {
+	await verlangtAdminAktion();
+	await zugaengeLoeschen(String(person || ''), 'kurzbefehl');
 	revalidatePath('/admin');
-}
+});
 
 // Anhängen und Entfernen: neue Daten und Spalten ablegen, alte Suchen verwerfen (sie zielten aufs
 // alte Ziel) und, wenn die Beobachtung schon läuft, sofort neu rechnen.
@@ -529,8 +473,8 @@ async function umbauen(id, reise, r, art, mehr) {
 }
 
 // formular.verbindung: die gewählte Verbindung als JSON, so wie die Suche sie geliefert hat.
-export async function anhaengenAktion(id, seite, formular) {
-	const person = await verlangt();
+export const anhaengenAktion = mitZugang(async (id, seite, formular) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	let abschnitte = null, weg = false;
@@ -557,30 +501,30 @@ export async function anhaengenAktion(id, seite, formular) {
 	const zuege = abschnitte.map((a) => a.zug);
 	if (aendern) await umbauen(id, reise, ersetzen(reise, seite, abschnitte, name, ziel), 'geaendert', {seite, zuege});
 	else await umbauen(id, reise, anhaengen(reise, seite, abschnitte, name, ziel), 'angehaengt', {seite, zuege});
-}
+});
 
-export async function entfernenAktion(id, seite) {
-	const person = await verlangt();
+export const entfernenAktion = mitZugang(async (id, seite) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const d = darf(reise);
 	const r = (seite === 'davor' ? d.entfernenDavor : d.entfernenDanach) ? entfernen(reise, seite) : null;
 	if (!r) redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
 	await umbauen(id, reise, r, 'entfernt', {seite});
-}
+});
 
 // „Nur bis Göppingen planen“: Kommt man heute nicht mehr bis zur Haltestelle, endet die Reise am Bahnhof.
-export async function ohneLetzteMeileAktion(id) {
-	const person = await verlangt();
+export const ohneLetzteMeileAktion = mitZugang(async (id) => {
+	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const r = reise.status === 'bereit' && !fuerDichBeendet(reise) ? ohneLetzteMeile(reise) : null;
 	if (!r) redirect(`/reise/${id}`);
 	await umbauen(id, reise, r, 'letzte-meile-weg', {bahnhof: r.spalten.ziel});
-}
+});
 
-export async function deutschlandticketAktion(an) {
-	const person = await verlangt();
+export const deutschlandticketAktion = mitZugang(async (an) => {
+	const person = await verlangtAktion();
 	await deutschlandticketSetzen(person, Boolean(an));
 	revalidatePath('/zugang');
-}
+});

@@ -1,11 +1,11 @@
 // Nur für Admins: Kurzbefehl-Link, Personen, Reisen und Verbrauch auf einen Blick.
 import Link from 'next/link';
 import {verlangtAdmin} from '../../lib/zugang.js';
-import {istAdmin} from '../../lib/admin.js';
-import {personenUebersicht, alleReisen, liveReisen, abrufeJeTag, offeneEinladungen, suchenHeute, TAGESBUDGET, claudeGelesen} from '../../lib/speicher.js';
+import {personenUebersicht, alleReisen, liveReisen, abrufeJeTag, suchenHeute, TAGESBUDGET, claudeGelesen} from '../../lib/speicher.js';
 import {kurzbefehlLink} from '../../lib/kurzbefehl.js';
 import {uhr, tag} from '../../lib/zeit.js';
-import {einladungLoeschenAktion} from '../aktionen.js';
+import {codeLoeschenAktion} from '../aktionen.js';
+import {Formular} from '../aktion.js';
 import {Kopf, Leiste, WeiterSymbol} from '../rahmen.js';
 import Auffrischen from '../auffrischen.js';
 import {versatz} from '../../lib/deutung.js';
@@ -22,8 +22,8 @@ const wann = (z) => z ? `${tag(z)}, ${uhr(z)}` : 'nie';
 
 export default async function Admin() {
 	await verlangtAdmin();
-	const [personen, reisen, einladungen, suchen, claude, link, live, abrufe] = await Promise.all([
-		personenUebersicht(), alleReisen(), offeneEinladungen(), suchenHeute(), claudeGelesen(), kurzbefehlLink(), liveReisen(), abrufeJeTag(),
+	const [personen, reisen, suchen, claude, link, live, abrufe] = await Promise.all([
+		personenUebersicht(), alleReisen(), suchenHeute(), claudeGelesen(), kurzbefehlLink(), liveReisen(), abrufeJeTag(),
 	]);
 	return (
 		<>
@@ -38,7 +38,7 @@ export default async function Admin() {
 				{!live.length && <p className="leise">Gerade wird keine Reise beobachtet.</p>}
 				{live.map((r) => (
 					<div className="eintrag" key={r.id}>
-						<div className="zeile"><strong>{r.person}{offen(personen.find((p) => p.person === r.person)) && <span className="plakette">App offen</span>}</strong><span className="leise">{r.letzte ? `Stand ${uhr(r.letzte)}` : 'noch keine Runde'}</span></div>
+						<div className="zeile"><strong>{r.name}{offen(personen.find((p) => p.person === r.person)) && <span className="plakette">App offen</span>}</strong><span className="leise">{r.letzte ? `Stand ${uhr(r.letzte)}` : 'noch keine Runde'}</span></div>
 						<div>{r.start} → {r.ziel}</div>
 						<div className="leise">
 							{r.angekommen ? `mit ${r.zug} angekommen` : r.unterwegs ? `in ${r.zug}` : `${r.zug ?? 'Abfahrt'}${r.ausfall ? ' fällt aus' : ' noch nicht abgefahren'}`}
@@ -74,26 +74,21 @@ export default async function Admin() {
 
 			<h2>Personen</h2>
 			<div className="karte">
+				<p className="leise">Wer die App nutzen darf, legst du in der <a href="https://login.040labs.de/admin">Pforte</a> fest. Ein Code für den Kurzbefehl gilt unabhängig davon weiter, bis du ihn hier löschst.</p>
 				{!personen.length && <p className="leise">Noch niemand.</p>}
 				{personen.map((p) => (
 					<div className="eintrag" key={p.person}>
-						<div className="zeile"><strong>{p.person}{istAdmin(p.person) && <span className="plakette">Admin</span>}</strong><span className="leise">{wann(p.zuletzt)}</span></div>
-						<div className="leise">{mal(p.reisen, 'Reise', 'Reisen')} · {mal(p.passkeys, 'Passkey', 'Passkeys')} · {mal(p.geraete, 'Gerät', 'Geräte')} mit Push</div>
+						<div className="zeile"><strong>{p.name ?? p.person}</strong><span className="leise">{wann(p.zuletzt)}</span></div>
+						<div className="leise">{mal(p.reisen, 'Reise', 'Reisen')} · {mal(p.geraete, 'Gerät', 'Geräte')} mit Push</div>
+						{p.code && (
+							<Formular className="zeile" action={codeLoeschenAktion.bind(null, p.person)}>
+								<span className="leise">Hat einen Code für den Kurzbefehl</span>
+								<button className="zweit klein">Code löschen</button>
+							</Formular>
+						)}
 					</div>
 				))}
 			</div>
-
-			{einladungen.length > 0 && <h2>Offene Einladungen</h2>}
-			{einladungen.length > 0 && (
-				<div className="karte">
-					{einladungen.map((e) => (
-						<form className="eintrag zeile" key={e.person} action={einladungLoeschenAktion.bind(null, e.person)}>
-							<span><strong>{e.person}</strong><span className="leise"> von {e.von}, gilt bis {tag(e.gueltigBis)}</span></span>
-							<button className="zweit klein">Löschen</button>
-						</form>
-					))}
-				</div>
-			)}
 
 			<h2>Reisen aller Personen</h2>
 			<div className="karte">
@@ -102,7 +97,7 @@ export default async function Admin() {
 					<div className="eintrag" key={r.id}>
 						<div className="zeile"><strong>{r.start} → {r.ziel}</strong><span className="plakette">{STATUS[r.status] ?? r.status}</span></div>
 						<div className="leise">
-							{r.person} · {tag(r.abfahrt)} {uhr(r.abfahrt)} · {mal(r.runden, 'Runde', 'Runden')}
+							{r.name} · {tag(r.abfahrt)} {uhr(r.abfahrt)} · {mal(r.runden, 'Runde', 'Runden')}
 							{r.luecken > 0 && <> · <span className="spaet">{mal(r.luecken, 'Lücke', 'Lücken')} im Takt</span></>}
 							{r.letzte && ` · zuletzt ${uhr(r.letzte)}`}
 							{r.gelesenVon === 'claude' && ' · von Claude gelesen'}

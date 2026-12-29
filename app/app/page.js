@@ -1,12 +1,13 @@
 import Link from 'next/link';
+import {redirect} from 'next/navigation';
 import {verlangt} from '../lib/zugang.js';
-import {reisenVon, passkeysVon} from '../lib/speicher.js';
+import {reisenVon, ersteErklaerung} from '../lib/speicher.js';
 import {fuerDichBeendet} from '../lib/gebucht.js';
 import {uhr, tag} from '../lib/zeit.js';
 import {Logo} from './logo.js';
 import {Wartet} from './wartet.js';
 import Ziehen from './ziehen.js';
-import {Kopf, Leiste, SchluesselSymbol, WeiterSymbol, PlusSymbol} from './rahmen.js';
+import {Kopf, Leiste, PlusSymbol} from './rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,8 @@ function Status({r, jetzt}) {
 export default async function Start() {
 	const person = await verlangt();
 	const reisen = await reisenVon(person);
-	const ohnePasskey = (await passkeysVon(person)).length === 0;
+	// Wer neu ist, sieht einmal „So funktioniert’s“. Schließen führt in die Einstellungen, wo Push eingerichtet wird.
+	if (!reisen.length && await ersteErklaerung(person).catch(() => false)) redirect(`/so-gehts?zurueck=${encodeURIComponent('/zugang')}`);
 	const jetzt = Date.now();
 	const offen = reisen.filter((r) => !fuerDichBeendet(r)).sort((a, b) => new Date(a.abfahrt) - new Date(b.abfahrt));
 	const vorbei = reisen.filter(fuerDichBeendet);
@@ -39,13 +41,6 @@ export default async function Start() {
 		<>
 			<Ziehen />
 			<Kopf titel={<><Logo />Weichenlotse</>} gross />
-			{ohnePasskey && (
-				<Link className="hinweis" href="/zugang#konto">
-					<SchluesselSymbol />
-					<span><strong>Passkey anlegen</strong><span className="leise">Später per Face ID wieder anmelden</span></span>
-					<WeiterSymbol />
-				</Link>
-			)}
 			{!reisen.length && (
 				<div className="karte leer">
 					<strong>Noch keine Reise</strong>
