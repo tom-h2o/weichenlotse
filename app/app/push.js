@@ -18,7 +18,10 @@ export function Benachrichtigungen() {
 		if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return setStand('fehlt');
 		if (Notification.permission === 'denied') return setStand('gesperrt');
 		const reg = await navigator.serviceWorker.register('/sw.js');
-		setStand(await reg.pushManager.getSubscription() ? 'an' : 'aus');
+		const abo = await reg.pushManager.getSubscription();
+		// Das Gerät kann angemeldet sein, der Server es aber nicht für dieses Konto kennen, etwa nach einem Kontowechsel.
+		if (abo) await ausfuehren(pushAnmeldenAktion, abo.toJSON()).catch(() => null);
+		setStand(abo ? 'an' : 'aus');
 	})().catch(() => setStand('fehlt')); }, []);
 
 	const tun = async (was) => { setLaeuft(true); setMeldung(null); try { await was(); } catch (e) { setMeldung(e?.grund === 'abgemeldet' ? 'Du bist nicht mehr angemeldet. Lade die Seite neu und melde dich an.' : 'Das hat nicht geklappt. Bitte noch einmal versuchen.'); } setLaeuft(false); };
