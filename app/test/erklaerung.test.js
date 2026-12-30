@@ -242,7 +242,7 @@ test('Untertitel und Texte wörtlich', () => {
 	// Weitere Worte der Reiseseite, die dort im JSX stehen.
 	const seite = app('reise/[id]/page.js');
 	assert.equal(t.bild.aussteigen('Ulm Hbf'), 'Aussteigen in Ulm Hbf');
-	assert.ok(seite.includes('<h3>Aussteigen in {g.ausstieg.name}</h3>'));
+	assert.ok(seite.includes('<span>Aussteigen in {g.ausstieg.name}</span>'));
 	assert.ok(seite.includes(`<span className="ampel sicher">${t.bild.fernzuegeFrei}</span>`));
 	assert.ok(seite.includes(`{i > 0 && '${t.bild.dann}'}`));
 	assert.ok(seite.includes(`<span className="leise">${t.bild.unterwegs}</span>`));

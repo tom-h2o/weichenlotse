@@ -348,7 +348,7 @@ test('erlaubtFuer: dieselbe Ticketprüfung wie die Alternativen der Lage', () =>
 	const fern = vb(['ICE 9', 't9', true, 'C', 130, 'E', 170]);
 	const nah = vb(['RE 7', 't7', false, 'C', 130, 'E', 175]);
 	// Sparpreis bis C, man ist in C: hinter dem Ticketziel, ein Fernzug ist ohne Ticket.
-	assert.deepEqual(erlaubtFuer(r, l)(fern), {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'});
+	assert.deepEqual(erlaubtFuer(r, l)(fern), {erlaubt: false, vermerk: 'Fernzug, dein Ticket gilt nur bis Bahnhof C'});
 	assert.deepEqual(erlaubtFuer(r, l)(nah), {erlaubt: true, vermerk: null});
 	// Ticket bis zum Ziel, Zugbindung gilt.
 	const bisE = reise(false);

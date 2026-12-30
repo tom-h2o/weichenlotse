@@ -783,7 +783,7 @@ test('alternativeZeilen: Ziel, Versatz, Puffer und eigene Ankunft', () => {
 	assert.equal(x.an, `an Bahnhof E ${uhr(z(150))}`);
 	assert.equal(x.versatzMin, -30);
 	assert.equal(x.details, '15 min Puffer');
-	assert.equal(x.eigen, `Eigene Ankunft in Bahnhof B: ${uhr(z(60))}`);
+	assert.equal(x.eigen, `Du bist um ${uhr(z(60))} in Bahnhof B`);
 	// Alte Optionen ohne versatzMin: gegen die Plan-Ankunft gerechnet.
 	const {versatzMin, ...ohne} = ice9(l);
 	assert.equal(alternativeZeilen(ohne, l).versatzMin, -30);
@@ -805,7 +805,7 @@ test('alternativeZeilen: Zusätze in der Detailzeile', () => {
 test('alternativeZeilen: am Bahnhof, an dem man steht', () => {
 	const l = lageMit(reise(), laeufe(0));
 	const x = alternativeZeilen({...ice9(l), seit: z(145), ausstieg: H('C')}, l);
-	assert.equal(x.eigen, `In Bahnhof C seit ${uhr(z(145))}`);
+	assert.equal(x.eigen, `Du bist seit ${uhr(z(145))} in Bahnhof C`);
 });
 
 test('frageAnsicht: nach einem Umstieg mit Grund und zwei Antworten', () => {
@@ -910,7 +910,7 @@ test('alternativeZeilen: nicht erlaubt', () => {
 	assert.deepEqual(x.pillen, [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: 'sicher', farbe: 'unbekannt'}]);
 	assert.equal(x.grund, 'Mit diesem Ticket nicht erlaubt: Zugbindung gilt');
 	assert.deepEqual(x.knopf, {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true});
-	assert.equal(x.ausstieg, 'Aussteigen in Bahnhof B');
+	assert.equal(x.ausstieg, `Aussteigen in Bahnhof B, an ${uhr(z(60))}`);
 });
 
 test('alternativeZeilen: erlaubt', () => {

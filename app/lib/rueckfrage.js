@@ -54,7 +54,7 @@ export function fragenMerken(fragen, lage, jetzt, antworten = {}) {
 	}
 	if (w?.erster) {
 		// Die Option selbst, damit „Ja“ sie auch übernehmen kann, wenn sie in der Liste nicht mehr steht.
-		const o = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].find((x) => x.id === w.optionId);
+		const o = optionInLage(lage, w.optionId);
 		neu[aktuell] = {
 			art: 'weiter', option: w.optionId, zug: w.erster.zug, bahnhof: w.bahnhof?.name ?? w.bahnhof ?? null, ab: w.erster.ab, ankunft: w.ankunft,
 			wahl: o ? {id: o.id, ausstieg: o.ausstieg, abschnitte: o.abschnitte.map(({halte, ...a}) => a), ankunft: o.ankunft, ampel: o.ampel, erlaubt: o.erlaubt} : neu[aktuell]?.wahl ?? null,
@@ -112,7 +112,9 @@ export function annahme(zustand, lage, planAnkunft, jetzt) {
 }
 
 // Eine Option der Lage nach ihrer Kennung: aus der Liste oder aus „Alle Verbindungen anzeigen“.
-export const optionInLage = (lage, id) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].find((o) => o.id === id) ?? null;
+// Alle Optionen der Lage, auch dieselben Züge an einem anderen Bahnhof (auch).
+const alleOptionen = (lage) => [...(lage?.alternativen ?? []), ...(lage?.weitere ?? [])].flatMap((o) => [o, ...(o.auch ?? [])]);
+export const optionInLage = (lage, id) => alleOptionen(lage).find((o) => o.id === id) ?? null;
 
 // Lässt sich die Antwort zurücknehmen? Nicht, wenn sie einen Plan übernommen hat („Ja“ auf die Weiterfahrt).
 export function aenderbar(fragen, antworten, schluessel) {
@@ -188,7 +190,7 @@ export function zugFinden(lage, eingabe, jetzt, {suchen = null, suchenVorher = n
 	const istGefragt = (a) => Boolean(schluessel) && (frageSchluessel(a.zug, a.planAb) === schluessel || (gefragt && a.tripId === gefragt));
 	const folge = (o) => o.abschnitte.map((a) => a.tripId).join('+');
 	const ort = bahnhof ? {name: bahnhof?.name ?? bahnhof} : null;
-	const optionen = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].filter((o) => !ort || gleicherHalt(o.ausstieg, ort));
+	const optionen = alleOptionen(lage).filter((o) => !ort || gleicherHalt(o.ausstieg, ort));
 	const bekannt = new Set(optionen.map(folge));
 	// Erst zusammenführen, dann aussortieren: Sagt die neuere Suche „fällt aus“, zählt die ältere nicht.
 	const roh = [...ausSuche(lage, suchen, bahnhof), ...ausSuche(lage, suchenVorher, bahnhof)]

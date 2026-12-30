@@ -55,3 +55,17 @@ test('Tageskontingent aufgebraucht: Die Reise entsteht ohne Suche, „Ich bin wo
 	await s.suchenHeuteSetzen(0);
 	assert.equal(await fehlerText(), woandersFehler);
 });
+
+test('Vorbelegung: Die geteilte Buchung gilt für alle ihre Züge, auch den Regionalzug am Ende', async () => {
+	const zwei = TEXT.replace('Kiel Hbf → Mannheim Hbf', 'Kiel Hbf → Speyer Hbf').replace('\nVerbindung ansehen:', `
+RE 4
+Nach Karlsruhe Hbf
+Ab 10:55 Mannheim Hbf, Gleis 7
+An 11:20 Speyer Hbf, Gleis 2
+
+Verbindung ansehen:`);
+	const reise = await s.reiseLaden(await anlegen('anna', zwei));
+	assert.deepEqual(reise.abschnitte.map((a) => [a.zug, a.fern, a.aufTicket]), [['ICE 73', true, true], ['RE 4', false, true]]);
+	assert.equal(reise.ticket.ziel, null);
+	assert.equal(reise.ticket.planAn, reise.abschnitte[1].planAn);
+});

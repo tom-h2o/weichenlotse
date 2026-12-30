@@ -1,6 +1,6 @@
 // Aus dem geteilten Text wird eine Reise: lesen, Bahnhöfe und Züge bei Transitous finden, ablegen.
 import {lesen, ohneLink, Lesefehler} from './parser.js';
-import {messen, haltSuchen, verbindungen, gleicherZug, gleicherHalt} from './quellen.js';
+import {messen, haltSuchen, verbindungen, gleicherZug} from './quellen.js';
 import {reiseAnlegen, suchenZaehlen, suchenFrei} from './speicher.js';
 import {mitClaudeLesen, hatClaude} from './claude.js';
 import {ticketGrenzen} from './anhaengen.js';
@@ -48,21 +48,20 @@ export async function anlegen(person, text) {
 	let frei = await suchenFrei();
 	const abschnitte = [];
 	for (const a of gelesen.abschnitte) {
-		const abschnitt = {...a, von: halte[a.von], nach: halte[a.nach], aufTicket: a.fern, tripId: null};
+		const abschnitt = {...a, von: halte[a.von], nach: halte[a.nach], aufTicket: true, tripId: null};
 		const fahrt = frei > 0 ? await fahrtFinden(abschnitt) : null;
 		frei -= 1;
 		if (fahrt) Object.assign(abschnitt, fahrt);
 		abschnitte.push(abschnitt);
 	}
 	const erster = abschnitte[0], letzter = abschnitte.at(-1);
-	// Vorbelegung: Das Ticket reicht bis zum Ausstieg des letzten Fernzugs.
-	const letzterFern = abschnitte.filter((a) => a.fern).at(-1) ?? letzter;
 	return reiseAnlegen({
 		person, gelesenVon, rohText: roh,
 		start: erster.von.name, ziel: letzter.nach.name, abfahrt: erster.planAb, ankunft: letzter.planAn,
 		daten: {
 			abschnitte, startHalt: erster.von, zielHalt: letzter.nach,
-			ticket: {art: 'sparpreis', ziel: gleicherHalt(letzterFern.nach, letzter.nach) ? null : letzterFern.nach, planAn: letzterFern.planAn},
+			// Vorbelegung: Eine geteilte Buchung gilt für alle ihre Züge. Wo nicht, nimmt man auf der Ticketseite den Haken weg.
+			ticket: {art: 'sparpreis', ziel: null, planAn: letzter.planAn},
 			planUrsprung: abschnitte,
 		},
 	});

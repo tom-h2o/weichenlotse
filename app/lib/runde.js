@@ -87,12 +87,12 @@ async function verfolgen(eintrag, jetzt) {
 	return {...eintrag, ankunft: an, ausfall: r.daten.ausfall || Boolean(h?.ausfall), angekommen: new Date(an).getTime() <= jetzt};
 }
 
-// Für den Rückblick: die anderen gezeigten Optionen werden weiterverfolgt. ohne: die gewählte Option. Den bisherigen Plan
-// verfolgt der Eintrag der gebuchten Fahrt (gebucht.js).
+// Für den Rückblick: die anderen gezeigten Optionen werden weiterverfolgt. ohne: die gewählte Option,
+// auch an einem anderen Bahnhof derselben Karte. Den bisherigen Plan verfolgt der Eintrag der gebuchten Fahrt (gebucht.js).
 export function weiterverfolgen(reise, lage, ohne = null) {
 	return [
 		...(reise.zustand.verfolgt || []),
-		...(lage.alternativen ?? []).filter((o) => o.id !== ohne).slice(0, 2).map((o) => ({
+		...(lage.alternativen ?? []).filter((o) => o.id !== ohne && !o.auch?.some((x) => x.id === ohne)).slice(0, 2).map((o) => ({
 			name: `ab ${o.ausstieg.name}`, zuege: o.abschnitte.map((a) => a.zug), tripId: o.abschnitte.at(-1).tripId,
 			ziel: reise.zielHalt, ankunft: o.ankunft, beiWahl: o.ankunft, angekommen: false,
 			// Endet sie mit einem Fußweg, hält das Fahrzeug nicht am Ziel.

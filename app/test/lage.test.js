@@ -259,7 +259,7 @@ test('Fernzug vor dem Ticketstart nicht erlaubt, auch wenn die Zugbindung aufgeh
 	const l = berechne({reise: reiseZubringer({handschalter: true}), laeufe: laeufeZubringer(0), suchen: sucheAbZ, bahn: {}, verlauf: [], jetzt: new Date(z(-10)).getTime()});
 	const ice = l.alternativen.find((o) => o.abschnitte[0].zug === 'ICE 8');
 	assert.equal(ice.erlaubt, false);
-	assert.equal(ice.vermerk, 'Fernzug auf dem Abschnitt ohne Ticket');
+	assert.equal(ice.vermerk, 'Fernzug, dein Ticket gilt erst ab Bahnhof A');
 	const re = l.alternativen.find((o) => o.abschnitte[0].zug === 'RE 5');
 	assert.equal(re.erlaubt, true);
 	assert.ok(!l.hinweise.includes(HINWEIS_GETRENNT), 'pünktlich: kein Hinweis');

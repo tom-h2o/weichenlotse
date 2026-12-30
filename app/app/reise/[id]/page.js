@@ -13,7 +13,7 @@ import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {artText, istStadt, satz, woerter} from '../../../lib/verkehr.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, GESPERRT_TITEL, standZeile, quelleAmHalt, nurBisBahnhof, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, quelleAmHalt, nurBisBahnhof, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
@@ -109,7 +109,7 @@ function Halteliste({halte, richtung, jetzt, haltLink = () => null, tendenzen = 
 const quelleAb = (a) => a.quelle?.ab ?? (a.quelleAb === 'bahn' ? 'db' : null);
 
 function Alternative({o, reiseId, lage, jetzt}) {
-	const {pillen, grund, knopf, ausstieg, an, versatzMin, fuss, details, eigen} = alternativeZeilen(o, lage);
+	const {pillen, grund, knopf, ausstieg, an, versatzMin, fuss, details, eigen, auch} = alternativeZeilen(o, lage);
 	return (
 		<details className={`karte klappe${o.erlaubt ? '' : ' gesperrt'}`}>
 			<summary>
@@ -126,8 +126,10 @@ function Alternative({o, reiseId, lage, jetzt}) {
 				</div>
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">{details}</div>
+				{auch.map((x) => <div key={x.id}>{x.text}</div>)}
 				{o.erlaubt && grund && <div className="leise">{grund}</div>}
 			</summary>
+			<p className="eigen">{eigen}</p>
 			{o.abschnitte.map((a, i) => {
 				const gleis = (h) => h?.gleis ? `, Gleis ${h.gleis}` : '';
 				return (
@@ -144,8 +146,8 @@ function Alternative({o, reiseId, lage, jetzt}) {
 					</div>
 				);
 			})}
-			<p className="leise">{eigen}</p>
 			<Formular action={nehmenAktion.bind(null, reiseId, o.id)}><Knopf className={knopf.zweit ? 'breit zweit' : 'breit'}>{knopf.text}</Knopf></Formular>
+			{auch.map((x) => <Formular key={x.id} action={nehmenAktion.bind(null, reiseId, x.id)}><Knopf className="breit zweit">{x.knopf}</Knopf></Formular>)}
 		</details>
 	);
 }
@@ -158,14 +160,14 @@ function Liste({optionen, reiseId, lage, jetzt, leer = null}) {
 		<>
 			{nachAusstieg(erlaubt).map((g) => (
 				<section key={g.ausstieg.id ?? g.ausstieg.name}>
-					<h3>Aussteigen in {g.ausstieg.name}</h3>
+					<h3 className="ausstieg"><span>Aussteigen in {g.ausstieg.name}</span>{ausstiegZeit(g.optionen[0]) && <span className="da">{ausstiegZeit(g.optionen[0])}</span>}</h3>
 					{g.optionen.map(karte)}
 				</section>
 			))}
 			{leer && <p className="karte leise">{leer}</p>}
 			{gesperrt.length > 0 && (
 				<section>
-					<h3>{GESPERRT_TITEL}</h3>
+					<h3>{gesperrtTitel(lage.ticket)}</h3>
 					{gesperrt.map(karte)}
 				</section>
 			)}

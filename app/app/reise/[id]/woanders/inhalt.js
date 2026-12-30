@@ -17,7 +17,7 @@ import {
 } from '../../../../lib/woanders.js';
 import {seitenQuelle, live, fehlerText} from '../../../../lib/woanders-quelle.js';
 import {
-	woandersTexte, woandersTexteMitBus, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, GESPERRT_TITEL,
+	woandersTexte, woandersTexteMitBus, woandersSeite, woandersFehler, woandersGeaendert, woandersKeinZug, woandersWahlZeile, woandersVerbindungZeilen, gesperrtTitel,
 } from '../../../../lib/deutung.js';
 import {woandersZugAktion, woandersFahrtAktion, woandersBahnhofAktion} from '../../../aktionen.js';
 import {Versatz, Zeit} from '../../../teile.js';
@@ -114,7 +114,7 @@ async function BahnhofListe({id, reise, lage, halt}) {
 			{erlaubt.map(karte)}
 			{gesperrt.length > 0 && (
 				<section>
-					<h3>{GESPERRT_TITEL}</h3>
+					<h3>{gesperrtTitel(reise.ticket)}</h3>
 					{gesperrt.map(karte)}
 				</section>
 			)}

@@ -423,8 +423,13 @@ export function alternativenLeer(lage) {
 // Ab diesem Alter der Suche, gemessen an der Runde, steht dabei, wann eine Alternative gefunden wurde.
 export const ALT_GEFUNDEN_MIN = 10;
 
-// Die Zwischenüberschrift über den Alternativen, die das Ticket nicht erlaubt, aus welchem Grund auch immer.
+// Die Zwischenüberschrift über den Alternativen, die das Ticket nicht erlaubt, aus welchem Grund auch immer. Ohne
+// Zugbindung (Flexpreis) liegt es daran, wie weit das Ticket reicht.
 export const GESPERRT_TITEL = 'Nur ohne Zugbindung';
+export const gesperrtTitel = (ticket) => ohneZugbindung(ticket) ? 'Mit deinem Ticket nicht erlaubt' : GESPERRT_TITEL;
+
+// Wann man am Ausstieg ist, neben dessen Namen. null: Man steht schon dort, ohne bekannte Ankunft.
+export const ausstiegZeit = (o) => o.seit ? `seit ${uhr(o.seit)}` : o.hier ? null : `an ${uhr(o.eigenAn)}`;
 
 // Erlaubte in ihrer Ordnung, nicht erlaubte nach Ankunft.
 export const nachErlaubnis = (liste) => ({
@@ -450,14 +455,20 @@ export function alternativeZeilen(o, lage) {
 			: [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: stufenWort, farbe: 'unbekannt'}],
 		grund: o.erlaubt ? o.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${o.vermerk}`,
 		knopf: o.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
-		ausstieg: o.erlaubt ? null : `Aussteigen in ${o.ausstieg.name}`,
+		ausstieg: o.erlaubt ? null : [`Aussteigen in ${o.ausstieg.name}`, ausstiegZeit(o)].filter(Boolean).join(', '),
 		an: `an ${lage.reiseziel ?? lage.plan.at(-1)?.nach?.name} ${uhr(o.ankunft)}`,
 		// Der Weg von der letzten Haltestelle zum Ziel, hinter den Fahrten.
 		fuss: bisHalt(o.abschnitte?.at(-1)),
 		versatzMin: o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan),
 		details,
 		// seit: Man steht schon an diesem Bahnhof.
-		eigen: o.seit ? `In ${o.ausstieg.name} seit ${uhr(o.seit)}` : `Eigene Ankunft in ${o.ausstieg.name}: ${uhr(o.eigenAn)}`,
+		eigen: o.seit ? `Du bist seit ${uhr(o.seit)} in ${o.ausstieg.name}` : o.hier ? `Du bist schon in ${o.ausstieg.name}` : `Du bist um ${uhr(o.eigenAn)} in ${o.ausstieg.name}`,
+		// Die anderen Bahnhöfe, an denen man in denselben Zug umsteigen kann.
+		auch: (o.erlaubt ? o.auch ?? [] : []).map((x) => ({
+			id: x.id,
+			text: `Auch in ${x.ausstieg.name} möglich: ${[ausstiegZeit(x), `${x.pufferMin} min Puffer`].filter(Boolean).join(', ')}${x.stufe === 'sicher' ? '' : ` (${STUFE_PILLE[x.stufe] ?? x.stufe})`}`,
+			knopf: `${ms(x.eigenAn) < ms(o.eigenAn) ? 'Schon' : 'Erst'} in ${x.ausstieg.name} umsteigen`,
+		})),
 	};
 }
 

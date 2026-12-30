@@ -156,6 +156,19 @@ const erreichtAb = (erster, eigenAn, seit) => {
 	return ms(dort) > ms(eigenAn) ? dort : eigenAn;
 };
 
+// Dieselbe Verbindung, aber erst an einem späteren Halt ihres ersten Zugs eingestiegen. null: Der Zug hält dort nicht
+// oder man kann nicht zusteigen. Alte Suchen ohne Halte: null.
+function spaeterEinsteigen(v, halt) {
+	const [erster, ...rest] = v.abschnitte;
+	const halte = erster.halte ?? [];
+	const j = halte.findIndex((h, i) => i > 0 && i < halte.length - 1 && gleicherHalt(h, halt));
+	const h = halte[j];
+	if (!h || h.ausfall || !h.planAb) return null;
+	const {fussMin, quelleAb, vonOrt, ...ohne} = erster;
+	return {...v, abschnitte: [{...ohne, von: h.name, vonId: h.id, planAb: h.planAb, ab: h.ab ?? h.planAb,
+		...(h.quelle === 'bahn' ? {quelleAb: 'bahn'} : {}), halte: halte.slice(j)}, ...rest]};
+}
+
 // Macht aus einer gefundenen Verbindung eine Option: Puffer, Ampel, Ankunft.
 // seit: Steht man schon an diesem Bahnhof, die eigene Ankunft dort. Dann ist der erste Puffer der Umstieg aus dem
 // Zug, mit dem man ankam, nicht die Zeit bis zur Abfahrt: Wer am Bahnhof steht, ist für einen Zug in zwei Minuten
@@ -235,7 +248,8 @@ function ticketErlaubt(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vo
 	for (const a of opt.abschnitte) {
 		if (vorStart && gleicherHalt(a.von, ticket.start)) vorStart = false;
 		if (a.fern) {
-			if (vorStart || !aufTicketstrecke) return {erlaubt: false, vermerk: 'Fernzug auf dem Abschnitt ohne Ticket'};
+			if (vorStart) return {erlaubt: false, vermerk: `Fernzug, dein Ticket gilt erst ab ${ticket.start.name}`};
+			if (!aufTicketstrecke) return {erlaubt: false, vermerk: `Fernzug, dein Ticket gilt nur bis ${ticket.ziel.name}`};
 			if (!frei && ticketstand === 'pruefen') return {erlaubt: false, vermerk: 'erst wenn die Zugbindung aufgehoben ist'};
 			if (!frei) return {erlaubt: false, vermerk: 'Zugbindung gilt'};
 		}
@@ -489,43 +503,66 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		...(laeufe || []).flatMap((l) => l?.halte ?? [])].filter((h) => h?.id);
 	const namen = (id, name) => bekannte.find((h) => gleicherHalt(h, {id}))?.name ?? name;
 
-	// Eigene Ankunft an einem Halt, von dem aus gesucht wurde.
-	const eigeneAnkunft = (halt) => orte.find((o) => gleicherHalt(o.halt, halt))?.an ?? null;
-
 	// Auf der letzten Meile gelten Busse nur ab dem Übergabebahnhof (meile.js).
 	const meile = mitBus(reise) ? {uebergabe: uebergabe(reise)} : null;
 
 	// Alle brauchbaren Optionen aus den Suchen.
 	const optionen = [];
-	for (const s of suchen || []) {
-		const eigenAn = eigeneAnkunft(s.halt);
-		if (!eigenAn) continue;
-		const ort = orte.find((o) => gleicherHalt(o.halt, s.halt));
+	// Woher man an einem Suchort kommt, und was dort der Plan ist.
+	const lageAm = (ort) => {
 		// Der Zug, mit dem man an diesem Halt ankommt: der aktuelle, oder bei einem späteren Bruch der Zug davor.
 		const iBasis = ort.bruch != null && ort.bruch > iAktuell ? ort.bruch : iAktuell;
 		const ankommend = plan[iBasis];
-		const istUmstieg = gleicherHalt(s.halt, ankommend.nach);
+		const istUmstieg = gleicherHalt(ort.halt, ankommend.nach);
 		const amStart = Boolean(ort.steht) && aktuell.status === 'kommt';
 		const restPlan = folge(plan.slice(amStart ? iAktuell : iBasis + 1));
 		// Man sitzt im Bus oder kommt mit einem an: Dann geht es an jeder Haltestelle weiter.
 		const aufMeile = istStadt(aktuell) || istStadt(ankommend);
+		return {iBasis, ankommend, istUmstieg, amStart, restPlan, aufMeile};
+	};
+	const optionAm = (v, ort) => {
+		const {iBasis, ankommend, istUmstieg, amStart, restPlan} = lageAm(ort);
+		if (!v.abschnitte.length || v.abschnitte.some((a) => a.ausfall || istFlix(a.zug))) return null;
+		// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
+		if (!ort.steht && v.abschnitte.some((x) => x.tripId === ankommend.tripId)) return null;
+		if (ms(v.abschnitte[0].ab) < ms(erreichtAb(v.abschnitte[0], ort.an, ort.seit))) return null;
+		const o = option(v, {id: ort.halt.id, name: namen(ort.halt.id, ort.halt.name)}, ort.an, namen, ort.seit);
+		o.istPlan = (istUmstieg || amStart) && folge(v.abschnitte) === restPlan;
+		o.ab = {istUmstieg, amStart, iBasis};
+		// Man steht schon dort: Eine eigene Ankunft gibt es nicht (am Start) oder sie steht in seit.
+		if (ort.steht) o.hier = true;
+		return o;
+	};
+	const gefunden = [];
+	for (const s of suchen || []) {
+		const ort = orte.find((o) => gleicherHalt(o.halt, s.halt));
+		if (!ort?.an) continue;
+		const {aufMeile} = lageAm(ort);
 		const moeglich = meile ? s.verbindungen.filter((v) => v.abschnitte.length && meileErlaubt(v.abschnitte, {start: s.halt, ...meile, aufMeile})) : s.verbindungen;
 		// Beim Ticket „Nur Nahverkehr“ zählen Verbindungen mit Fernzug nirgends, auch nicht aus einer Suche von vor dem Wechsel.
 		const gueltig = nurNahverkehr(reise) ? moeglich.filter((v) => !v.abschnitte.some((a) => a.fern)) : moeglich;
 		for (const v of gueltig) {
-			if (!v.abschnitte.length || v.abschnitte.some((a) => a.ausfall || istFlix(a.zug))) continue;
-			// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
-			if (!ort.steht && v.abschnitte.some((x) => x.tripId === ankommend.tripId)) continue;
-			if (ms(v.abschnitte[0].ab) < ms(erreichtAb(v.abschnitte[0], eigenAn, ort.seit))) continue;
-			const o = option(v, {id: s.halt.id, name: namen(s.halt.id, s.halt.name)}, eigenAn, namen, ort.seit);
-			o.istPlan = (istUmstieg || amStart) && folge(v.abschnitte) === restPlan;
-			o.ab = {istUmstieg, amStart, iBasis};
+			const o = optionAm(v, ort);
+			if (!o) continue;
+			gefunden.push({v, ort, stand: s.zeit});
 			o.spaeter = gueltig
 				.filter((w) => w !== v && w.abschnitte.length && ms(w.abschnitte[0].ab) > ms(v.abschnitte[0].ab) && !w.abschnitte.some((a) => a.ausfall))
 				.map((w) => ankunftAmZiel(w.abschnitte.at(-1))).sort((a, b) => ms(a) - ms(b))[0] ?? null;
 			o.vollstaendig = s.verbindungen.length < (meile ? SUCHE_ANZAHL_BUS : SUCHE_ANZAHL);
 			o.stand = s.zeit;
 			optionen.push(o);
+		}
+	}
+	// Hält der gefundene Zug auch an einem späteren Halt des eigenen, lässt sich dort ebenso umsteigen (ICE 1021 in
+	// Düsseldorf oder Köln, 30.12.2026). Die Suche ab dort zeigt ihn nicht sicher: Sie liefert nur wenige Verbindungen.
+	for (const {v, ort, stand} of gefunden) {
+		for (const bei of orte) {
+			if (bei.steht || ms(bei.an) <= ms(ort.an)) continue;
+			if (optionen.some((o) => gleicherHalt(o.ausstieg, bei.halt) && folge(o.abschnitte) === folge(v.abschnitte))) continue;
+			const w = spaeterEinsteigen(v, bei.halt);
+			if (!w || (meile && !meileErlaubt(w.abschnitte, {start: bei.halt, ...meile, aufMeile: lageAm(bei).aufMeile}))) continue;
+			const o = optionAm(w, bei);
+			if (o) optionen.push({...o, spaeter: null, vollstaendig: false, stand});
 		}
 	}
 
@@ -692,7 +729,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		ticketGrund = `Kurz davor: +${eigeneVersp} Minuten, ab ${ZUGBINDUNG_AB_MIN} fällt die Zugbindung`;
 	}
 
-	// Alternativen: je Zugfolge nur einmal, mit dem besten Puffer.
+	// Alternativen: je Zugfolge nur einmal, mit dem besten Puffer. Die anderen Bahnhöfe, an denen man in denselben Zug
+	// umsteigen kann, stehen dabei (auch), nach eigener Ankunft.
 	const beste = new Map();
 	for (const o of optionen) {
 		if (o.istPlan) continue;
@@ -700,13 +738,13 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		const alt = beste.get(schluessel);
 		if (!alt || o.pufferMin > alt.pufferMin) beste.set(schluessel, o);
 	}
-	const fertig = [...beste.values()].map((o) => {
+	const fertigVon = (o) => {
 		const recht = erlaubnis(o, {...rechte, ticketstand, freiNachVerpassen});
 		const umstiegeOption = o.abschnitte.length - (o.ab.amStart ? 1 : 0);
 		const umstiegePlan = plan.length - 1 - o.ab.iBasis;
 		const kostet = o.spaeter ? minuten(o.spaeter, o.ankunft) : null;
 		return {
-			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, seit: o.seit, abschnitte: o.abschnitte,
+			id: o.id, ausstieg: o.ausstieg, eigenAn: o.eigenAn, seit: o.seit, ...(o.hier ? {hier: true} : {}), abschnitte: o.abschnitte,
 			ankunft: o.ankunft, gewinnMin: erwartet ? minuten(erwartet, o.ankunft) : null,
 			pufferMin: o.pufferMin, ...(o.pufferFussMin ? {pufferFussMin: o.pufferFussMin} : {}), ampel: o.ampel, dankVerspaetungMin: o.dankVerspaetungMin,
 			zusatzUmstiege: Math.max(0, umstiegeOption - umstiegePlan),
@@ -718,6 +756,14 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 			stand: o.stand,
 			stufe: stufe(o.pufferMin), versatzMin: minuten(o.ankunft, reise.ankunft),
 		};
+	};
+	const fertig = [...beste].map(([schluessel, o]) => {
+		const f = fertigVon(o);
+		const auch = optionen.filter((x) => x !== o && !x.istPlan && x.pufferMin >= 0 && folge(x.abschnitte) === schluessel).map(fertigVon)
+			.filter((x) => x.erlaubt === f.erlaubt).sort((a, b) => ms(a.eigenAn) - ms(b.eigenAn))
+			// Der Laufweg steht schon an der Karte; er läge sonst mehrfach in jeder gespeicherten Lage.
+			.map((x) => ({...x, abschnitte: x.abschnitte.map(({halte, ...a}) => a)}));
+		return auch.length ? {...f, auch} : f;
 	}).sort(nachRangUndAnkunft);
 	// Hält der Plan, zählen nur Alternativen, die mindestens FRUEHER_AB_MIN früher ankommen. In Gefahr zählt jede.
 	// Die Weiterfahrt, die erst nach verpasstem Anschluss frei ist, bleibt in Gefahr sichtbar, auch bei gewinnMin 0.
@@ -726,7 +772,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const inGefahr = geplatzt || iGefahr >= 0 || iPlanB >= 0;
 	const weiterIds = [weiter?.optionId, planB?.optionId].filter(Boolean);
 	const frueher = (o) => o.gewinnMin != null && o.gewinnMin >= FRUEHER_AB_MIN;
-	const bleibt = (o) => inGefahr && weiterIds.includes(o.id);
+	const bleibt = (o) => inGefahr && [o, ...(o.auch ?? [])].some((x) => weiterIds.includes(x.id));
 	const erlaubtKandidaten = fertig.filter((o) => o.erlaubt && (inGefahr || frueher(o)));
 	const erlaubte = [...erlaubtKandidaten.filter(bleibt), ...erlaubtKandidaten.filter((o) => !bleibt(o))].slice(0, MAX_ERLAUBT);
 	const gesperrte = fertig.filter((o) => !o.erlaubt && (inGefahr ? o.gewinnMin == null || o.gewinnMin > 0 || bleibt(o) : frueher(o)));

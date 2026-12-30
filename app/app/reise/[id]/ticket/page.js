@@ -40,6 +40,7 @@ export default async function Ticket({params}) {
 				{/* Bei „Nur Nahverkehr“ blendet das Stylesheet die Auswahl aus: Das Ticket gilt für alle Züge. */}
 				<div className="ticketzuege">
 					<h2>Welche Züge stehen auf dem Ticket?</h2>
+					<p className="leise einzug">Nimm den Haken nur weg, wo dieses Ticket nicht gilt.</p>
 					<div className="karte">
 						{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
 							<div className="wahl" key={i}>

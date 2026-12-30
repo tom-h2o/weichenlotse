@@ -43,6 +43,10 @@ a { color: var(--akzent); }
 h1 { font-size: 1.3rem; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 .25rem; }
 h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 1.8rem .3rem .55rem; font-weight: 600; }
 h3 { font-size: .95rem; font-weight: 650; margin: 1.1rem .3rem .45rem; }
+/* Wo man aussteigt und wann man dort ist: rechts, so groß wie die Ankunft auf den Karten darunter. */
+h3.ausstieg { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .8rem; }
+h3.ausstieg .da { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.eigen { font-weight: 650; }
 p { margin: .4rem 0; }
 .leise { color: var(--leise); font-size: .9rem; }
 
