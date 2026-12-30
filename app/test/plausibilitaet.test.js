@@ -232,6 +232,15 @@ test('Am geschützten Anschluss gilt er, sobald der Anschluss verpasst ist', () 
 	assert.equal(empfehlung(l).text, `In Bahnhof B zum ICE 1 gehen. Ist er weg: RE 8 um ${uhr(z(120))}, nach verpasstem Anschluss frei.`);
 });
 
+test('sonst: Am geschützten Anschluss auch der Fernzug, der erst nach dem Verpassen frei ist, wie danach Plan B', () => {
+	const bei = (v) => lage({l: laeufe(v), s: [abB(ICE3, RE8)]});
+	const {sonst} = bei(0);
+	assert.deepEqual(sonst.zuege, ['ICE 3']);
+	assert.equal(sonst.nachVerpassenFrei, true);
+	assert.equal(bei(7).ankunft.planB.optionId, sonst.optionId);
+	assert.equal(bei(7).ankunft.planB.nachVerpassenFrei, true);
+});
+
 test('Ungeschützt und nur ein Regionalzug statt des ICE übrig: Die App nennt ihn mit der Bedingung, ohne Knopf', () => {
 	const r = reiseZubringer();
 	const l = berechne({reise: r, laeufe: laeufeZubringer(20), suchen: [{halt: H('A'), zeit: z(5), verbindungen: [{abschnitte: [leg('RE 8', 'r8', false, 'A', 60, 'C', 200)]}]}], bahn: {}, verlauf: [], jetzt: Date.parse(z(5))});

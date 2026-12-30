@@ -628,18 +628,6 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, dticket = false,
 	const weiterBei = geplatzt ? bahnhof : iPlanB >= 0 ? plan[iPlanB].nach : null;
 	// Hat man auf die Rückfrage „Nein“ gesagt, sitzt man nicht in diesem Zug: Er ist keine Weiterfahrt mehr.
 	const neinGesagt = (o) => reise.zustand?.antworten?.[frageSchluessel(o.abschnitte[0].zug, o.abschnitte[0].planAb)] === 'nein';
-	// Der Umstieg in den ersten Zug muss mindestens knapp sein. Steht man schon am Bahnhof, zählt er ab der eigenen
-	// Ankunft dort; dann reicht, dass der Zug noch nicht weg ist.
-	const dort = !weiterBei ? [] : optionen
-		.filter((o) => gleicherHalt(o.ausstieg, weiterBei) && !o.istPlan && o.abfahrtInMin >= 0 && !neinGesagt(o))
-		.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
-	const bequem = dort.filter((o) => o.ersterPufferMin >= KNAPP_AB_MIN);
-	// Der letzte Bus des Tages zählt auch, wenn er nur knapp zu schaffen ist: „Heute fährt keiner mehr“ wäre falsch.
-	const heute = (o) => betriebstag(o.ankunft) <= betriebstag(reise.ankunft);
-	// Als Plan B nur, was nach dem gefährdeten Bus des Plans fährt.
-	const abPuffer = geplatzt ? 0 : (umstiege[iPlanB]?.pufferMin ?? 0) + 1;
-	const letzteKnapp = meile && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0 && o.ersterPufferMin >= abPuffer) : [];
-	const kandidaten = letzteKnapp.length ? letzteKnapp : bequem;
 
 	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis, nur Nahverkehr.
 	const ticket = reise.ticket;
@@ -708,9 +696,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, dticket = false,
 	// vor dem Ticketziel), hebt die Zugbindung auf (Q22). Frühestens und Plan B rechnen am gefährdeten oder nicht
 	// erreichbaren Anschluss schon so; Zustand der Zugbindung und Liste bleiben, bis er wirklich verpasst ist.
 	const geschuetzt = (i) => !(iTicketStart > 0 && i < iTicketStart) && (ticketBisZiel || iTicketEnde < 0 || i < iTicketEnde);
-	const iWeiter = geplatzt ? iBruch : iPlanB;
-	const anschluss = geplatzt ? (fehltBei ? null : bruch) : iPlanB >= 0 ? umstiege[iPlanB] : null;
-	const freiNachVerpassen = anschluss && !anschluss.verpasst && geschuetzt(iWeiter) ? weiterBei : null;
+	const heute = (o) => betriebstag(o.ankunft) <= betriebstag(reise.ankunft);
 
 	// Oben zählt die schnellste Weiterfahrt, die das Ticket schon jetzt sicher erlaubt, oder am geschützten Anschluss
 	// nach dem Verpassen. Ist eine schnellere nur mit aufgehobener Zugbindung möglich, steht sie als „falls aufgehoben“ daneben.
@@ -720,9 +706,28 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, dticket = false,
 	const ersetzt = (o) => dticket || ohneZugbindung(ticket) || ticketstand === 'aufgehoben' ? null
 		: ersetzterFernzug(reise, plan.slice(o.ab.amStart ? iAktuell : o.ab.iBasis + 1), o.abschnitte);
 	const sicherErlaubt = (o) => erlaubnis(o, {...rechte, ticketstand}).erlaubt;
-	const nachVerpassenErlaubt = (o) => Boolean(freiNachVerpassen) && erlaubnis(o, {...rechte, ticketstand: 'aufgehoben'}).erlaubt;
-	const erlaubteWeiter = kandidaten.filter((o) => sicherErlaubt(o) || nachVerpassenErlaubt(o));
-	const amBruch = (freiNachVerpassen ? null : erlaubteWeiter.find((o) => !ersetzt(o))) ?? erlaubteWeiter[0] ?? null;
+	const freiSobaldVerpasst = (o) => erlaubnis(o, {...rechte, ticketstand: 'aufgehoben'}).erlaubt;
+	// Die Weiterfahrt am Umstieg i, im Bahnhof bei: alle, die in Frage kommen, und die beste erlaubte.
+	// anschluss: der Zug, der dort nicht erreicht wird; abPuffer: Nur, was mindestens so lange nach der eigenen Ankunft fährt.
+	const weiterfahrtBei = (i, bei, anschluss, abPuffer) => {
+		const frei = anschluss && !anschluss.verpasst && geschuetzt(i) ? bei : null;
+		const dort = !bei ? [] : optionen
+			.filter((o) => gleicherHalt(o.ausstieg, bei) && !o.istPlan && o.abfahrtInMin >= 0 && o.ersterPufferMin >= abPuffer && !neinGesagt(o))
+			.sort((a, b) => ms(a.ankunft) - ms(b.ankunft));
+		// Der Umstieg in den ersten Zug muss mindestens knapp sein. Steht man schon am Bahnhof, zählt er ab der eigenen
+		// Ankunft dort; dann reicht, dass der Zug noch nicht weg ist.
+		const bequem = dort.filter((o) => o.ersterPufferMin >= KNAPP_AB_MIN);
+		// Der letzte Bus des Tages zählt auch, wenn er nur knapp zu schaffen ist: „Heute fährt keiner mehr“ wäre falsch.
+		const letzteKnapp = meile && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0) : [];
+		const kandidaten = letzteKnapp.length ? letzteKnapp : bequem;
+		const erlaubte = kandidaten.filter((o) => sicherErlaubt(o) || (frei && freiSobaldVerpasst(o)));
+		return {frei, kandidaten, beste: (frei ? null : erlaubte.find((o) => !ersetzt(o))) ?? erlaubte[0] ?? null};
+	};
+	// Als Plan B nur, was nach dem gefährdeten Zug des Plans fährt.
+	const nachDem = (i) => (umstiege[i]?.pufferMin ?? 0) + 1;
+	const {frei: freiNachVerpassen, kandidaten, beste: amBruch} = geplatzt
+		? weiterfahrtBei(iBruch, weiterBei, fehltBei ? null : bruch, 0)
+		: weiterfahrtBei(iPlanB, weiterBei, umstiege[iPlanB] ?? null, nachDem(iPlanB));
 	// Steht der Bruch erst bevor, kommt man oft schneller weiter, wenn man vorher anders fährt: mit einem früheren Regionalzug
 	// zum selben ICE, oder ab einem Halt davor. Ohne Weiterfahrt am Bruch zählt jede solche Verbindung.
 	// Nur an einem Umstieg: Fällt der eigene Zug aus, sagt sein Fahrplan nichts mehr über die Halte davor.
@@ -732,15 +737,21 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, dticket = false,
 	const weiterOption = davor && (!amBruch || minuten(amBruch.ankunft, davor.ankunft) >= SCHNELLER_EMPFEHLEN_MIN) ? davor : amBruch;
 	const schnellste = kandidaten[0] ?? null;
 	const zuegeVon = (o) => o.abschnitte.map((a) => a.zug).join(', ');
-	const weiterfahrt = (o) => !o ? null : {
+	const weiterfahrt = (o, frei = freiNachVerpassen) => !o ? null : {
 		optionId: o.id, bahnhof: o.ausstieg, zuege: o.abschnitte.map((a) => a.zug),
 		erster: {zug: o.abschnitte[0].zug, ab: o.abschnitte[0].ab, planAb: o.abschnitte[0].planAb},
 		ankunft: o.ankunft, abweichungMin: minuten(o.ankunft, reise.ankunft), stufe: stufe(o.pufferMin),
-		nachVerpassenFrei: !sicherErlaubt(o) || Boolean(freiNachVerpassen && ersetzt(o)),
-		...(!freiNachVerpassen && ersetzt(o) ? {ersetzt: ersetzt(o)} : {}),
+		nachVerpassenFrei: !sicherErlaubt(o) || Boolean(frei && ersetzt(o)),
+		...(!frei && ersetzt(o) ? {ersetzt: ersetzt(o)} : {}),
 	};
 	const weiter = geplatzt ? weiterfahrt(weiterOption) : null;
 	const planB = geplatzt ? null : weiterfahrt(weiterOption);
+	// Klappt der nächste Umstieg voraussichtlich, steht trotzdem schon da, womit es sonst weiterginge: dieselbe Auswahl wie
+	// Plan B, damit nicht ein anderer Zug erscheint, sobald der Anschluss gefährdet ist. Gesucht wird dafür nichts extra.
+	const iNaechster = beendet || geplatzt ? -1 : umstiege.findIndex((u, i) => i >= iAktuell && u);
+	const haelt = ['sicher', 'knapp'].includes(umstiege[iNaechster]?.stufe);
+	const daneben = haelt ? weiterfahrtBei(iNaechster, plan[iNaechster].nach, umstiege[iNaechster], nachDem(iNaechster)) : null;
+	const sonst = daneben ? weiterfahrt(daneben.beste, daneben.frei) : null;
 	const fallsFrei = schnellste && schnellste !== weiterOption && (!weiterOption || ms(schnellste.ankunft) < ms(weiterOption.ankunft))
 		? {zuege: zuegeVon(schnellste), ab: schnellste.abschnitte[0].ab, ankunft: schnellste.ankunft, abweichungMin: minuten(schnellste.ankunft, reise.ankunft)}
 		: null;
@@ -870,6 +881,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, dticket = false,
 			geplatzt, offen: geplatzt && !erwartet, weiter, planB, weiterAmpel: weiter ? weiterOption.ampel : null, fallsFrei,
 			tendenz: ankunftTendenz.richtung,
 		},
+		sonst,
 		abweichungMin: abweichung,
 		zugVersp,
 		zugTendenz: zugTendenz.richtung,

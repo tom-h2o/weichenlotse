@@ -46,6 +46,38 @@ test('Verspätung 14: Anschluss gefährdet, Plan bleibt, Plan B mit RE 4', () =>
 	assert.equal(l.ticket.zustand, 'gilt');
 });
 
+// ---------- sonst: was am nächsten Umstieg führe, wenn er nicht klappt ----------
+
+test('sonst: beim Umschlagen auf gefährdet nennt Plan B denselben Zug', () => {
+	const bei = (v) => berechne({reise: reise(), laeufe: laeufe(v), suchen: suchen(0), bahn: {}, verlauf: [], jetzt});
+	const {sonst} = bei(11); // 4 min, knapp
+	assert.deepEqual(sonst.zuege, ['RE 4']);
+	assert.equal(bei(0).sonst.optionId, sonst.optionId, 'schon bei sicher');
+	assert.equal(bei(12).ankunft.planB.optionId, sonst.optionId);
+	assert.deepEqual({...bei(12).ankunft.planB, stufe: null}, {...sonst, stufe: null}, 'dieselbe Form');
+	assert.equal(bei(12).sonst, null, 'gefährdet: dann gilt Plan B');
+	assert.equal(bei(16).sonst, null, 'nicht erreichbar: dann gilt weiter');
+	assert.equal(bei(0).ankunft.planB, null);
+});
+
+test('sonst: nur Züge nach dem geplanten Anschluss', () => {
+	const s = suchen();
+	s[1].verbindungen.unshift({abschnitte: [leg('RE 3', 't3', false, 'C', 128, 'E', 175)]});
+	const l = berechne({reise: reise(), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt});
+	assert.deepEqual(l.sonst.zuege, ['RE 4'], 'RE 3 fährt vor dem RE 2: Wer den verpasst, hat auch ihn verpasst');
+});
+
+test('sonst: nichts gefunden, nichts versprochen; im letzten Zug und am Ende gibt es nichts mehr', () => {
+	const bei = (s, um = jetzt) => berechne({reise: reise(), laeufe: laeufe(0), suchen: s, bahn: {}, verlauf: [], jetzt: um}).sonst;
+	assert.equal(bei([]), null);
+	assert.equal(bei(suchen(), Date.parse(z(140))), null);
+	assert.equal(bei(suchen(), Date.parse(z(200))), null);
+});
+
+test('sonst: es wird nichts zusätzlich gesucht', () => {
+	assert.deepEqual(planLage(reise(), laeufe(0), jetzt).orte.map((o) => o.halt.id), ['x_de:01:C', 'x_de:01:B']);
+});
+
 test('Verspätung 16: nicht erreichbar, frühestens mit RE 4', () => {
 	const l = berechne({reise: reise(), laeufe: laeufe(16), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
 	assert.equal(l.ankunft.geplatzt, true);
