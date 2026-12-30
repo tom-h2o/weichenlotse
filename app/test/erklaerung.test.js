@@ -5,7 +5,8 @@ import {szenen} from '../lib/erklaerung/szenen.js';
 import {beispielReise} from '../lib/erklaerung/beispiel.js';
 import {ERKLAERUNG_TEXTE} from '../lib/erklaerung/texte.js';
 import {ablauf, anfang, fortschritt, DAUER_MS, ENDBILD_HALTEN_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
-import {GEBUCHT_TITEL, GEBUCHT_WORTE} from '../lib/deutung.js';
+import {GEBUCHT_TITEL, GEBUCHT_WORTE, verbindungZeile} from '../lib/deutung.js';
+import {zustand} from './zustaende.js';
 
 const alle = szenen();
 const szene = (id) => alle.find((s) => s.id === id);
@@ -243,9 +244,13 @@ test('Untertitel und Texte wörtlich', () => {
 	const seite = app('reise/[id]/page.js');
 	assert.equal(t.bild.aussteigen('Ulm Hbf'), 'Aussteigen in Ulm Hbf');
 	assert.ok(seite.includes('<span>Aussteigen in {g.ausstieg.name}</span>'));
-	assert.ok(seite.includes(`<span className="ampel sicher">${t.bild.fernzuegeFrei}</span>`));
-	assert.ok(seite.includes(`{i > 0 && '${t.bild.dann}'}`));
-	assert.ok(seite.includes(`<span className="leise">${t.bild.unterwegs}</span>`));
+	assert.ok(seite.includes(`<span>${t.bild.fernzuegeFrei}</span>`));
+	// „dann“ kommt aus lib/deutung.js. „unterwegs“ sagt auf der Reiseseite der Punkt auf dem Gleis: Das Wort steht nur
+	// noch in der Erklärung, bis sie dieselbe Strecke zeigt.
+	const zwei = zustand('ausfall_start').lage;
+	assert.equal(verbindungZeile(zwei.alternativen.find((o) => o.abschnitte.length === 2), zwei).dann, `${t.bild.dann.replace(', ', '')}ICE 1`);
+	assert.equal(t.bild.unterwegs, 'unterwegs');
+	assert.ok(!seite.includes('unterwegs</span>'));
 });
 
 // Ablauf des Abspielers: reiner Reducer, die Zeit kommt mit jedem Ereignis.

@@ -282,6 +282,7 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 .kb-tipp { outline: 2px solid var(--akzent); outline-offset: 2px; animation: kb-puls 1.4s ease-in-out infinite; }
 .kb-lauf { height: 3px; border-radius: 2px; background: var(--akzent); transform-origin: left; animation: kb-balken linear both; }
 .kb-knoepfe { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
+.kb-knoepfe button { min-width: 0; padding-inline: .5rem; }
 .kb-liste { padding-left: 1.3rem; }
 .kb-liste li { margin: .5rem 0; }
 @keyframes kb-ein { from { opacity: 0; transform: translateY(6px); } }
