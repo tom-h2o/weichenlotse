@@ -31,7 +31,7 @@ export default async function Ticket({params}) {
 			<Formular action={ticketAktion.bind(null, id)}>
 				<h2>Ticketart</h2>
 				<div className="karte">
-					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={art === 'sparpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">mit Zugbindung</span></span></label>
+					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={art === 'sparpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">Zugbindung nur für Fernzüge, Regionalzüge frei wählbar</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="nahverkehr" defaultChecked={art === 'nahverkehr'} disabled={Boolean(fernzug)} /><span><strong>Nur Nahverkehr</strong><br /><span className="leise">{fernzug
 						? `geht hier nicht: ${fernzug.zug} ist ein Fernzug`
@@ -40,7 +40,7 @@ export default async function Ticket({params}) {
 				{/* Bei „Nur Nahverkehr“ blendet das Stylesheet die Auswahl aus: Das Ticket gilt für alle Züge. */}
 				<div className="ticketzuege">
 					<h2>Welche Züge stehen auf dem Ticket?</h2>
-					<p className="leise einzug">Nimm den Haken nur weg, wo dieses Ticket nicht gilt.</p>
+					<p className="leise einzug">Regionalzüge darfst du damit frei wählen, auch beim Sparpreis. Nimm den Haken nur weg, wo du ein anderes Ticket hast.</p>
 					<div className="karte">
 						{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
 							<div className="wahl" key={i}>

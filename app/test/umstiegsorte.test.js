@@ -100,3 +100,24 @@ test('Flexpreis: Gilt das Ticket bis zum Ziel, ist nichts gesperrt; sonst sagt d
 	assert.equal(gesperrtTitel({art: 'flexpreis'}), 'Mit deinem Ticket nicht erlaubt');
 	assert.equal(gesperrtTitel({art: 'sparpreis'}), 'Nur ohne Zugbindung');
 });
+
+// Regionalzüge sind mit einem Fernverkehrsticket frei wählbar, auch beim Sparpreis.
+const spar = {art: 'sparpreis', ziel: null, planAn: z(180)};
+const mitRe4 = (r = reise(spar)) => ({...r, planUrsprung: r.abschnitte, abschnitte: [r.abschnitte[0],
+	{...r.abschnitte[1], zug: 'RE 4', tripId: 't4', aufTicket: false, gewaehlt: true, planAb: z(160), planAn: z(210)}]});
+const stand = (versp, re4Versp = 0) => berechne({reise: mitRe4(), laeufe: [laeufe(versp)[0], {halte: [halt('D', 158, re4Versp), halt('E', 210, re4Versp)], ausfall: false, echtzeit: true}],
+	suchen: [{halt: H('B'), zeit: z(30), verbindungen: [ice9(), {abschnitte: [leg('RE 7', 't7', false, 'B', 90, 'E', 200)]}]}], bahn: {}, verlauf: [], jetzt});
+
+test('Sparpreis: Regionalzüge sind frei, nur Fernzüge gesperrt', () => {
+	const l = stand(0);
+	assert.deepEqual([...l.alternativen, ...l.weitere].map((o) => [o.abschnitte[0].zug, o.erlaubt]).sort(), [['ICE 9', false], ['RE 7', true]]);
+});
+
+test('Sparpreis: Wer selbst einen späteren Regionalzug nimmt, hat keine Verspätung für die Zugbindung', () => {
+	const l = stand(0);
+	assert.deepEqual([l.ankunft.abweichungMin, l.ticket.zustand, l.ticket.eigeneVersp, l.ticket.grund], [30, 'gilt', 0, null]);
+	// Der gewählte Zug selbst ist zu spät: Das zählt.
+	assert.deepEqual([stand(0, 25).ticket.zustand, stand(0, 25).ticket.eigeneVersp], ['pruefen', 25]);
+	// Den gebuchten Anschluss (10 min) hätte man verpasst: Die ganze Verspätung zählt.
+	assert.deepEqual([stand(15).ticket.zustand, stand(15).ticket.eigeneVersp], ['pruefen', 30]);
+});

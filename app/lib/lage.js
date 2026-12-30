@@ -228,6 +228,18 @@ export function ticketImPlan(reise, plan, iAktuell) {
 	return {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart};
 }
 
+// Hat die Person die gebuchte Verbindung ohne Not verlassen? Ja, solange der letzte gebuchte Zug davor so pünktlich ist,
+// dass der gebuchte Anschluss laut Fahrplan gehalten hätte (ohne Anschluss danach: unter der Schwelle der Zugbindung).
+// Ohne gebuchten Zug davor ist es nicht zu erkennen: nein.
+function selbstGewaehlt(reise, plan) {
+	const ursprung = reise.planUrsprung ?? [];
+	const k = plan.findIndex((p) => p.gewaehlt) - 1;
+	if (k < 0 || !gleicheFahrt(plan[k], ursprung[k])) return false;
+	const versp = minuten(plan[k].an, plan[k].planAn), danach = ursprung[k + 1];
+	if (plan[k].ausfall || versp == null) return false;
+	return versp < ZUGBINDUNG_AB_MIN && (!danach || versp <= minuten(danach.planAb, mitFuss(ursprung[k].planAn, fussZwischen(ursprung[k], danach))));
+}
+
 // Welche Züge einer Option das Ticket erlaubt.
 // vorTicketstart: Man ist noch auf dem angehängten Stück vor dem Ticket (eigener Fahrschein).
 // freiNachVerpassen: Bahnhof eines geschützten Anschlusses, der gefährdet oder nicht erreichbar ist. Was dort
@@ -719,10 +731,15 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	};
 	const rechteAbweichung = rechteAnkunft.erwartet ? minuten(rechteAnkunft.erwartet, rechteAnkunft.plan) : null;
 
+	// Regionalzüge sind mit einem Fernverkehrsticket frei zu wählen, auch beim Sparpreis. Wer selbst einen späteren nimmt,
+	// hat keine Verspätung im Sinn der Zugbindung: Dann zählt nur, was der gewählte Zug selbst zu spät ist.
+	const freiGewaehlt = !geplatzt && letzter.gewaehlt && !letzter.fern && selbstGewaehlt(reise, plan);
+	const ticketAbweichung = freiGewaehlt ? minuten(rechteAnkunft.erwartet, (letzterZug(plan) ?? letzter).planAn) : rechteAbweichung;
+
 	// Nach einem geplatzten Anschluss vor dem Ticketziel gilt näherungsweise die Verspätung am Reiseziel.
 	const eigeneVersp = ungeschuetzt ? (ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : null)
-		: ticketBisZiel || bruchVorTicketziel ? rechteAbweichung
-		: ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : rechteAbweichung;
+		: ticketBisZiel || bruchVorTicketziel ? ticketAbweichung
+		: ticketZug ? minuten(ticketZug.an, ticket.planAn ?? ticketZug.planAn) : ticketAbweichung;
 	if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN) {
 		ticketstand = 'pruefen'; ticketGrund = `Deine Ankunft laut App: +${eigeneVersp} Minuten. ${PRUEFEN_TEXT}`;
 	} else if (ticketstand === 'gilt' && eigeneVersp != null && eigeneVersp >= ZUGBINDUNG_AB_MIN - 5) {
