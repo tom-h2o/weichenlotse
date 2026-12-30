@@ -1,0 +1,205 @@
+// Die Strecke der Reiseseite als Zeilen: Reihenfolge, Weichen, Spuren, Größen. Gezeichnet wird sie in app/strecke.js.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {strecke, streckeGeplant} from '../lib/strecke.js';
+import {ankunftZeilen, alternativenLeer} from '../lib/deutung.js';
+import {uhr} from '../lib/zeit.js';
+import {z} from './fixtures.js';
+import {ZUSTAENDE, zustand} from './zustaende.js';
+
+const lageVon = (name) => zustand(name).lage;
+const bauen = (lage, name, mehr) => strecke(lage, {ursprung: zustand(name).reise.planUrsprung, jetzt: zustand(name).jetzt, ...mehr});
+const bau = (name) => bauen(lageVon(name), name);
+const folgeVon = (zeilen) => zeilen.map((z) => z.art).join(' ');
+const weichenVon = (zeilen) => zeilen.filter((z) => z.weiche).map((z) => [z.art, z.weiche.von, z.weiche.nach, z.weiche.stumpf]);
+const folge = (name) => folgeVon(bau(name));
+const weichen = (name) => weichenVon(bau(name));
+const nur = (zeilen, art) => zeilen.filter((z) => z.art === art);
+const mitZug = (lage, i, mehr) => ({...lage, plan: lage.plan.map((p, k) => k === i ? {...p, ...mehr} : p)});
+
+test('Nach Plan: gerade durch', () => {
+	assert.equal(folge('sicher'), 'start zug umstieg zug ziel');
+	assert.deepEqual(weichen('sicher'), []);
+	assert.deepEqual(weichen('gefaehrdet'), [], 'gefährdet reißt nicht');
+	assert.deepEqual(weichen('rueckfrage'), [], 'offene Rückfrage: keine Weiche');
+	assert.ok(bau('sicher').every((zeile) => zeile.spur === 0));
+});
+
+test('Riss: Weiche am Umstieg, gebuchte Züge danach in einer Zeile', () => {
+	assert.equal(folge('nicht_erreichbar'), 'start zug umstieg danach ziel');
+	assert.deepEqual(weichen('nicht_erreichbar'), [['umstieg', 0, 1, 'rot']]);
+	const [danach] = nur(bau('nicht_erreichbar'), 'danach');
+	assert.deepEqual([danach.titel, danach.zuege, danach.vermerk, danach.i], ['Danach gebucht', ['RE 2'], 'nur, falls du den RE 2 noch bekommst', 1]);
+	assert.deepEqual(danach.abschnitte, lageVon('nicht_erreichbar').plan.slice(1));
+	assert.deepEqual(bau('nicht_erreichbar').map((zeile) => zeile.spur), [0, 0, 0, 1, 1]);
+});
+
+test('Besser schon vorher: eigener Block, wo man umsteigt', () => {
+	assert.equal(folge('vorher'), 'start block danach ziel');
+	assert.equal(folge('vorher_halt'), 'start zug block danach ziel');
+	assert.deepEqual(weichen('vorher_halt'), [['block', 0, 1, 'rot']]);
+	const [halt] = nur(bau('vorher_halt'), 'block'), [ab] = nur(bau('vorher'), 'block');
+	assert.deepEqual([halt.ueberschrift, halt.ort, halt.grund], ['Umsteigen in', 'Frankfurt(Main) Flughafen Fernbf', 'RE 2 in Stuttgart Hbf: 8 min zu spät']);
+	assert.deepEqual([ab.ueberschrift, ab.ort, ab.grund], ['Ab', 'Göttingen', 'ICE 1 in Hannover Hbf: 12 min zu spät']);
+	assert.deepEqual(ab.ausweg.verbindungen.map((v) => v.zeile.hell), [true, false]);
+});
+
+test('Schon auf der rechten Spur und wieder gerissen: Der Weg bleibt rechts', () => {
+	assert.deepEqual(weichen('zweiter_riss'), [['umstieg', 0, 1, 'rot']]);
+	assert.equal(bau('zweiter_riss').at(-1).spur, 1);
+	// Am ersten Umstieg anders gewählt, am dritten reißt es.
+	const zeilen = bauen(lageVon('spaeterer_riss'), 'spaeterer_riss', {ursprung: zustand('spaeterer_riss').reise.planUrsprung.slice(0, 1)});
+	assert.deepEqual(weichenVon(zeilen), [['umstieg', 0, 1, 'blass'], ['umstieg', 1, 1, 'rot']]);
+});
+
+test('Offene Frage: keine Weiche, kein Ausweg, alle Züge stehen da', () => {
+	const faelle = [['spaeterer_riss', {art: 'umstieg', zug: 'ICE 5', text: '?'}], ['verpasst', {art: 'weiter', zug: 'RE 4', text: '?'}]];
+	for (const [name, frage] of faelle) {
+		const zeilen = bauen({...lageVon(name), frage}, name);
+		assert.deepEqual(weichenVon(zeilen), [], name);
+		assert.equal(nur(zeilen, 'danach').length, 0, name);
+		assert.ok(nur(zeilen, 'umstieg').every((u) => !u.ausweg && !u.leer), name);
+		assert.equal(nur(zeilen, 'zug').length, lageVon(name).plan.length, name);
+	}
+	// Ob man im gefragten Zug sitzt, weiß die App noch nicht: kein Punkt darin.
+	assert.ok(nur(bau('rueckfrage'), 'zug').every((zeile) => zeile.hier === null));
+});
+
+test('Der erste Zug fällt aus; keine Weiterfahrt gefunden', () => {
+	assert.equal(folge('ausfall_start'), 'start block danach ziel');
+	const [start, block] = bau('ausfall_start');
+	assert.deepEqual([start.ort, start.zeit, start.gleis, start.halt], ['Göttingen', null, null, null], 'der Zug, der nicht fährt, hat keine Abfahrt');
+	assert.equal(block.grund, 'RE 5 fällt aus');
+
+	const zeilen = bau('keine_weiterfahrt');
+	assert.deepEqual(weichenVon(zeilen), [['umstieg', 0, null, 'rot']]);
+	const [umstieg] = nur(zeilen, 'umstieg');
+	assert.deepEqual([umstieg.leer, umstieg.ausweg], ['Keine Weiterfahrt gefunden.', null]);
+	assert.deepEqual([zeilen.at(-1).zeit, zeilen.at(-1).spur, zeilen.at(-1).gleis], ['offen', null, null]);
+	assert.equal(nur(zeilen, 'danach')[0].spur, null);
+});
+
+test('Nach einer Wahl: Weiche, wo der Plan vom gebuchten abweicht', () => {
+	assert.deepEqual(weichen('gewaehlt_gerissen'), [['umstieg', 0, 1, 'rot']]);
+	assert.deepEqual(weichen('gewaehlt_fahrbar'), [['umstieg', 0, 1, 'blass']], 'freiwillig: kein roter Prellbock');
+	assert.equal(folge('zurueck_gebucht'), 'start weiche zug umstieg zug ziel');
+	assert.deepEqual(weichen('zurueck_gebucht'), [['weiche', 0, 1, 'blass'], ['umstieg', 1, 0, null]]);
+	assert.deepEqual(bau('zurueck_gebucht').map((zeile) => zeile.spur), [0, 0, 1, 1, 0, 0]);
+});
+
+test('Ist der Umstieg mit der Abweichung vorbei, bekommt die Weiche ihre eigene Zeile', () => {
+	const l = mitZug(mitZug(lageVon('gewaehlt_gerissen'), 0, {status: 'fertig'}), 1, {status: 'läuft'});
+	const zeilen = bauen({...l, aktuell: 1}, 'gewaehlt_gerissen');
+	assert.equal(folgeVon(zeilen), 'start zug umstieg weiche zug ziel');
+	assert.deepEqual([zeilen[2].groesse, zeilen[2].weiche, zeilen[3].weiche, zeilen[3].blass], ['vergangen', null, {von: 0, nach: 1, stumpf: 'rot'}, true]);
+});
+
+test('Ohne Umstieg vor dem abweichenden Zug (Ich bin woanders) steht die Weiche in eigener Zeile', () => {
+	const zeilen = bauen(mitZug(lageVon('gewaehlt_gerissen'), 0, {umstieg: null}), 'gewaehlt_gerissen');
+	assert.equal(folgeVon(zeilen), 'start zug weiche zug ziel');
+});
+
+test('Regionalzug statt gebuchtem Fernzug: Das Gleis dorthin bleibt blass', () => {
+	assert.deepEqual(bau('ersetzt').map((zeile) => zeile.blass), [false, false, false, true, true]);
+	assert.ok(bau('nicht_erreichbar').every((zeile) => !zeile.blass || zeile.art === 'start'), 'sonst ist nur Gefahrenes blass');
+});
+
+test('Größe der Umstiege', () => {
+	const groessen = (zeilen) => nur(zeilen, 'umstieg').map((u) => u.groesse);
+	assert.deepEqual(groessen(bau('drei_umstiege')), ['gross', 'kompakt', 'kompakt']);
+	assert.deepEqual(groessen(bau('spaeterer_riss')), ['gross', 'kompakt', 'gross']);
+	const l = lageVon('drei_umstiege');
+	const gefaehrdet = {...l, plan: l.plan.map((p, i) => i === 1 ? {...p, umstieg: {...p.umstieg, stufe: 'gefaehrdet', pufferMin: 2}} : p)};
+	assert.deepEqual(groessen(bauen(gefaehrdet, 'drei_umstiege')), ['gross', 'gross', 'kompakt']);
+	assert.deepEqual(groessen(bau('wartet')), ['gross'], 'der Umstieg, in dem man steht');
+	assert.equal(nur(bau('wartet'), 'zug')[0].vergangen, true);
+	assert.deepEqual(groessen(bauen(mitZug(lageVon('wartet'), 1, {status: 'läuft'}), 'wartet')), ['vergangen']);
+	assert.deepEqual(groessen(bau('rueckfrage')), ['gross'], 'gerade gefragt');
+	assert.deepEqual(groessen(bau('verpasst')), ['gross']);
+});
+
+test('Umstieg: beide Gleise, Zeiten und das Halt-Blatt dahinter', () => {
+	const [u] = nur(bau('knapp'), 'umstieg'), [erster, zweiter] = lageVon('knapp').plan;
+	assert.deepEqual([u.i, u.ort, u.bild.wort], [0, 'Stuttgart Hbf', 'knapp']);
+	assert.deepEqual(u.an, {zeit: uhr(z(130)), gleis: erster.gleisAn, halt: {i: 0, j: 2}});
+	assert.deepEqual(u.ab, {zeit: uhr(z(135)), gleis: zweiter.gleisAb, halt: {i: 1, j: 0}, ort: null});
+	assert.equal(nur(bau('bus'), 'umstieg')[0].ab.ort, 'Arnulf-Klett-Platz', 'die Haltestelle, wenn sie anders heißt');
+	const ohne = nur(bauen(mitZug(lageVon('knapp'), 1, {halte: []}), 'knapp'), 'umstieg')[0];
+	assert.equal(ohne.ab.halt, null);
+	const [start] = bau('sicher');
+	assert.deepEqual([start.zeit, start.ort, start.halt], [uhr(z(2)), 'Köln Hbf', {i: 0, j: 0}]);
+});
+
+test('„Sonst“ nur am nächsten Umstieg und nur, wenn es dort weitergeht', () => {
+	assert.equal(nur(bau('knapp'), 'umstieg')[0].sonst, `Sonst RE 4 um ${uhr(z(165))}, an ${uhr(z(210))}`);
+	assert.equal(nur(bau('gefaehrdet'), 'umstieg')[0].sonst, null);
+	const l = lageVon('drei_umstiege');
+	const sonst = {...lageVon('knapp').sonst, bahnhof: l.plan[0].nach};
+	assert.deepEqual(nur(bauen({...l, sonst}, 'drei_umstiege'), 'umstieg').map((u) => Boolean(u.sonst)), [true, false, false]);
+	assert.deepEqual(nur(bauen({...l, sonst: {...sonst, bahnhof: l.plan[1].nach}}, 'drei_umstiege'), 'umstieg').map((u) => Boolean(u.sonst)), [false, false, false]);
+});
+
+test('Ausweg: am gerissenen oder gefährdeten Umstieg', () => {
+	const [riss] = nur(bau('nicht_erreichbar'), 'umstieg'), [gefahr] = nur(bau('gefaehrdet'), 'umstieg');
+	assert.deepEqual([riss.ausweg.titel, riss.ausweg.verbindungen.map((v) => v.zeile.hell)], ['Stattdessen', [true, false]]);
+	assert.equal(riss.ausweg.verbindungen[0].einzelheiten.knopf.text, 'Die nehme ich');
+	assert.equal(riss.ausweg.verbindungen[0].o.id, lageVon('nicht_erreichbar').ankunft.weiter.optionId);
+	assert.equal(gefahr.ausweg.titel, 'Falls es nicht klappt');
+	assert.deepEqual(nur(bau('spaeterer_riss'), 'umstieg').map((u) => Boolean(u.ausweg)), [false, false, true]);
+	assert.equal(nur(bau('sicher'), 'umstieg')[0].ausweg, null);
+});
+
+test('Hier bist du: nur im fahrenden Zug', () => {
+	const hier = (name) => nur(bau(name), 'zug').map((zeile) => zeile.hier);
+	const [im, danach] = hier('sicher');
+	assert.ok(im > 0 && im < 1);
+	assert.equal(danach, null);
+	assert.deepEqual(hier('abfahrt'), [null, null]);
+	assert.deepEqual(hier('wartet'), [null, null]);
+	assert.equal(nur(bau('sicher'), 'zug')[0].laufweg, `Nächster Halt Frankfurt(Main) Flughafen Fernbf, an ${uhr(z(60))}`);
+	assert.ok(hier('halt_fehlt')[0] > 0, 'er fährt, nur hält er am Umstieg nicht');
+});
+
+test('Ziel: dieselbe Zeit wie oben, in jedem Zustand', () => {
+	for (const {name, lage} of ZUSTAENDE.filter((s) => s.lage)) {
+		const ziel = bau(name).at(-1), oben = ankunftZeilen(lage);
+		assert.deepEqual([ziel.art, ziel.zeit, ziel.davor, ziel.ort], ['ziel', oben.zeit, oben.davor, oben.ort], name);
+	}
+	const [bus] = nur(bau('bus'), 'ziel');
+	assert.equal(bus.fuss, 'dann 9 min zu Fuß');
+	const mitZiel = bauen({...lageVon('bus'), reiseziel: 'Schlossallee'}, 'bus').at(-1);
+	assert.deepEqual([mitZiel.ort, mitZiel.fuss], ['Schlossallee', 'bis Schubartstr., dann 9 min zu Fuß']);
+	assert.deepEqual([bau('sicher').at(-1).gleis, bau('sicher').at(-1).halt], [lageVon('sicher').plan[1].gleisAn, {i: 1, j: 3}]);
+	const {ankunft: {weiter}, alternativen} = lageVon('nicht_erreichbar');
+	assert.equal(bau('nicht_erreichbar').at(-1).gleis, alternativen.find((o) => o.id === weiter.optionId).abschnitte.at(-1).halte.at(-1).gleis, 'das Gleis der Weiterfahrt');
+	assert.equal(bau('nicht_erreichbar').at(-1).halt, null);
+});
+
+test('Vor der Beobachtung: Planzeiten, alle Umstiege kompakt', () => {
+	const {reise} = zustand('vor_beobachtung');
+	const zeilen = streckeGeplant(reise.abschnitte);
+	assert.equal(folgeVon(zeilen), 'start zug umstieg zug ziel');
+	const [start, , u, , ziel] = zeilen;
+	assert.deepEqual([start.zeit, start.ort, start.gleis], [uhr(z(2)), 'Köln Hbf', reise.abschnitte[0].gleisAb]);
+	assert.equal(u.groesse, 'kompakt');
+	assert.deepEqual(u.bild, {minuten: '15 min', wort: 'geplant', zeichen: null, notiz: null, sprich: '15 Minuten, geplant'});
+	assert.deepEqual([u.an.zeit, u.an.gleis, u.ab.zeit, u.ab.gleis], [uhr(z(120)), reise.abschnitte[0].gleisAn, uhr(z(135)), reise.abschnitte[1].gleisAb]);
+	assert.deepEqual([ziel.davor, ziel.zeit, ziel.ort], [null, uhr(z(180)), 'Tübingen Hbf']);
+	assert.ok(zeilen.every((zeile) => zeile.spur === 0 && !zeile.blass && !zeile.weiche));
+	const bus = streckeGeplant(zustand('bus').reise.abschnitte);
+	assert.deepEqual([bus[2].bild.minuten, bus[2].bild.notiz, bus[2].ab.ort], ['13 min', 'dazu 4 min zu Fuß', 'Arnulf-Klett-Platz']);
+	assert.deepEqual([bus.at(-1).zeit, bus.at(-1).fuss], [uhr(z(159)), 'dann 9 min zu Fuß'], 'die Ankunft enthält den Fußweg');
+	assert.equal(nur(zeilen, 'zug')[0].laufweg, null);
+});
+
+test('Alte Lagen: Folge ohne Fehler, nichts versprochen', () => {
+	const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
+	for (const [name, l] of Object.entries(alte)) {
+		const zeilen = strecke(l, {ursprung: undefined, jetzt: Date.parse(l.zeit)});
+		assert.match(folgeVon(zeilen), /^start (zug|block)( .*)? ziel$/, name);
+		assert.ok(weichenVon(zeilen).every(([, , nach]) => nach === null), `${name}: ohne bekannte Weiterfahrt führt nichts nach rechts`);
+		for (const u of zeilen) if (u.leer) assert.equal(u.leer, alternativenLeer(l), name);
+		assert.doesNotMatch(JSON.stringify(zeilen.map(({p, abschnitte, ausweg, ...rest}) => [rest, ausweg?.verbindungen.map((v) => v.zeile)])), /undefined|NaN|geplatzt|Invalid/, name);
+	}
+});

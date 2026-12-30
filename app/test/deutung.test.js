@@ -1337,6 +1337,12 @@ test('weiterStelle: am Bahnhof fällt der nächste Zug aus, die Weiche liegt im 
 	assert.deepEqual([ohne.art, ohne.i, ohne.ort], ['umstieg', 0, 'Stuttgart Hbf']);
 });
 
+test('weiterStelle: Man wartet am Bahnhof, der Bus fährt ein Stück entfernt ab: Es geht vor dem Einstieg weiter', () => {
+	const l = lageVon('ausfall_start');
+	const s = weiterStelle({...l, ankunft: {...l.ankunft, weiter: {...l.ankunft.weiter, bahnhof: {id: 'x_de:09:Q', name: 'Göttingen ZOB'}}}});
+	assert.deepEqual([s.art, s.i, s.ort, s.danachAb], ['ab', 0, 'Göttingen ZOB', 0]);
+});
+
 test('weiterStelle: Weiche an einem Umstieg vor dem Riss nennt den Grund', () => {
 	const l = lageVon('spaeterer_riss');
 	const s = weiterStelle({...l, ankunft: {...l.ankunft, weiter: {...l.ankunft.weiter, bahnhof: l.plan[0].nach}}});

@@ -1,0 +1,120 @@
+// Die Reise als Strecke: von oben nach unten je Zeile ein Stück Gleis. Rein, ohne Netz und Datenbank; gezeichnet wird
+// sie in app/strecke.js. Jede Zeile hat art, spur (0 links: gebucht, 1 rechts: davon abgewichen, null: Hier führt kein
+// Gleis weiter) und blass (schon gefahren, oder ein Weg, den die App nicht empfiehlt).
+import {uhr, minuten} from './zeit.js';
+import {dazuFuss, dannFuss, bisHalt, fussZwischen} from './verkehr.js';
+import {planAnkunft} from './meile.js';
+import {gleicherHalt} from './quellen.js';
+import {fortschritt} from './halt.js';
+import {spuren, umstiegBild, stufeVon, weiterStelle, planAnzeige, auswege, stelleLeer, verbindungZeile, alternativeZeilen, sonstZeile, ankunftZeilen, laufwegText} from './deutung.js';
+
+// Der Link zum Halt-Blatt: Zug i, Halt j. Kennt die App den Laufweg nicht, gibt es das Blatt nicht.
+const ersterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: 0} : null;
+const letzterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: p.halte.length - 1} : null;
+
+// Der Fußweg am Ende, mit der Haltestelle, wenn die Reise an einem anderen Ort endet.
+const fussAmEnde = (letzter, ort) => (letzter.nach?.name === ort ? dannFuss(letzter).replace(/^, /, '') : bisHalt(letzter).trim()) || null;
+
+// Eine Verbindung mit allem, was ihre Zeile zeigt und was beim Aufklappen erscheint.
+export const verbindung = (o, lage, vorgeschlagen = false) => ({o, zeile: verbindungZeile(o, lage, {vorgeschlagen}), einzelheiten: alternativeZeilen(o, lage)});
+
+const umstiegZeiten = (dieser, naechster, i, an, ab) => ({
+	an: {zeit: uhr(an), gleis: dieser.gleisAn ?? null, halt: letzterHalt(dieser, i)},
+	ab: {zeit: uhr(ab), gleis: naechster.gleisAb ?? null, halt: ersterHalt(naechster, i + 1), ort: naechster.von.name === dieser.nach.name ? null : naechster.von.name},
+});
+
+// lage: die Lage, wie die Reiseseite sie zeigt; ursprung: die gebuchten Züge (planUrsprung); jetzt in ms.
+export function strecke(lage, {ursprung, jetzt}) {
+	const plan = lage.plan;
+	const spur = spuren(plan, ursprung);
+	const stelle = weiterStelle(lage);
+	const {abschnitte, danach} = planAnzeige(lage);
+	const wege = auswege(lage);
+	const ausweg = wege && {titel: wege.titel, verbindungen: wege.optionen.map((o) => verbindung(o, lage, o.id === wege.vorgeschlagen))};
+	// Der erste Zug, der nicht mehr auf dem Gleis steht.
+	const ende = stelle?.danachAb ?? plan.length;
+	const zeilen = [];
+
+	// Die Weiche, an der der Plan vom gebuchten abweicht oder dorthin zurückkehrt. Rot endet das gebuchte Gleis nur, wenn
+	// es wirklich nicht mehr geht: Wer freiwillig etwas Schnelleres nimmt, hat nichts verpasst.
+	const abweichung = (von, nach) => von === nach ? null
+		: {von, nach, stumpf: nach === 0 ? null : lage.gebucht?.fahrbar === false ? 'rot' : 'blass'};
+	// Die Weiche, an der es anders weitergeht, weil der Plan reißt.
+	const riss = stelle && {von: stelle.art === 'ab' ? spur[stelle.i - 1] ?? 0 : spur[stelle.i], nach: stelle.weiter ? 1 : null, stumpf: 'rot'};
+
+	const umstiege = plan.map((p, i) => p.umstieg && plan[i + 1] ? {i, u: p.umstieg, naechster: plan[i + 1]} : null).filter(Boolean);
+	const gefragt = (p) => lage.frage?.zug === p.zug;
+	const vorbei = ({u, naechster}) => naechster.status !== 'kommt' && !u.verpasst && !u.ausfall && !gefragt(naechster);
+	const naechster = umstiege.find((x) => !vorbei(x))?.i;
+	const gefaehrdet = umstiege.find((x) => !vorbei(x) && stufeVon(x.u) === 'gefaehrdet')?.i;
+	const gross = [naechster, gefaehrdet, stelle?.art === 'umstieg' ? stelle.i : undefined];
+
+	const erster = plan[0];
+	// Fährt schon der erste Zug nicht mehr mit, hat der Start keine Abfahrt: Die steht an der Verbindung darunter.
+	zeilen.push({art: 'start', zeit: ende > 0 ? uhr(erster.ab ?? erster.planAb) : null, ort: erster.von.name, gleis: ende > 0 ? erster.gleisAb ?? null : null,
+		halt: ende > 0 ? ersterHalt(erster, 0) : null, spur: 0, blass: erster.status !== 'kommt'});
+
+	for (let i = 0; i < ende; i++) {
+		const p = plan[i], schonDa = p.status !== 'kommt';
+		const vorher = zeilen.at(-1);
+		// Liegt die Abweichung in keinem Umstieg, der noch groß oder kompakt dasteht, bekommt sie eine eigene Zeile.
+		const weiche = vorher.weiche ? null : abweichung(i > 0 ? spur[i - 1] : 0, spur[i]);
+		if (weiche) zeilen.push({art: 'weiche', weiche, spur: weiche.von, blass: schonDa});
+		// Er fährt, und man sitzt darin: nicht, wenn die App genau das gerade fragt. Hält er nur am Umstieg nicht, fährt er doch.
+		const faehrt = p.status === 'läuft' && abschnitte[i].imPlan && (!p.ausfall || p.haltFehlt) && !gefragt(p);
+		const fahrt = faehrt ? fortschritt(p.halte, jetzt) : null;
+		zeilen.push({art: 'zug', i, p, vergangen: p.status === 'fertig', hier: fahrt?.anteil ?? null, laufweg: laufwegText(p, fahrt), spur: spur[i], blass: p.status === 'fertig'});
+
+		const x = umstiege.find((y) => y.i === i);
+		const hierWeiter = stelle?.art === 'umstieg' && stelle.i === i;
+		if (!x || (i + 1 >= ende && !hierWeiter)) continue;
+		const groesse = gross.includes(i) ? 'gross' : vorbei(x) ? 'vergangen' : 'kompakt';
+		zeilen.push({
+			art: 'umstieg', i, groesse, ort: p.nach.name, bild: umstiegBild(lage, i),
+			...umstiegZeiten(p, x.naechster, i, p.an ?? p.planAn, x.naechster.ab ?? x.naechster.planAb),
+			sonst: i === naechster && lage.sonst && gleicherHalt(lage.sonst.bahnhof, p.nach) ? sonstZeile(lage) : null,
+			grund: hierWeiter ? stelle.grund : null,
+			ausweg: hierWeiter || (!stelle && i === gefaehrdet) ? ausweg : null,
+			leer: hierWeiter ? stelleLeer(lage) : null,
+			weiche: hierWeiter ? riss : groesse === 'vergangen' ? null : abweichung(spur[i], spur[i + 1]),
+			spur: spur[i], blass: groesse === 'vergangen',
+		});
+	}
+
+	if (stelle && stelle.art !== 'umstieg') {
+		zeilen.push({art: 'block', ueberschrift: stelle.art === 'ab' ? 'Ab' : 'Umsteigen in', ort: stelle.ort, grund: stelle.grund, ausweg, leer: stelleLeer(lage), weiche: riss, spur: riss.von, blass: false});
+	}
+	// Hinter der Weiche: bis zum Ziel auf der rechten Spur, blass, wenn die App diese Verbindung nicht empfiehlt.
+	const weiter = stelle ? {spur: riss.nach, blass: Boolean(stelle.weiter?.ersetzt)} : {spur: spur.at(-1), blass: false};
+	if (danach) zeilen.push({art: 'danach', i: danach.ab, titel: danach.titel, zuege: danach.zuege, vermerk: danach.vermerk, abschnitte: plan.slice(danach.ab), ...weiter});
+
+	// Am Ziel kommt man mit dem letzten Zug des Plans an, oder mit dem der Weiterfahrt.
+	const {davor, zeit, ort} = ankunftZeilen(lage);
+	const option = stelle?.weiter ? wege?.optionen.find((o) => o.id === wege.vorgeschlagen) : null;
+	const letzter = stelle ? option?.abschnitte.at(-1) ?? null : plan.at(-1);
+	zeilen.push({art: 'ziel', davor, zeit, ort, gleis: (stelle ? letzter?.halte?.at(-1)?.gleis : letzter.gleisAn) ?? null, fuss: letzter && fussAmEnde(letzter, ort),
+		halt: stelle ? null : letzterHalt(letzter, plan.length - 1), ...weiter});
+	return zeilen;
+}
+
+// Vor der Beobachtung: der Plan mit den Zeiten aus dem Ticket, ohne Ampel, denn noch weiß niemand, ob es klappt.
+export function streckeGeplant(abschnitte) {
+	const gerade = {spur: 0, blass: false};
+	const erster = abschnitte[0], letzter = abschnitte.at(-1);
+	return [
+		{art: 'start', zeit: uhr(erster.planAb), ort: erster.von.name, gleis: erster.gleisAb ?? null, halt: null, ...gerade},
+		...abschnitte.flatMap((p, i) => {
+			const naechster = abschnitte[i + 1];
+			const zug = {art: 'zug', i, p, vergangen: false, hier: null, laufweg: null, ...gerade};
+			if (!naechster) return [zug];
+			const fuss = fussZwischen(p, naechster), min = minuten(naechster.planAb, p.planAn) - fuss;
+			return [zug, {
+				art: 'umstieg', i, groesse: 'kompakt', ort: p.nach.name,
+				bild: {minuten: `${min} min`, wort: 'geplant', zeichen: null, notiz: dazuFuss(fuss).replace(/^, /, '') || null, sprich: `${min} ${min === 1 ? 'Minute' : 'Minuten'}, geplant`},
+				...umstiegZeiten(p, naechster, i, p.planAn, naechster.planAb),
+				sonst: null, grund: null, ausweg: null, leer: null, weiche: null, ...gerade,
+			}];
+		}),
+		{art: 'ziel', davor: null, zeit: uhr(planAnkunft(letzter)), ort: letzter.nach.name, gleis: letzter.gleisAn ?? null, fuss: fussAmEnde(letzter, letzter.nach.name), halt: null, ...gerade},
+	];
+}

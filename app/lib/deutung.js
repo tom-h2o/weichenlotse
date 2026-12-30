@@ -134,7 +134,9 @@ export function weiterStelle(lage) {
 		if (u >= 0) return ['umstieg', u, dort.name];
 		if (wartet && gleicherHalt(hier.von, dort)) return ['ab', aktuell, dort.name];
 		const h = plan.findIndex((p, k) => k >= aktuell && k <= iBruch && (p.halte ?? []).some((x) => gleicherHalt(x, dort)));
-		return ['halt', h < 0 ? iBruch : h, dort.name];
+		if (h >= 0) return ['halt', h, dort.name];
+		// Der Bus fährt ein Stück entfernt von dort ab, wo man wartet: Kein Zug hält da, es geht vor dem Einstieg weiter.
+		return wartet ? ['ab', aktuell, dort.name] : ['halt', iBruch, dort.name];
 	}
 	function stelleOhneWeiterfahrt() {
 		const p = plan[iBruch];

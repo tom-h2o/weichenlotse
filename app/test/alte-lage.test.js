@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
+import {strecke} from '../lib/strecke.js';
 import {uhr} from '../lib/zeit.js';
 import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText,
 	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
@@ -45,6 +46,10 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 			an.davor, an.zeit, an.ort, an.neben, ...l.plan.flatMap((p) => [laufwegText(p, null), zugVorbei(p)]), stelleLeer(l), wege?.titel, rest?.titel, rest?.leer,
 			...[...wege?.optionen ?? [], ...rest?.alternativen ?? []].flatMap((o) => Object.values(verbindungZeile(o, l)).map((x) => x?.text ?? x))].filter((x) => x != null).join(' ');
 		assert.doesNotMatch(neueTexte, /undefined|NaN|geplatzt|Invalid/, name);
+		for (const zeile of strecke(l, {ursprung: undefined, jetzt: Date.parse(l.zeit)})) {
+			const {p, abschnitte, ausweg, ...eigen} = zeile;
+			assert.doesNotMatch(JSON.stringify(eigen), /undefined|NaN|geplatzt|Invalid/, `${name}: ${zeile.art}`);
+		}
 		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
 		for (const p of l.plan) {
 			const halte = p.halte ?? [];
