@@ -217,7 +217,7 @@ export const PRUEFEN_TEXT = 'Zugbindung womöglich aufgehoben. Im DB Navigator n
 export const PRUEFEN_PUSH = 'Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und in der App bestätigen, wenn sie dort aufgehoben ist.';
 // So beginnt der Grund, wenn es nicht an der Zugbindung liegt, sondern daran, wie weit das Ticket reicht.
 export const REICHWEITE = 'Fernzug, dein Ticket gilt';
-const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
+export const FREI_NACH_VERPASSEN = 'frei, sobald der Anschluss verpasst ist';
 // An einem Regionalzug anstelle des gebuchten Fernzugs (Sparpreis).
 export const ersetztText = (zug, amAnschluss = false) => `Ersetzt deinen ${zug}: gilt erst, ${amAnschluss ? 'sobald der Anschluss verpasst' : 'wenn die Zugbindung aufgehoben'} ist`;
 

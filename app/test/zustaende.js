@@ -31,16 +31,18 @@ const RE6 = fahrt('RE 6', 't6', false, 'C', 195, 'E', 240, [['P', 208], ['R', 22
 const ICE9 = fahrt('ICE 9', 't9', true, 'B', 75, 'E', 150);
 const sucheS = [suche('B', 30, ICE9), suche('C', 30, RE2, RE4, RE6)];
 // Fahrten mit Zwischenhalten, damit es etwas aufzuklappen gibt.
-const lauf = (zug, halte, versp = 0) => ({halte: halte.map(([k, m]) => halt(k, m, versp)), ausfall: false, echtzeit: true, richtung: H(halte.at(-1)[0]).name});
-const laeufeVon = (versp) => [{...laeufeS(versp)[0], richtung: 'München Hbf'}, lauf('RE 2', [['C', 133], ['P', 146], ['R', 166], ['E', 180]])];
-const vollstaendig = (r, ziel) => ({...r, start: r.startHalt.name, ziel, abfahrt: r.abschnitte[0].planAb, planUrsprung: r.planUrsprung ?? r.abschnitte});
+const lauf = (zug, halte, versp = 0) => ({halte: halte.map(([k, m]) => halt(k, m, versp)), ausfall: false, echtzeit: true});
+// Die Richtung steht wie im geteilten Text am Abschnitt der Reise: Der ICE 1 ab Köln fährt weiter bis München.
+const mitRichtung = (abschnitte) => abschnitte.map((a) => ({...a, richtung: a.zug === 'ICE 1' && a.von.id === H('A').id ? 'München Hbf' : a.nach.name}));
+const laeufeVon = (versp) => [laeufeS(versp)[0], lauf('RE 2', [['C', 133], ['P', 146], ['R', 166], ['E', 180]])];
+const vollstaendig = (r, ziel) => ({...r, abschnitte: mitRichtung(r.abschnitte), start: r.startHalt.name, ziel, abfahrt: r.abschnitte[0].planAb, planUrsprung: mitRichtung(r.planUrsprung ?? r.abschnitte)});
 const grundS = (mehr = {}, art = 'sparpreis') => ({...vollstaendig(reiseS(true, art), 'Bahnhof E'), ...mehr});
 
 // ---------- N: RE 5 Göttingen – Hannover, ICE 1 Hannover – Berlin ----------
 
 const RE5 = {zug: 'RE 5', fern: false, aufTicket: true, tripId: 'r5', von: H('A'), nach: H('B'), planAb: z(40), planAn: z(90)};
 const ICE1 = {zug: 'ICE 1', fern: true, aufTicket: true, tripId: 'i1', von: H('B'), nach: H('C'), planAb: z(100), planAn: z(180)};
-const grundN = (mehr = {}) => ({start: 'Bahnhof A', ziel: 'Bahnhof C', abfahrt: z(40), ankunft: z(180), abschnitte: [RE5, ICE1], planUrsprung: [RE5, ICE1],
+const grundN = (mehr = {}) => ({start: 'Bahnhof A', ziel: 'Bahnhof C', abfahrt: z(40), ankunft: z(180), abschnitte: mitRichtung([RE5, ICE1]), planUrsprung: mitRichtung([RE5, ICE1]),
 	startHalt: H('A'), zielHalt: H('C'), ticket: {art: 'sparpreis', start: null, ziel: null, planAn: z(180)}, zustand: {}, ...mehr});
 const laeufeN = (versp = 0, ausfall = false) => [
 	{...lauf('RE 5', [['A', 38], ['B', 90]]), halte: [halt('A', 38), halt('B', 90, versp)], ausfall},
@@ -55,7 +57,7 @@ const RE8 = fahrt('RE 8', 'r8', false, 'B', 120, 'C', 290);
 
 const ABSCHNITTE_DREI = [['RE 10', false, 'A', 0, 'B', 60], ['ICE 5', true, 'B', 80, 'C', 200], ['ICE 7', true, 'C', 215, 'D', 300], ['RB 8', false, 'D', 312, 'E', 350]]
 	.map(([zug, fern, von, ab, nach, an], i) => ({zug, fern, aufTicket: true, tripId: `v${i}`, von: H(von), nach: H(nach), planAb: z(ab), planAn: z(an)}));
-const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), ankunft: z(350), abschnitte: ABSCHNITTE_DREI, planUrsprung: ABSCHNITTE_DREI,
+const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), ankunft: z(350), abschnitte: mitRichtung(ABSCHNITTE_DREI), planUrsprung: mitRichtung(ABSCHNITTE_DREI),
 	startHalt: H('A'), zielHalt: H('E'), ticket: {art: 'sparpreis', start: null, ziel: null, planAn: z(350)}, zustand: {}});
 const laeufeDrei = (ice7 = 0) => [[['A', -2], ['B', 60]], [['B', 78], ['C', 200]], [['C', 213], ['D', 300]], [['D', 310], ['E', 350]]]
 	.map((h, i) => lauf(ABSCHNITTE_DREI[i].zug, h, i === 2 ? ice7 : 0));
@@ -123,7 +125,7 @@ const FAELLE = [
 	['gewaehlt_fahrbar', 'Schnellere Verbindung gewählt, gebuchte Fahrt noch fahrbar', waehlen(S, s({reise: grundS({}, 'flexpreis'), laeufe: laeufeVon(0)}), 'ICE 9', {laeufe: [laeufeVon(0)[0], lauf('ICE 9', [['B', 73], ['E', 150]])], gebuchte: laeufeVon(0)})],
 	['zweiter_riss', 'Auch die gewählte Verbindung reißt', waehlen(S, gerissen, 'RE 4', {laeufe: [laeufeVon(55)[0], RE4_LAUF], gebuchte: laeufeVon(55), suchen: [suche('C', 30, RE6)]})],
 	['zurueck_gebucht', 'Anderer Zubringer, danach der gebuchte Zug', waehlen(N, n({laeufe: laeufeN(0), suchen: [suche('A', 30, ueberRE7)]}), 'RE 7,ICE 1', {laeufe: [lauf('RE 7', [['A', 33], ['B', 85]]), laeufeN(0)[1]], gebuchte: laeufeN(0)})],
-	['bus', 'Mit Bus und Fußweg am Ende', rechnen(S, {reise: {...flexBus, abschnitte: mitFussDanach, planUrsprung: mitFussDanach}, laeufe: laeufeBus(0)})],
+	['bus', 'Mit Bus und Fußweg am Ende', rechnen(S, {reise: {...flexBus, abschnitte: mitRichtung(mitFussDanach), planUrsprung: mitRichtung(mitFussDanach)}, laeufe: laeufeBus(0)})],
 	['drei_umstiege', 'Drei Umstiege', rechnen(DREI, {reise: grundDrei(), laeufe: laeufeDrei()})],
 	['spaeterer_riss', 'Der dritte Umstieg reißt', rechnen(DREI, {reise: grundDrei(), laeufe: laeufeDrei(20), suchen: [suche('D', 30, fahrt('RB 12', 'v6', false, 'D', 372, 'E', 410))]})],
 	['ohne_gleise', 'Knapp, ohne Gleise', s({laeufe: laeufeVon(10), ohneGleise: true})],

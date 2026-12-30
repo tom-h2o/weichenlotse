@@ -6,7 +6,7 @@ import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz, b
 import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster, gefragteFahrt} from './rueckfrage.js';
-import {abweichungVomGebuchten, gleicheFahrt, REICHWEITE, SCHNELLER_EMPFEHLEN_MIN} from './lage.js';
+import {abweichungVomGebuchten, gleicheFahrt, FREI_NACH_VERPASSEN, REICHWEITE, SCHNELLER_EMPFEHLEN_MIN} from './lage.js';
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
 import {ohneZugbindung, ZUGBINDUNG_AB_MIN} from './ticket.js';
 
@@ -30,40 +30,148 @@ export const STUFE_PILLE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefä
 // Die Minuten eines Umstiegs, mit dem Fußweg zur Haltestelle: „13 min, dazu 4 min zu Fuß“.
 export const pufferText = (u) => `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min${dazuFuss(u.fussMin)}`;
 
-// Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
-// Die erste zutreffende Zeile gilt.
-export function umstiegZeile(lage, i) {
+// Bis zu welchem Abschnitt der Plan noch gilt: der Index, an dem er sicher reißt. Ein nur errechnetes „nicht
+// erreichbar“ reißt ihn nicht. null: Er gilt ganz.
+function bruchVon(lage) {
+	const aktuell = lage.aktuell ?? 0;
+	const k = lage.beendet ? -1 : (lage.plan ?? []).findIndex((p, i) => i >= aktuell
+		&& (p.umstieg?.verpasst || p.umstieg?.ausfall || p.haltFehlt || (i === aktuell && p.ausfall)));
+	return k < 0 ? null : k;
+}
+
+// Der Fall eines Umstiegs, für Zeile und Bild in derselben Reihenfolge: Die erste zutreffende Zeile gilt.
+// Erst der Ausgang eines vergangenen Umstiegs, zuletzt die Vorhersage (stufe).
+function umstiegFall(lage, i) {
 	const u = lage.plan[i].umstieg;
 	const naechster = lage.plan[i + 1];
-	const puffer = pufferText(u);
-	const ausgang = (wort, notiz = null) => ({text: puffer, wort, farbe: 'unbekannt', notiz});
-	if (u.verpasst) return ausgang('verpasst');
-	if (u.bestaetigt) return ausgang('geschafft', 'laut deiner Antwort');
-	if (lage.frage?.art === 'umstieg' && lage.frage.zug === naechster.zug) return ausgang('offen', 'Rückfrage oben');
+	if (u.verpasst) return 'verpasst';
+	if (u.bestaetigt) return 'geschafft';
+	if (lage.frage?.art === 'umstieg' && lage.frage.zug === naechster.zug) return 'offen';
 	// Fällt der Anschluss aus, ist er nicht „vorbei“: Er kann erst am Ausstieg ausfallen und schon abgefahren sein.
-	if (naechster.status !== 'kommt' && !u.ausfall) return ausgang('vorbei');
+	if (naechster.status !== 'kommt' && !u.ausfall) return 'vorbei';
 	// Am Bruch durch den ausgefallenen eigenen Zug gibt es keinen Umstieg mehr vorherzusagen.
-	if (lage.plan[i].ausfall && !lage.plan[i].haltFehlt && planAnzeige(lage).bruch === i) return ausgang('unklar');
+	if (lage.plan[i].ausfall && !lage.plan[i].haltFehlt && bruchVon(lage) === i) return 'unklar';
+	return u.ausfall ? 'ausfall' : 'stufe';
+}
+const AUSGANG_NOTIZ = {geschafft: 'laut deiner Antwort', offen: 'Rückfrage oben'};
+// Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst.
+const vorhersageNotizen = (u) => [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
+
+// Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
+export function umstiegZeile(lage, i) {
+	const u = lage.plan[i].umstieg;
+	const fall = umstiegFall(lage, i);
+	const puffer = pufferText(u);
+	if (fall !== 'stufe' && fall !== 'ausfall') return {text: puffer, wort: fall, farbe: 'unbekannt', notiz: AUSGANG_NOTIZ[fall] ?? null};
 	const stufe = stufeVon(u);
-	const notiz = [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · ');
-	return {text: u.ausfall ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: notiz || null};
+	return {text: fall === 'ausfall' ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: vorhersageNotizen(u).join(' · ') || null};
+}
+
+// Das Zeichen neben dem Wort: eine einzige leuchtende Lampe, ein Kreuz oder ein Haken. Unbekannt: keins.
+const ZEICHEN = {sicher: 'gruen', knapp: 'gelb', gefaehrdet: 'rot', nicht_erreichbar: 'kreuz'};
+
+// Der Umstieg im Bild: Minuten ohne Vorzeichen, ein Wort, ein Zeichen, und alles in einem Satz für VoiceOver (sprich).
+// „zu spät“ steht nur für eine Minuszahl.
+export function umstiegBild(lage, i) {
+	const u = lage.plan[i].umstieg;
+	const fall = umstiegFall(lage, i);
+	const zuSpaet = u.pufferMin < 0;
+	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort} = {}) => {
+		const n = zeigen && u.pufferMin != null ? Math.abs(u.pufferMin) : null;
+		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz,
+			sprich: n == null ? sprich : `${n} ${n === 1 ? 'Minute' : 'Minuten'}${zuSpaet ? ' ' : ', '}${sprich}`};
+	};
+	if (fall === 'verpasst') return zuSpaet ? bild('zu spät', 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
+	if (fall === 'ausfall') return bild('fällt aus', 'kreuz', {minuten: false, sprich: 'Anschluss fällt aus'});
+	const stufe = stufeVon(u);
+	if (fall === 'unklar' || (fall === 'stufe' && !ZEICHEN[stufe])) return bild('unklar', null, {minuten: false});
+	// Saß man trotz Minus im Zug, waren die Minuten falsch: Dann steht nur der Ausgang da.
+	if (fall !== 'stufe') return bild(fall, fall === 'geschafft' ? 'haken' : null, {notiz: AUSGANG_NOTIZ[fall] ?? null, minuten: !zuSpaet});
+	const notiz = [u.fussMin > 0 && `dazu ${u.fussMin} min zu Fuß`, ...vorhersageNotizen(u)].filter(Boolean).join(' · ') || null;
+	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_PILLE[stufe], ZEICHEN[stufe], {notiz});
+}
+
+// Auf welcher Spur jeder Zug des Plans fährt: 0, was gebucht ist (auch wenn man früher aussteigt), 1, was davon abweicht.
+// Ohne bekannte Buchung weicht nichts ab.
+export const spuren = (abschnitte, ursprung) => abschnitte.map((p) => ursprung && !ursprung.some((u) => gleicheFahrt(p, u)) ? 1 : 0);
+
+const faellt = (p) => Boolean(p?.ausfall && !p.haltFehlt);
+
+// Warum der Plan am Abschnitt i reißt, in einem Satz, wenn man es dort sonst nicht sieht.
+function grundAm(lage, i) {
+	const p = lage.plan[i], naechster = lage.plan[i + 1];
+	if (faellt(p)) return `${p.zug} fällt aus`;
+	if (p.haltFehlt) return haeltNicht(p, p.nach.name);
+	if (p.umstieg.ausfall) return `${naechster.zug} fällt aus`;
+	const {minuten: min, wort} = umstiegBild(lage, i);
+	return `${naechster.zug} in ${p.umstieg.bahnhof.name}: ${wort === 'zu spät' ? `${min} zu spät` : 'nicht erreichbar'}`;
+}
+
+// Wo es anders weitergeht, wenn der Plan reißt (ankunft.geplatzt): dort, wo die vorgeschlagene Weiterfahrt beginnt.
+// art: umstieg (am Umstieg hinter Zug i), ab (vor dem Einstieg in Zug i) oder halt (an einem anderen Halt von Zug i).
+// danachAb: der erste Zug, der dann nicht mehr auf dem Weg liegt; iBruch: der Zug, hinter dem oder in dem der Plan reißt;
+// sicher: Das steht fest, es ist nicht nur errechnet; grund: warum, wenn man es an der Stelle nicht schon sieht.
+// null: Der Plan hält, oder eine Rückfrage ist offen.
+export function weiterStelle(lage) {
+	const plan = lage.plan ?? [], aktuell = lage.aktuell ?? 0, hier = plan[aktuell];
+	if (!lage.ankunft?.geplatzt || lage.beendet || lage.frage || !hier) return null;
+	const iBruch = hier.ausfall || hier.haltFehlt ? aktuell : plan.findIndex((p, i) => i >= aktuell
+		&& ((p.umstieg && (p.umstieg.stufeOhneTrend ?? stufeVon(p.umstieg)) === 'nicht_erreichbar') || (i > aktuell && p.haltFehlt)));
+	if (iBruch < 0) return null;
+	// Fährt heute kein Bus mehr, ist der erste von morgen keine Weiterfahrt.
+	const weiter = lage.letzteMeile?.kein ? null : lage.ankunft.weiter ?? null;
+	const wartet = hier.status === 'kommt';
+	const [art, i, ort] = weiter ? stelleDerWeiterfahrt() : stelleOhneWeiterfahrt();
+	const bruch = plan[iBruch];
+	// Am gerissenen Umstieg steht es schon, ebenso am Umstieg in den Zug, der ausfällt, und am Zug, der nicht hält.
+	const steht = art === 'umstieg' ? i === iBruch || (i === iBruch - 1 && faellt(bruch))
+		: art === 'halt' && i === iBruch && Boolean(bruch.ausfall || bruch.haltFehlt);
+	return {art, i, ort, danachAb: art === 'ab' ? i : i + 1, iBruch, sicher: bruchVon(lage) === iBruch, weiter, grund: steht ? null : grundAm(lage, iBruch)};
+
+	function stelleDerWeiterfahrt() {
+		const dort = weiter.bahnhof;
+		const u = plan.findIndex((p, k) => k >= Math.max(0, wartet ? aktuell - 1 : aktuell) && k <= iBruch && p.umstieg && gleicherHalt(p.nach, dort));
+		if (u >= 0) return ['umstieg', u, dort.name];
+		if (wartet && gleicherHalt(hier.von, dort)) return ['ab', aktuell, dort.name];
+		const h = plan.findIndex((p, k) => k >= aktuell && k <= iBruch && (p.halte ?? []).some((x) => gleicherHalt(x, dort)));
+		return ['halt', h < 0 ? iBruch : h, dort.name];
+	}
+	function stelleOhneWeiterfahrt() {
+		const p = plan[iBruch];
+		if (iBruch === aktuell && wartet && faellt(p)) return aktuell > 0 ? ['umstieg', aktuell - 1, plan[aktuell - 1].nach.name] : ['ab', 0, p.von.name];
+		if (p.umstieg && !p.haltFehlt) return ['umstieg', iBruch, p.nach.name];
+		return ['halt', iBruch, (p.ersatz ?? (p.halte ?? []).slice(0, -1).findLast((x) => !x.ausfall) ?? p.von).name];
+	}
+}
+
+// Die Züge hinter der Weiche: nicht mehr auf dem Weg, aber noch nachzulesen. Steht der Riss fest, sind sie nicht mehr im
+// Plan; ist er nur errechnet, bekommt man den Anschluss vielleicht doch, und der Satz schickt noch zu ihm.
+function danachVon(lage) {
+	const stelle = weiterStelle(lage);
+	const zuege = stelle ? lage.plan.slice(stelle.danachAb) : [];
+	if (!zuege.length) return null;
+	const gebucht = lage.gebucht?.zuege;
+	return {
+		ab: stelle.danachAb,
+		titel: !gebucht || zuege.every((p) => gebucht.some((u) => gleicheFahrt(p, u))) ? 'Danach gebucht' : 'Danach geplant',
+		zuege: zuege.map((p) => p.zug),
+		vermerk: stelle.sicher ? 'nicht mehr im Plan' : `nur, falls du ${woerter(lage.plan[stelle.iBruch + 1].zug).den} noch bekommst`,
+	};
 }
 
 // Was vom aktuellen Plan noch gilt. Nach einem sicheren Riss (bruch: Index des Abschnitts) sind die Züge danach
 // nicht mehr im Plan; ein nur errechnetes „nicht erreichbar“ reißt nicht. vorschlag: die Weiterfahrt an dieser Stelle.
+// danach: die Züge hinter der Weiche, auch beim errechneten Riss.
 export function planAnzeige(lage) {
 	const plan = lage.plan ?? [];
-	const aktuell = lage.aktuell ?? 0;
-	const k = lage.beendet ? -1 : plan.findIndex((p, i) => i >= aktuell
-		&& (p.umstieg?.verpasst || p.umstieg?.ausfall || p.haltFehlt || (i === aktuell && p.ausfall)));
-	const bruch = k < 0 ? null : k;
+	const bruch = bruchVon(lage);
 	const abschnitte = plan.map((p, i) => {
 		const imPlan = bruch == null || i <= bruch;
 		return {imPlan, vermerk: imPlan ? null : 'nicht mehr im Plan', fahrt: imPlan && p.status === 'läuft' && !p.ausfall};
 	});
 	const w = bruch == null ? null : lage.ankunft?.weiter;
 	const vorschlag = w ? `Vorgeschlagen: ${w.zuege.join(', ')} ab ${w.bahnhof.name} ${uhr(w.erster.ab)}, an ${uhr(w.ankunft)} · noch nicht gewählt` : null;
-	return {bruch, abschnitte, vorschlag};
+	return {bruch, abschnitte, vorschlag, danach: danachVon(lage)};
 }
 
 // Gespeicherte Lagen von vor dem Umbau kennen noch den Ticketzustand eigene: er gilt wie pruefen.
@@ -198,6 +306,8 @@ export const fahrtenZeile = (abschnitte) => `${abschnitte.map((a) => a.zug).join
 export const umstiegBeimAnhaengen = (min, fussMin, ort) => `${min - (fussMin ?? 0)} min Umstieg in ${ort}${dazuFuss(fussMin)}`;
 
 export const versatz = (min) => min > 0 ? `+${min}` : min < 0 ? `−${-min}` : '±0';
+// Dasselbe neben einer Uhrzeit: „+8 min“, „pünktlich“.
+const versatzText = (min) => min === 0 ? 'pünktlich' : `${versatz(min)} min`;
 
 // Was über der Ankunft zu sagen ist: der Grund, wenn der Plan nicht an einem Umstieg bricht,
 // sonst die Stufe des schlechtesten kommenden Umstiegs. Kein kommender Umstieg: null.
@@ -334,6 +444,19 @@ export function ankunftsKarte(lage) {
 		planB: !geplatzt && a.planB ? planB(a.planB) : null,
 		fallsFrei: a.fallsFrei ? `Falls die Zugbindung aufgehoben ist: ${a.fallsFrei.zuege}, an ${uhr(a.fallsFrei.ankunft)}${mit(a.fallsFrei.abweichungMin)}` : null,
 		tendenz: a.tendenz === 'wächst' || a.tendenz === 'schrumpft' ? a.tendenz : null,
+	};
+}
+
+// Die Ankunft auf der Reiseseite: die große Zeit, „frühestens“ davor, der Ort und daneben, was geplant war. „geplant“
+// steht immer vor der Abweichung: So schlägt sie niemand auf die große Zeit auf.
+export function ankunftZeilen(lage) {
+	const {rechts, planZeile} = ankunftsKarte(lage);
+	const offen = rechts.art === 'offen' || !rechts.zeit;
+	return {
+		davor: rechts.art === 'fruehestens' && !offen ? 'frühestens' : null,
+		zeit: offen ? 'offen' : uhr(rechts.zeit),
+		ort: lage.reiseziel ?? lage.plan.at(-1).nach.name,
+		neben: [planZeile?.geplant, planZeile?.abweichung?.text].filter(Boolean).join(', ') || null,
 	};
 }
 
@@ -477,6 +600,79 @@ export function alternativeZeilen(o, lage) {
 			knopf: `${ms(x.eigenAn) < ms(o.eigenAn) ? 'Schon' : 'Erst'} in ${x.ausstieg.name} umsteigen`,
 		})),
 	};
+}
+
+// Eine Verbindung als Zeile. vorgeschlagen: die, die Satz und Push nennen (ankunft.weiter oder planB). Hell steht sie,
+// wenn die App sie empfiehlt: nicht den Regionalzug, der erst nach aufgehobener Zugbindung gilt. Ist sie erst nach dem
+// verpassten Anschluss frei, steht genau das da, nicht „nicht erlaubt“.
+export function verbindungZeile(o, lage, {vorgeschlagen = false} = {}) {
+	const w = vorgeschlagen ? lage.ankunft.weiter ?? lage.ankunft.planB : null;
+	const bald = Boolean(w?.nachVerpassenFrei);
+	const [erster, ...danach] = o.abschnitte;
+	const stufe = stufeVon(o), gleis = erster.halte?.[0]?.gleis;
+	const wort = o.erlaubt || bald ? STUFE_PILLE[stufe] ?? stufe : 'nicht erlaubt';
+	return {
+		hell: vorgeschlagen && !w?.ersetzt,
+		zeichen: o.erlaubt || bald ? ZEICHEN[stufe] ?? null : null,
+		titel: `${erster.zug} um ${uhr(erster.ab ?? erster.planAb)}`,
+		dann: danach.length ? `dann ${danach.map((a) => a.zug).join(', ')}` : null,
+		unter: `${wort}, ${pufferText({pufferMin: o.pufferMin, fussMin: o.pufferFussMin})}${gleis ? `, Gleis ${gleis}` : ''}`,
+		an: uhr(o.ankunft),
+		versatz: versatzText(o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan)),
+		hinweis: bald ? {text: FREI_NACH_VERPASSEN, stark: false}
+			: o.vermerk ? {text: o.vermerk, stark: Boolean(o.erlaubt && o.ersetzt)} : null,
+	};
+}
+
+const AUSWEGE_MAX = 3;
+
+// Steht eine Option nur als anderer Bahnhof bei denselben Zügen (auch), fehlt ihr der Laufweg: Er steht an der Karte.
+function mitLaufweg(lage, o) {
+	const karte = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].find((x) => x.auch?.includes(o));
+	if (!karte) return o;
+	return {...o, abschnitte: o.abschnitte.map((a) => {
+		const halte = karte.abschnitte.find((x) => x.zug === a.zug && gleicherHalt(x.nach, a.nach))?.halte;
+		const ab = (halte ?? []).findIndex((h) => gleicherHalt(h, a.von));
+		return ab < 0 ? a : {...a, halte: halte.slice(ab)};
+	})};
+}
+
+// Womit es am gerissenen oder gefährdeten Umstieg weitergeht: zuerst die Verbindung, die Satz und Push nennen, dann
+// erlaubte vom selben Bahnhof in der Ordnung der Liste. null: nichts zu zeigen.
+export function auswege(lage) {
+	if (lage.beendet || lage.frage || lage.letzteMeile?.kein) return null;
+	const stelle = weiterStelle(lage);
+	const gefahr = stelle ? null : kommendeUmstiege(lage).find((x) => x.stufe === 'gefaehrdet');
+	if (!stelle && !gefahr) return null;
+	const w = stelle ? stelle.weiter : lage.ankunft.planB ?? null;
+	const bei = w?.bahnhof ?? gefahr?.u.bahnhof ?? {name: stelle.ort};
+	const erste = w ? optionInLage(lage, w.optionId) : null;
+	const weitere = (lage.alternativen ?? []).filter((o) => o.erlaubt && o.id !== erste?.id && gleicherHalt(o.ausstieg, bei));
+	const optionen = [...(erste ? [mitLaufweg(lage, erste)] : []), ...weitere].slice(0, AUSWEGE_MAX);
+	return optionen.length ? {titel: stelle ? 'Stattdessen' : 'Falls es nicht klappt', optionen, vorgeschlagen: erste?.id ?? null} : null;
+}
+
+// Was an der Weiche steht, wenn dort keine Verbindung steht. null: Es steht eine da, oder der Plan hält.
+export const stelleLeer = (lage) => !weiterStelle(lage) || auswege(lage) ? null
+	: lage.letzteMeile?.kein ? keinBusMehr(lage) : alternativenLeer(lage);
+
+// Solange der nächste Umstieg klappt: womit es sonst weiterginge.
+export function sonstZeile(lage) {
+	const s = lage.sonst;
+	if (!s || lage.frage || lage.beendet) return null;
+	return `Sonst ${s.erster.zug} um ${uhr(s.erster.ab)}, an ${uhr(s.ankunft)}${s.ersetzt ? ', gilt erst, wenn die Zugbindung aufgehoben ist' : ''}`;
+}
+
+// Der Abschnitt „Alternativen“ unter der Strecke: was nicht schon am Umstieg steht. null: nichts übrig und nichts zu sagen.
+// Fand die App einen eingetippten Zug nicht (zugFehlt), oder ruht die Suche, bleibt er: Dorthin führt der Anker.
+export function alternativenRest(lage, {zugFehlt = null} = {}) {
+	const wege = auswege(lage);
+	const schon = new Set((wege?.optionen ?? []).map((o) => o.id));
+	const alternativen = (lage.alternativen ?? []).filter((o) => !schon.has(o.id))
+		.map((o) => o.auch ? {...o, auch: o.auch.filter((x) => !schon.has(x.id))} : o);
+	const leer = wege || stelleLeer(lage) ? null : alternativenLeer(lage);
+	if (!alternativen.length && !lage.weitere?.length && !leer && !zugFehlt && !lage.suchpause) return null;
+	return {titel: wege ? 'Weitere Alternativen' : 'Alternativen', alternativen, leer};
 }
 
 const KEINE_WEITERFAHRT = 'Noch keine Weiterfahrt gefunden. Zugpersonal oder Information fragen.';
@@ -634,6 +830,17 @@ export const quelleAmHalt = (halt) => halt.quelle ?? null;
 
 export const zwischenhalteText = (anzahl, richtung) =>
 	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;
+
+// Die Zeile unter dem Zug, die seinen Laufweg aufklappt. fahrt: Fortschritt, wenn man in ihm sitzt. null: Laufweg unbekannt.
+export function laufwegText(p, fahrt) {
+	const anzahl = p.halte?.length ?? 0;
+	if (anzahl < 2) return null;
+	if (fahrt?.naechster) return `Nächster Halt ${fahrt.naechster.name}, an ${uhr(fahrt.naechster.zeit)}`;
+	return anzahl > 2 ? zwischenhalteText(anzahl - 2, p.richtung) : `ohne Zwischenhalt${p.richtung ? `, Richtung ${p.richtung}` : ''}`;
+}
+
+// Ein angekommener Zug in einer leisen Zeile: „ICE 73, an Karlsruhe 21:32, +9 min“.
+export const zugVorbei = (p) => [p.zug, `an ${p.nach.name} ${uhr(p.an ?? p.planAn)}`, p.verspAn != null && versatzText(p.verspAn)].filter(Boolean).join(', ');
 
 // ---------- Rückblick: Die gebuchte Fahrt ----------
 

@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText} from '../lib/deutung.js';
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText,
+	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -34,6 +35,16 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
 		const texte = [k.text, kurz.wort, kurz.zusatz, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
 		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
+		// Gleis, Umstieg und Ausweg.
+		const bild = umstiegBild(l, 0), stelle = weiterStelle(l), wege = auswege(l), rest = alternativenRest(l), an = ankunftZeilen(l);
+		assert.deepEqual(spuren(l.plan, undefined), l.plan.map(() => 0), name);
+		assert.equal(stelle?.weiter ?? null, null, `${name}: Die Weiterfahrt kennt eine alte Lage nicht`);
+		assert.equal(sonstZeile(l), null, name);
+		assert.ok(an.zeit && an.ort, name);
+		const neueTexte = [bild.minuten, bild.wort, bild.notiz, bild.sprich, stelle?.ort, stelle?.grund, plan.danach?.titel, plan.danach?.vermerk, ...plan.danach?.zuege ?? [],
+			an.davor, an.zeit, an.ort, an.neben, ...l.plan.flatMap((p) => [laufwegText(p, null), zugVorbei(p)]), stelleLeer(l), wege?.titel, rest?.titel, rest?.leer,
+			...[...wege?.optionen ?? [], ...rest?.alternativen ?? []].flatMap((o) => Object.values(verbindungZeile(o, l)).map((x) => x?.text ?? x))].filter((x) => x != null).join(' ');
+		assert.doesNotMatch(neueTexte, /undefined|NaN|geplatzt|Invalid/, name);
 		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
 		for (const p of l.plan) {
 			const halte = p.halte ?? [];

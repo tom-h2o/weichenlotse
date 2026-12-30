@@ -33,12 +33,12 @@ export const artText = (a) => {
 };
 
 // Die Wörter zu einem Namen. Sie folgen aus dem Namen, weil Fragen und Protokoll nur ihn kennen.
-// im: „im Bus 932“, „in der U6“; zum: „zum Bus 932“, „zur U6“; wort: Bus, Bahn oder Zug; beispiel: für das Eingabefeld.
+// im: „im Bus 932“, „in der U6“; zum: „zum Bus 932“, „zur U6“; den: „den Bus 932“, „die U6“; wort: Bus, Bahn oder Zug; beispiel: für das Eingabefeld.
 export function woerter(zug) {
 	const name = String(zug ?? '');
-	if (/^\S*bus\b/i.test(name)) return {wort: 'Bus', im: `im ${name}`, zum: `zum ${name}`, der: 'der Bus', er: 'er', anderer: 'Anderer Bus', inAnderen: 'in einen anderen Bus', beispiel: 'z. B. 932'};
-	if (/^(U-Bahn|U\s*\d|Straßenbahn)/.test(name)) return {wort: 'Bahn', im: `in der ${name}`, zum: `zur ${name}`, der: 'die Bahn', er: 'sie', anderer: 'Andere Bahn', inAnderen: 'in eine andere Bahn', beispiel: 'z. B. U6'};
-	return {wort: 'Zug', im: `im ${name}`, zum: `zum ${name}`, der: 'der Zug', er: 'er', anderer: 'Anderer Zug', inAnderen: 'in einen anderen Zug', beispiel: 'z. B. RE 4'};
+	if (/^\S*bus\b/i.test(name)) return {wort: 'Bus', im: `im ${name}`, zum: `zum ${name}`, den: `den ${name}`, der: 'der Bus', er: 'er', anderer: 'Anderer Bus', inAnderen: 'in einen anderen Bus', beispiel: 'z. B. 932'};
+	if (/^(U-Bahn|U\s*\d|Straßenbahn)/.test(name)) return {wort: 'Bahn', im: `in der ${name}`, zum: `zur ${name}`, den: `die ${name}`, der: 'die Bahn', er: 'sie', anderer: 'Andere Bahn', inAnderen: 'in eine andere Bahn', beispiel: 'z. B. U6'};
+	return {wort: 'Zug', im: `im ${name}`, zum: `zum ${name}`, den: `den ${name}`, der: 'der Zug', er: 'er', anderer: 'Anderer Zug', inAnderen: 'in einen anderen Zug', beispiel: 'z. B. RE 4'};
 }
 
 // „Heute fährt kein Bus mehr …“: das Wort für die letzte Meile aus ihren Abschnitten.
