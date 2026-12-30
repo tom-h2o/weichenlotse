@@ -1,9 +1,10 @@
 // „Ich bin woanders“: aus der Korrektur des Standorts die passende Fahrt wählen. Rein: ohne Netz und Datenbank.
 import {gleicherHalt} from './quellen.js';
 import {zugSchluessel, frageSchluessel, imFenster, FENSTER_VOR_MIN} from './rueckfrage.js';
-import {abweichungVomGebuchten, erlaubnis, ticketImPlan, istFlix, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS} from './lage.js';
+import {abweichungVomGebuchten, erlaubnis, rechteVon, ersetztText, istFlix, SUCHE_ANZAHL, SUCHE_ANZAHL_BUS} from './lage.js';
 import {ankunftAmZiel, meileErlaubt, nurAmEnde, suchStart} from './meile.js';
 import {istStadt, stadtFelder} from './verkehr.js';
+import {ersetzterFernzug, ohneZugbindung} from './ticket.js';
 
 export const FENSTER_ZURUECK_MIN = 90;
 export {FENSTER_VOR_MIN, imFenster};
@@ -141,11 +142,17 @@ export function neuerAbschnitt(a) {
 }
 
 // Was das Ticket an einer Verbindung (Format von verbindungen()) erlaubt: dieselbe Prüfung, mit der berechne die
-// Alternativen markiert, mit dem Stand der Zugbindung dieser Lage. {erlaubt, vermerk}
-export function erlaubtFuer(reise, lage) {
-	const {hinterTicketziel, vorTicketstart} = ticketImPlan(reise, lage.plan, lage.aktuell);
-	const rechte = {ticket: reise.ticket, zielHalt: reise.zielHalt, hinterTicketziel, vorTicketstart, ticketstand: lage.ticket?.zustand ?? 'gilt'};
-	return (v) => erlaubnis({ausstieg: null, abschnitte: v.abschnitte.map(neuerAbschnitt)}, rechte);
+// Alternativen markiert, mit dem Stand der Zugbindung dieser Lage. {erlaubt, vermerk, ersetzt}
+// ersetzt: der gebuchte Fernzug, an dessen Stelle sie nur Regionalzüge nimmt; mit Deutschlandticket (dticket) ist das egal.
+export function erlaubtFuer(reise, lage, dticket = false) {
+	const rechte = {...rechteVon(reise, lage.plan, lage.aktuell), ticketstand: lage.ticket?.zustand ?? 'gilt'};
+	const gebunden = !dticket && !ohneZugbindung(reise.ticket) && rechte.ticketstand !== 'aufgehoben';
+	return (v) => {
+		const abschnitte = v.abschnitte.map(neuerAbschnitt);
+		const recht = erlaubnis({ausstieg: null, abschnitte}, rechte);
+		const ersetzt = gebunden && recht.erlaubt ? ersetzterFernzug(reise, lage.plan.slice(lage.aktuell), abschnitte) : null;
+		return ersetzt ? {...recht, vermerk: ersetztText(ersetzt), ersetzt} : recht;
+	};
 }
 
 // Die Weiterfahrt ab der Fahrt: unter den Verbindungen, deren erster Zug die Fahrt ist, die früheste, die das Ticket
@@ -155,7 +162,7 @@ export function weiterAb(verbindungen, tripId, erlaubt) {
 		.filter((v) => v.abschnitte?.[0]?.tripId === tripId && !v.abschnitte.some((a, i) => a.ausfall || (i > 0 && istFlix(a.zug))))
 		.sort((a, b) => ankunft(a) - ankunft(b));
 	const gilt = (v) => { const e = erlaubt(v); return typeof e === 'object' ? Boolean(e?.erlaubt) : Boolean(e); };
-	return passend.find(gilt) ?? passend[0] ?? null;
+	return passend.find((v) => gilt(v) && !erlaubt(v).ersetzt) ?? passend.find(gilt) ?? passend[0] ?? null;
 }
 
 // Kennt die Suche ab dem Einstieg die Fahrt nicht als ersten Zug (sie wird überholt), fährt man mit ihr bis zu einem

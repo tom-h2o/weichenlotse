@@ -6,7 +6,7 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 
 1. **Reise anlegen:** Den im DB Navigator geteilten Verbindungstext einfügen (`/neu`) oder per Kurzbefehl an `/api/reise` schicken. Ein fester Parser liest ihn.
 2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis, Flexpreis oder „Nur Nahverkehr“ (dann gilt es für alle Züge, und die App sucht nur Regionalzüge und S-Bahnen).
-3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist.
+3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist. Am Vorabend ab 19 Uhr prüft sie die Reise einmal und meldet sich nur bei einem Problem.
 4. **Hauptbildschirm:** erwartete Ankunft mit Ampel, Ticketstatus in drei Zuständen mit Handschalter, aktueller Plan, Alternativen ab den kommenden Halten, „Die nehme ich“.
 5. **Rückblick:** was angezeigt wurde, was gewählt wurde, wann man ankam und wann man mit den anderen Optionen angekommen wäre.
 
@@ -16,6 +16,8 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 - `lib/quellen.js`: Datenschicht. Transitous für Zuglauf, Verbindungen und Bahnhofssuche; OpenBoards für die Prognose der Bahn je Bahnhof.
 - `lib/lage.js`: die Rechnung ohne Netz und Datenbank: Ampel, erwartete Ankunft, Zugbindung, Alternativen.
 - `lib/runde.js`: eine Runde für eine Reise: abfragen, rechnen, ablegen.
+- `lib/vorabend.js`: die Prüfung am Vorabend.
+- `lib/ticket.js`: was das Ticket angeht: Ticketarten, gebuchte Fernzüge, ab wann die Zugbindung fällt.
 - `lib/deutung.js`: aus der Lage werden die Wörter und Zahlen, die Seite und Push zeigen.
 - `lib/gebucht.js`, `lib/kurve.js`, `lib/entschaedigung.js`, `lib/vermerke.js`: der Rückblick.
 - `lib/anhaengen.js`, `lib/meile.js`: Züge vorn oder hinten anhängen, am Ende auch Bus, Straßenbahn und U-Bahn.
@@ -29,7 +31,7 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 ## Regeln der Rechnung
 
 - Ampel aus dem Puffer am Umstieg: ab 10 Minuten sicher, 4 bis 9 knapp, 0 bis 3 gefährdet, darunter voraussichtlich nicht erreichbar. Wächst die Verspätung, zählt der Zuwachs der letzten Viertelstunde vom Puffer ab.
-- Zugbindung: aufgehoben, wenn die Prognose der Bahn am Ticketziel mindestens 20 Minuten zeigt, ein Zug des Tickets ausfällt, ein Anschluss vor dem Ticketziel verpasst ist oder der Handschalter gesetzt ist. „Womöglich aufgehoben, zu prüfen“, wenn nur die eigene Rechnung dafür spricht: Dann schaut man im DB Navigator nach und bestätigt es in der App.
+- Zugbindung: aufgehoben, wenn die Prognose der Bahn am Ticketziel mindestens 20 Minuten zeigt (60, wenn das Ticket im Ausland beginnt oder endet; Basel Bad Bf zählt als Deutschland), ein Zug des Tickets ausfällt oder am Ausstieg nicht hält, ein Anschluss vor dem Ticketziel verpasst ist oder der Handschalter gesetzt ist. „Womöglich aufgehoben, zu prüfen“, wenn nur die eigene Rechnung dafür spricht: Dann schaut man im DB Navigator nach und bestätigt es in der App.
 - Abfragen: höchstens 600 Verbindungssuchen am Tag bei Transitous. Ruhig alle 15 Minuten ab bis zu fünf Orten, unruhig alle 5 Minuten ab den zwei wichtigsten. Ist das Kontingent aufgebraucht, sucht die App nirgends mehr und sagt das; ab 0 Uhr geht es weiter.
 
 ## Variablen im Vercel-Projekt

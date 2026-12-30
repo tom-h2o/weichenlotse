@@ -6,9 +6,9 @@ import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz, b
 import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster, gefragteFahrt} from './rueckfrage.js';
-import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
+import {abweichungVomGebuchten, gleicheFahrt, REICHWEITE, SCHNELLER_EMPFEHLEN_MIN} from './lage.js';
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
-import {ohneZugbindung} from './ticket.js';
+import {ohneZugbindung, ZUGBINDUNG_AB_MIN} from './ticket.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -337,7 +337,9 @@ export function ankunftsKarte(lage) {
 	};
 }
 
-const ERKLAERUNG = 'Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt (ab +20 am Ticketziel oder bei verpasstem Anschluss). Deine Ankunft enthält Umwege, die Zahl der Bahn nur diesen Zug.';
+// Ab wann die Zugbindung fällt: 20 Minuten, bei internationalen Tickets 60. Alte Lagen ohne Angabe: 20.
+const schwelleVon = (t) => t?.schwelle ?? ZUGBINDUNG_AB_MIN;
+const erklaerung = (t) => `Freigegeben werden Fernzüge, wenn die Bahn die Zugbindung aufhebt (ab +${schwelleVon(t)} am Ticketziel${t?.schwelle ? ', weil dein Ticket über die Grenze geht,' : ''} oder bei verpasstem Anschluss). Deine Ankunft enthält Umwege, die Zahl der Bahn nur diesen Zug.`;
 
 const TICKET_TEXT = {
 	gilt: 'Zugbindung gilt',
@@ -346,9 +348,10 @@ const TICKET_TEXT = {
 	flex: 'Flexpreis: keine Zugbindung',
 	nahverkehr: 'Nur Nahverkehr: keine Zugbindung',
 };
-// Ab so vielen Minuten Verspätung am Ticketziel steht die Ticketkarte voll da, 5 unter der Schwelle der Zugbindung.
-export const ZUGBINDUNG_NAH_MIN = 15;
-const vonSchwelle = (min) => min > 0 ? `${versatz(min)} von ${ZUGBINDUNG_AB_MIN} min` : `${versatz(min)} min`;
+// So nah an der Schwelle der Zugbindung steht die Ticketkarte voll da.
+const NAH_MIN = 5;
+export const ZUGBINDUNG_NAH_MIN = ZUGBINDUNG_AB_MIN - NAH_MIN;
+const vonSchwelle = (min, t) => min > 0 ? `${versatz(min)} von ${schwelleVon(t)} min` : `${versatz(min)} min`;
 
 // Wie die Ticketkarte dasteht: die eine Zeile, und ob sie voll gezeigt wird. Es zählt der größere der beiden Werte.
 export function ticketAnsicht(lage) {
@@ -356,8 +359,8 @@ export function ticketAnsicht(lage) {
 	if (t.zielErreicht) return {voll: false, zielErreicht: true, zeile: `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`};
 	const zustand = ticketZustand(t);
 	const groesste = Math.max(t.eigeneVersp ?? -Infinity, t.bahnVersp ?? -Infinity);
-	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= ZUGBINDUNG_NAH_MIN);
-	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste)}` : '';
+	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= schwelleVon(t) - NAH_MIN);
+	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste, t)}` : '';
 	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
 }
 
@@ -365,7 +368,7 @@ export function ticketAnsicht(lage) {
 export function zugbindungZeilen(lage) {
 	const t = lage.ticket;
 	if (!t || ohneZugbindung(t) || t.zustand === 'flex') return null;
-	const feld = (label, min) => ({label, min, wert: min == null ? 'liegt nicht vor' : vonSchwelle(min)});
+	const feld = (label, min) => ({label, min, wert: min == null ? 'liegt nicht vor' : vonSchwelle(min, t)});
 	return {
 		deine: feld(`Am Ticketziel ${t.ziel}`, t.eigeneVersp ?? null),
 		bahn: feld(`${t.zug ?? 'Zug'} laut Bahn`, t.bahnVersp ?? null),
@@ -373,21 +376,21 @@ export function zugbindungZeilen(lage) {
 		bahnFehlt: t.bahnVersp == null ? 'Bahn-Prognose fehlt' : null,
 		erklaerung: t.ungeschuetzt
 			? `Der Anschluss an ${t.anschlussZug} ist nicht durch dein Ticket geschützt: Er hebt die Zugbindung nicht auf.`
-			: ERKLAERUNG,
+			: erklaerung(t),
 	};
 }
 
-// Ab so vielen Minuten früherer Ankunft empfiehlt die Zeile eine erlaubte Alternative.
-export const SCHNELLER_EMPFEHLEN_MIN = 15;
+export {SCHNELLER_EMPFEHLEN_MIN};
 
 // Die erlaubte Alternative, die mindestens so viel früher ankommt und mindestens knapp erreichbar ist.
-// Empfehlung und Push wählen beide hier, damit sie dieselbe nennen.
+// Empfehlung und Push wählen beide hier, damit sie dieselbe nennen. Ein Regionalzug anstelle des gebuchten Fernzugs steht
+// nur in der Liste: Er gilt erst, wenn die Zugbindung aufgehoben ist (ersetzt).
 export const schnellsteAlternative = (lage) => (lage.alternativen ?? [])
-	.filter((o) => o.erlaubt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
+	.filter((o) => o.erlaubt && !o.ersetzt && o.gewinnMin != null && o.gewinnMin >= SCHNELLER_EMPFEHLEN_MIN && o.versatzMin != null && (o.stufe === 'sicher' || o.stufe === 'knapp'))
 	.sort((x, y) => ms(x.ankunft) - ms(y.ankunft))[0];
 
 // Die Anlässe der Empfehlung, die einen Zug zum Nehmen nennen.
-const MIT_HANDLUNG = ['verpasst', 'ausfall', 'halt_fehlt', 'nicht_erreichbar', 'schneller'];
+const MIT_HANDLUNG = ['verpasst', 'ausfall', 'halt_fehlt', 'nicht_erreichbar', 'vorher', 'schneller'];
 
 // Kommende Umstiege mit Stufe; der Umstieg i führt in plan[i + 1].
 function kommendeUmstiege(lage) {
@@ -402,7 +405,7 @@ const nichtErreichbar = (lage) => kommendeUmstiege(lage).find((x) => x.stufe ===
 // geplanten Anschluss, der Knopf ist nur der zweite Weg.
 export function handlung(lage) {
 	const {anlass} = empfehlung(lage);
-	if (!MIT_HANDLUNG.includes(anlass)) return null;
+	if (!MIT_HANDLUNG.includes(anlass) || (anlass !== 'schneller' && lage.ankunft.weiter?.ersetzt)) return null;
 	const option = anlass === 'schneller' ? schnellsteAlternative(lage) : optionInLage(lage, lage.ankunft.weiter?.optionId);
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
@@ -417,6 +420,9 @@ export function alternativenLeer(lage) {
 	if (alternativen.some((o) => o.erlaubt)) return null;
 	if (lage.letzteMeile?.kein) return keinBusMehr(lage);
 	if (!(lage.inGefahr ?? lage.ankunft.geplatzt)) return 'Keine schnellere Verbindung. Du bist richtig unterwegs.';
+	// Am Anschluss wird sie frei, sobald er verpasst ist: Dann gibt es sie, nur jetzt noch nicht.
+	const dann = lage.ankunft.weiter ?? lage.ankunft.planB;
+	if (dann?.nachVerpassenFrei) return `Noch ist nichts anderes erlaubt. ${dann.erster.zug} um ${uhr(dann.erster.ab)} ab ${dann.bahnhof.name} ist frei, sobald der Anschluss verpasst ist.`;
 	return alternativen.length ? 'Keine erlaubte Weiterfahrt gefunden.' : 'Keine Weiterfahrt gefunden.';
 }
 
@@ -424,9 +430,10 @@ export function alternativenLeer(lage) {
 export const ALT_GEFUNDEN_MIN = 10;
 
 // Die Zwischenüberschrift über den Alternativen, die das Ticket nicht erlaubt, aus welchem Grund auch immer. Ohne
-// Zugbindung (Flexpreis) liegt es daran, wie weit das Ticket reicht.
+// Zugbindung (Flexpreis) liegt es daran, wie weit das Ticket reicht, beim Sparpreis manchmal auch.
 export const GESPERRT_TITEL = 'Nur ohne Zugbindung';
-export const gesperrtTitel = (ticket) => ohneZugbindung(ticket) ? 'Mit deinem Ticket nicht erlaubt' : GESPERRT_TITEL;
+export const gesperrtTitel = (ticket, vermerke = []) => ohneZugbindung(ticket) || vermerke.some((v) => v?.startsWith(REICHWEITE))
+	? 'Mit deinem Ticket nicht erlaubt' : GESPERRT_TITEL;
 
 // Wann man am Ausstieg ist, neben dessen Namen. null: Man steht schon dort, ohne bekannte Ankunft.
 export const ausstiegZeit = (o) => o.seit ? `seit ${uhr(o.seit)}` : o.hier ? null : `an ${uhr(o.eigenAn)}`;
@@ -503,8 +510,9 @@ export function empfehlung(lage) {
 		? mit([vorn, `Die Weiterfahrt steht unten, frühestens an ${uhr(a.erwartet)}.`].filter(Boolean).join(' '), 'weiter_unten')
 		: mit([vorn, KEINE_WEITERFAHRT].filter(Boolean).join(' '), 'keine_weiterfahrt');
 	const frei = w?.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : '';
+	const erst = w?.ersetzt ? ` Er ersetzt deinen ${w.ersetzt} und gilt erst, wenn die Zugbindung aufgehoben ist.` : '';
 	const nimm = (vorn, anlass, zusatzFrei = '') => w && !keinBus
-		? mit(`${vorn} Nimm ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}${zusatzFrei}.`, anlass)
+		? mit(`${vorn} ${w.ersetzt ? 'Möglich wäre' : 'Nimm'} ${w.erster.zug} um ${uhr(w.erster.ab)} ab ${w.bahnhof.name}${zusatzFrei}.${erst}`, anlass)
 		: ohneWeiter(vorn);
 
 	if (hier?.ausfall && !hier.haltFehlt) return nimm(`${hier.zug} fällt aus.`, 'ausfall');
@@ -521,7 +529,7 @@ export function empfehlung(lage) {
 		const vorn = `${haeltNicht(fehlt, fehlt.nach.name)}.`;
 		if (!w || keinBus) return ohneWeiter(vorn);
 		if (fehlt.ersatz && gleicherHalt(w.bahnhof, fehlt.ersatz)) {
-			return mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'halt_fehlt');
+			return mit(`${vorn} In ${fehlt.ersatz.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.${erst}`, 'halt_fehlt');
 		}
 		// Die Weiterfahrt beginnt anderswo, an einem früheren Bruch: Dann gilt dessen Zeile.
 		if (!nicht) return nimm(vorn, 'halt_fehlt');
@@ -534,7 +542,13 @@ export function empfehlung(lage) {
 		const hin = `In ${nicht.u.bahnhof.name} ${dort.zum} gehen${gleisText(nicht.zug)}.`;
 		if (keinBus) return mit(`${hin} Ist ${dort.er} weg, fährt heute ${lage.letzteMeile.kein} mehr bis ${lage.letzteMeile.ziel}.`, 'kein_bus');
 		if (!w) return ohneWeiter();
-		return mit(`${hin} Ist ${dort.er} weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.`, 'nicht_erreichbar');
+		// Besser schon vorher anders fahren, statt es am Anschluss zu versuchen.
+		if (!gleicherHalt(w.bahnhof, nicht.u.bahnhof)) {
+			const vorn = `${nicht.zug.zug} ist in ${nicht.u.bahnhof.name} voraussichtlich nicht zu erreichen.`;
+			return hier?.status === 'kommt' && gleicherHalt(w.bahnhof, hier.von) ? nimm(vorn, 'vorher')
+				: mit(`${vorn} In ${w.bahnhof.name} aussteigen, dann ${w.erster.zug} um ${uhr(w.erster.ab)}.`, 'vorher');
+		}
+		return mit(`${hin} Ist ${dort.er} weg: ${w.erster.zug} um ${uhr(w.erster.ab)}${frei}.${erst}`, 'nicht_erreichbar');
 	}
 	const gefahr = kommende.find((x) => x.stufe === 'gefaehrdet');
 	if (gefahr) {

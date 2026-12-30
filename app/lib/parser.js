@@ -10,11 +10,18 @@
 //
 // Der Link am Ende führt zu bahn.de und wird nicht gebraucht.
 import {ortszeit} from './zeit.js';
+import {artAusName, nameMitArt} from './verkehr.js';
 
 const HALT = /^(Ab|An)\s+(\d{1,2})[:.](\d{2})\s+(.+?)(?:,\s*(?:Gleis|Gl\.)\s*(.+))?$/i;
 const FERN = /^(ICE|IC|EC|ECE|RJX|RJ|TGV|NJ|EN|ES|THA|EST)\b/i;
 
 export const istFernzug = (zug) => FERN.test((zug || '').trim());
+
+// Name und Art eines gelesenen Abschnitts. Ohne die Art sucht die App einen Bus unter den Zügen und findet ihn nie.
+export function zugAus(name) {
+	const art = artAusName(name);
+	return art ? {zug: nameMitArt(name, art), fern: false, art} : {zug: name, fern: istFernzug(name)};
+}
 
 export class Lesefehler extends Error {}
 
@@ -53,7 +60,7 @@ export function lesen(text) {
 			offen = {zug, richtung, von: bahnhof.trim(), planAb: zeitpunkt(Number(stunde), Number(minute)), gleisAb: gleis?.trim() ?? null};
 		} else {
 			if (!offen) throw new Lesefehler(`Zur Ankunft ${stunde}:${minute} in ${bahnhof} fehlt die Abfahrt.`);
-			abschnitte.push({...offen, nach: bahnhof.trim(), planAn: zeitpunkt(Number(stunde), Number(minute)), gleisAn: gleis?.trim() ?? null, fern: istFernzug(offen.zug)});
+			abschnitte.push({...offen, nach: bahnhof.trim(), planAn: zeitpunkt(Number(stunde), Number(minute)), gleisAn: gleis?.trim() ?? null, ...zugAus(offen.zug)});
 			offen = null;
 		}
 	});

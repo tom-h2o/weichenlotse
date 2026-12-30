@@ -15,8 +15,10 @@ export async function fahrtFinden(a) {
 	const r = await messen((signal) => verbindungen(a.von.id, a.nach.id, new Date(a.planAb).getTime() - 5 * 60000, 6, signal, ...(istStadt(a) ? [{nurStadt: true}] : [])));
 	await suchenZaehlen(1);
 	if (!r.ok) return null;
+	// Ob eine Stadtbahn als Straßenbahn oder U-Bahn gilt, sehen Bahn und Transitous manchmal verschieden.
+	const gleicheArt = (x) => istStadt(x) === istStadt(a) && (x.art === 'bus') === (a.art === 'bus');
 	const treffer = r.daten.flatMap((v) => v.abschnitte)
-		.find((x) => (x.art ?? null) === (a.art ?? null) && gleicherZug(x.zug, a.zug) && Math.abs(new Date(x.planAb) - new Date(a.planAb)) <= 10 * 60000);
+		.find((x) => gleicheArt(x) && gleicherZug(x.zug, a.zug) && Math.abs(new Date(x.planAb) - new Date(a.planAb)) <= 10 * 60000);
 	// zugLang ist der Name bei Transitous, bei Regionalzügen mit Zugnummer: "MEX16 (19149)".
 	return treffer ? {tripId: treffer.tripId, fern: treffer.fern, zugLang: treffer.zug} : null;
 }
@@ -39,7 +41,7 @@ export async function anlegen(person, text) {
 		const r = await messen((signal) => haltSuchen(name, signal));
 		// Antwortet die Auskunft nicht, sagt das nichts über den Bahnhof.
 		if (!r.ok) throw new Error('Die Fahrplanauskunft antwortet gerade nicht. Bitte versuche es gleich noch einmal.');
-		halte[name] = r.daten ? {id: r.daten.id, name, ort: r.daten.ort} : {id: null, name, ort: null};
+		halte[name] = r.daten ? {id: r.daten.id, name, ort: r.daten.ort, ...(r.daten.land ? {land: r.daten.land} : {})} : {id: null, name, ort: null};
 	}
 	const fehlend = namen.filter((n) => !halte[n].id);
 	if (fehlend.length) throw new Lesefehler(`Bahnhof nicht gefunden: ${fehlend.join(', ')}`);

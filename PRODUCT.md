@@ -53,7 +53,9 @@ Push-Meldungen gibt es, sie sind aber Mittel zum Zweck und nicht das Unterscheid
   - `sicher` ab 10 min Puffer, `knapp` 4–9, `gefaehrdet` 0–3.
   - `nicht_erreichbar` unter 0 min Puffer oder bei Ausfall, verpasstem Anschluss oder fehlendem Halt.
   - Der Trend darf eine Stufe höchstens bis „gefährdet“ senken.
-- **Zugbindung:** Die Zustände sind gilt, womöglich aufgehoben (prüfen), aufgehoben, flex und nur Nahverkehr. Mit „Nur Nahverkehr“ (etwa Deutschland-Ticket) gibt es keine Zugbindung, und die App schlägt nie Fernzüge vor. Fernzüge gibt nur die Bahn frei oder die Person selbst per Bestätigung. Regionalzüge sind mit einem Fernverkehrsticket immer frei wählbar, auch beim Sparpreis; ein selbst gewählter späterer Regionalzug zählt nicht als Verspätung.
+- **Zugbindung:** Die Zustände sind gilt, womöglich aufgehoben (prüfen), aufgehoben, flex und nur Nahverkehr. Mit „Nur Nahverkehr“ (etwa Deutschland-Ticket) gibt es keine Zugbindung, und die App schlägt nie Fernzüge vor. Fernzüge gibt nur die Bahn frei oder die Person selbst per Bestätigung. Der gebuchte Fernzug ist nie gesperrt. Regionalzüge sind mit einem Fernverkehrsticket vor und nach dem gebuchten Fernzug immer frei wählbar, auch beim Sparpreis; ein selbst gewählter späterer Regionalzug zählt nicht als Verspätung. Ein Regionalzug anstelle des gebuchten Fernzugs steht beim Sparpreis mit dem Hinweis da, dass er erst nach Aufhebung der Zugbindung gilt, und die App empfiehlt ihn nicht; mit Deutschlandticket ist er eine Verbindung wie jede andere. Die Zugbindung fällt ab 20 Minuten, bei Tickets mit Start oder Ziel im Ausland ab 60.
+- **Entschädigung:** Es zählt höchstens die Verspätung, die man mit der gebuchten Fahrt gehabt hätte.
+- **Vorabend:** Ab 19 Uhr prüft die App die Reisen von morgen einmal und meldet sich nur bei einem Problem.
 - **Rückfrage:**
   - Nach einem unsicheren Umstieg fragt die App „Sitzt du im …?“.
   - Bleibt die Frage unbeantwortet, gilt die Reise mit der Ankunft des frühestmöglichen Zugs als beendet.

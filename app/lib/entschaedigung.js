@@ -1,9 +1,10 @@
 // Fahrgastrechte nach der Reise: wie viel Prozent des Fahrpreises, ohne Preis und ohne Euro-Beträge.
 // Maßgeblich ist die Ankunft am Ziel des Tickets gegenüber dem Fahrplan.
 import {gleicherHalt} from './quellen.js';
-import {minuten, datum} from './zeit.js';
+import {minuten, datum, uhr} from './zeit.js';
 import {istStadt} from './verkehr.js';
 import {letzterZug} from './meile.js';
+import {gebuchtAnkunft} from './gebucht.js';
 import {nurNahverkehr} from './ticket.js';
 
 export const STUFEN = [{ab: 120, prozent: 50}, {ab: 60, prozent: 25}];
@@ -12,9 +13,28 @@ const prozent = (m) => m == null ? 0 : STUFEN.find((s) => m >= s.ab)?.prozent ??
 // Deutschlandticket: 1,50 € je Fall ab 60 min, ausgezahlt ab 4 € Summe.
 export const DTICKET = {jeFall: 1.5, ab: 60, auszahlungAb: 4};
 
+// Wann man mit der gebuchten Fahrt am Ticketziel angekommen wäre: {zeit}, null ohne Angabe. Wer sie nicht verlassen hat: null.
+function gebuchteAnkunft(reise, ticketBisZiel, stadt) {
+	const eintrag = reise.zustand?.gebuchtFahrt;
+	const a = eintrag?.abweichung >= 0 ? gebuchtAnkunft(eintrag) : null;
+	if (!a || a.eigenerWeg) return null;
+	const b = eintrag.bruch;
+	if (!ticketBisZiel) {
+		// Bis zum Bruch zählen die gebuchten Züge, danach das Weiterkommen.
+		const i = eintrag.zuege.findIndex((p) => gleicherHalt(p.nach, reise.ticket.ziel));
+		if (i < 0) return {zeit: null};
+		const da = !b || b.index > i ? eintrag.zuege[i] : a.zeit && eintrag.weiter?.abschnitte.find((p) => gleicherHalt(p.nach, reise.ticket.ziel));
+		return {zeit: da ? da.an : null};
+	}
+	if (a.offen || a.unbestimmt || !a.zeit) return {zeit: null};
+	return {zeit: stadt ? letzterZug(b ? eintrag.weiter.abschnitte : eintrag.zuege)?.an ?? null : a.zeit};
+}
+
 // reise: {start, ziel, abfahrt, ankunft, zielHalt, ticket: {art, start?, ziel?, planAn?}}
 // plan:  der Plan der letzten Runde (die Züge, mit denen man gefahren ist)
 // ankunft: die vermerkte Ankunft am Reiseziel (zustand.ankunft)
+// Wer freiwillig anders fährt, bekommt höchstens die Verspätung ersetzt, die die gebuchte Fahrt gehabt hätte
+// (zustand.gebuchtFahrt). Ist die nicht bekannt, zählt die eigene Ankunft, und der Hinweis sagt es.
 // Ticket „Nur Nahverkehr“ mit Deutschlandticket: ein Fall für die ganze Reise, keine Prozente (nurDticket). Ohne
 // Deutschlandticket ist es ein anderer Fahrschein: Prozente, mit einem Hinweis auf feste Beträge.
 export function entschaedigung({reise, plan, ankunft, dticket = false}) {
@@ -48,7 +68,12 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 			hinweis = 'Gerechnet bis zum Reiseziel, das Ticketziel lag nicht mehr auf dem Weg.';
 		}
 	}
-	const verspMin = minuten(ist, soll);
+	const eigene = minuten(ist, soll);
+	const gebucht = gebuchteAnkunft(reise, ticketBisZiel, Boolean(zug));
+	const gebuchtMin = gebucht?.zeit ? minuten(gebucht.zeit, soll) : null;
+	const verspMin = eigene != null && gebuchtMin != null ? Math.min(eigene, gebuchtMin) : eigene;
+	if (verspMin !== eigene) hinweis = [`Mit der gebuchten Fahrt wärst du um ${uhr(gebucht.zeit)} angekommen. Es zählt höchstens deren Verspätung.`, hinweis].filter(Boolean).join(' ');
+	else if (gebucht && gebuchtMin == null && eigene >= 60) hinweis = ['Gerechnet mit deiner Ankunft. Wann du mit der gebuchten Fahrt angekommen wärst, ist nicht bekannt.', hinweis].filter(Boolean).join(' ');
 	const ticketZuege = plan.filter((p) => nah ? !istStadt(p) : !p.angehaengt);
 	const zielName = ticket.ziel?.name ?? (nah && zug ? zug.nach.name : reise.ziel);
 

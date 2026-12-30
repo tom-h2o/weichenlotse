@@ -537,7 +537,8 @@ test('empfehlung: Halt fehlt später, Weiterfahrt gehört zum früheren Bruch', 
 	assert.equal(lage.plan[1].haltFehlt, true);
 	assert.equal(lage.ankunft.weiter.bahnhof.name, 'Bahnhof B');
 	const e = empfehlung(lage);
-	assert.equal(e.text, `In Bahnhof B zum ICE 5 gehen. Ist er weg: RB 9 um ${uhr(z(100))}.`);
+	// RB 9 ersetzt den gebuchten ICE 5: Beim Sparpreis ist er frei, sobald der Anschluss verpasst ist.
+	assert.equal(e.text, `In Bahnhof B zum ICE 5 gehen. Ist er weg: RB 9 um ${uhr(z(100))}, nach verpasstem Anschluss frei.`);
 	assert.equal(e.anlass, 'nicht_erreichbar');
 });
 

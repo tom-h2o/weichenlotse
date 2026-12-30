@@ -6,7 +6,7 @@
 // sie mit eigener, kürzerer Frist (seitenQuelle).
 import {cache, Suspense} from 'react';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, letzteLagen} from '../../../../lib/speicher.js';
+import {reiseLaden, letzteLagen, hatDeutschlandticket} from '../../../../lib/speicher.js';
 import {mitBus} from '../../../../lib/meile.js';
 import {sichtbareLage} from '../../../../lib/lage.js';
 import {zugEingabe} from '../../../../lib/rueckfrage.js';
@@ -93,7 +93,7 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 				{v.abschnitte.map((a, k) => <span key={k}>{k > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /> <strong>{a.zug}</strong></span>)}{z.fuss}
 			</div>
 			<div className="leise">{z.umstiege}</div>
-			{z.grund && <div className="leise">{z.grund}</div>}
+			{z.grund && <div className={e.ersetzt ? 'knapp-text' : 'leise'}>{z.grund}</div>}
 			<Knopf className={z.knopf.zweit ? 'breit zweit' : 'breit'} warten={woandersSeite.wirdUebernommen}>{z.knopf.text}</Knopf>
 		</Formular>
 	);
@@ -103,10 +103,10 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 // Kennung passen. Erlaubte zuerst, darunter die nur ohne Zugbindung.
 // Ohne eigene Suspense-Grenze: Der Knopf „Verbindungen zeigen“ wartet so, bis die Liste da ist (siehe suche.js).
 async function BahnhofListe({id, reise, lage, halt}) {
-	const liste = await live(() => bahnhofSuche(seitenQuelle(reise), halt, Date.now()), null);
+	const [liste, dticket] = await Promise.all([live(() => bahnhofSuche(seitenQuelle(reise), halt, Date.now()), null), hatDeutschlandticket(reise.person)]);
 	if (!liste) return <p className="karte fehler">{await fehlerText()}</p>;
 	if (!liste.length) return <p className="karte leise">{woandersSeite.keineVerbindung}</p>;
-	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage) : null);
+	const {erlaubt, gesperrt} = bahnhofZeilen(liste, lage ? erlaubtFuer(reise, lage, dticket) : null);
 	const ziel = reise.zielHalt?.name ?? reise.ziel;
 	const karte = ({v, i, e}) => <Verbindung key={verbindungKennung(v)} id={id} v={v} i={i} halt={halt} e={e} lage={lage} ziel={ziel} />;
 	return (
@@ -114,7 +114,7 @@ async function BahnhofListe({id, reise, lage, halt}) {
 			{erlaubt.map(karte)}
 			{gesperrt.length > 0 && (
 				<section>
-					<h3>{gesperrtTitel(reise.ticket)}</h3>
+					<h3>{gesperrtTitel(reise.ticket, gesperrt.map(({e}) => e.vermerk))}</h3>
 					{gesperrt.map(karte)}
 				</section>
 			)}

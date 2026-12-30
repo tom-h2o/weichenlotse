@@ -26,7 +26,7 @@ export default async function Zugang() {
 
 			<h2>Benachrichtigungen</h2>
 			<div className="karte">
-				<p>Die App meldet sich, wenn ein Zug ausfällt, ein Anschluss kippt, die Zugbindung fällt oder kurz davor steht, und wenn eine erlaubte Verbindung mindestens 15 Minuten früher ankommt.</p>
+				<p>Die App meldet sich, wenn ein Zug ausfällt, ein Anschluss kippt, die Zugbindung fällt oder kurz davor steht, und wenn eine erlaubte Verbindung mindestens 15 Minuten früher ankommt. Am Abend vorher meldet sie sich nur, wenn schon ein Problem bekannt ist.</p>
 				<Benachrichtigungen />
 			</div>
 

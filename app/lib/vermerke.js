@@ -21,6 +21,7 @@ const ART = {
 	geaendert: (d) => `${d?.seite === 'davor' ? 'Vorn' : 'Hinten'} geändert${zuege(d)}`,
 	entfernt: (d) => `Angehängtes Stück ${d?.seite === 'davor' ? 'vorn' : 'hinten'} entfernt`,
 	'letzte-meile-weg': (d) => `Nur noch bis ${d.bahnhof} geplant`,
+	vorabend: (d) => `Am Vorabend gemeldet: ${(d.texte ?? []).join('; ')}${d.geraete === 0 ? ' (Push nicht zugestellt)' : ''}`,
 	// geraete: auf wie vielen Geräten sie ankam. Bei 0 war keines angemeldet, oder der Versand scheiterte.
 	gemeldet: (d) => d?.geraete === 0 ? 'Push-Meldung nicht zugestellt' : 'Push-Meldung verschickt',
 };

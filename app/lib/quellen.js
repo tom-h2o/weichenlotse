@@ -216,7 +216,8 @@ export async function haltSuchen(name, signal) {
 	const halte = roh.filter((t) => t.type === 'STOP');
 	const bahn = halte.filter((t) => (t.modes || []).some((m) => /RAIL|SUBURBAN/.test(m)));
 	const t = bahn.find((x) => glatt(x.name) === glatt(name)) ?? halte.find((x) => glatt(x.name) === glatt(name)) ?? bahn[0] ?? halte[0];
-	return t ? {id: t.id, name: t.name, ort: `${t.lat},${t.lon}`} : null;
+	// land: Bei internationalen Tickets fällt die Zugbindung später (zugbindungAb in ticket.js).
+	return t ? {id: t.id, name: t.name, ort: `${t.lat},${t.lon}`, ...(t.country ? {land: t.country} : {})} : null;
 }
 
 // Vorschläge beim Tippen eines Bahnhofs oder einer Haltestelle: bis zu sechs Treffer, Bahnhöfe mit Zügen zuerst, Halte

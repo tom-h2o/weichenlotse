@@ -9,6 +9,7 @@ import {Einstiege, Angehaengt} from './anhaengen/einstiege.js';
 import {runde} from '../../../lib/runde.js';
 import {fuerDichBeendet} from '../../../lib/gebucht.js';
 import {sichtbareLage, BEOBACHTUNG_VORLAUF_MS, nachAusstieg} from '../../../lib/lage.js';
+import {vorabendGilt} from '../../../lib/vorabend.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {artText, istStadt, satz, woerter} from '../../../lib/verkehr.js';
@@ -127,7 +128,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 				{o.dankVerspaetungMin != null && <div className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</div>}
 				<div className="leise">{details}</div>
 				{auch.map((x) => <div key={x.id}>{x.text}</div>)}
-				{o.erlaubt && grund && <div className="leise">{grund}</div>}
+				{o.erlaubt && grund && <div className={o.ersetzt ? 'knapp-text' : 'leise'}>{grund}</div>}
 			</summary>
 			<p className="eigen">{eigen}</p>
 			{o.abschnitte.map((a, i) => {
@@ -167,7 +168,7 @@ function Liste({optionen, reiseId, lage, jetzt, leer = null}) {
 			{leer && <p className="karte leise">{leer}</p>}
 			{gesperrt.length > 0 && (
 				<section>
-					<h3>{gesperrtTitel(lage.ticket)}</h3>
+					<h3>{gesperrtTitel(lage.ticket, gesperrt.map((o) => o.vermerk))}</h3>
 					{gesperrt.map(karte)}
 				</section>
 			)}
@@ -279,12 +280,19 @@ export default async function Reise({params, searchParams}) {
 	const kopf = <Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />;
 
 	if (!lage) {
+		const vorabend = vorabendGilt(reise);
 		return (
 			<>
 				<Ziehen id={id} />
 				{kopf}
 				<p className="leise">{tag(reise.abfahrt)}</p>
 				<div className="karte"><strong>Die Beobachtung beginnt um {uhr(new Date(beginn))}</strong>, zwei Stunden vor der Abfahrt.</div>
+				{vorabend.length > 0 && (
+					<div className="karte warnung" role="status">
+						{vorabend.map((p) => <div key={`${p.art}@${p.planAb}`}><strong>{p.text}.</strong></div>)}
+						<div className="leise">Stand {tag(reise.zustand.vorabend.zeit)}, {uhr(reise.zustand.vorabend.zeit)}. Andere Verbindungen zeigt der DB Navigator schon jetzt, diese App sucht sie ab {uhr(new Date(beginn))}.</div>
+					</div>
+				)}
 				{fehler && <p className="karte fehler">Die Daten ließen sich gerade nicht laden: {fehler}</p>}
 				<h2>Plan</h2>
 				<div className="karte">

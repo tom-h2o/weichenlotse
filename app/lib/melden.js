@@ -4,6 +4,7 @@
 import {kopf, empfehlung, ticketZustand, stufeVon, schnellsteAlternative} from './deutung.js';
 import {PRUEFEN_TEXT, PRUEFEN_PUSH} from './lage.js';
 import {istStadt, woerter} from './verkehr.js';
+import {meileAb} from './meile.js';
 
 // Ein Bus (Straßenbahn, U-Bahn) ist eine Meldung nur wert, wenn man mit der nächsten Möglichkeit mindestens so viel
 // später ankommt als geplant, wenn auch sie gefährdet ist (der letzte Bus, gerade noch zu schaffen) oder wenn keine mehr
@@ -42,7 +43,7 @@ export function meldungen(lage, gemeldet = []) {
 
 	const aktuell = lage.aktuell ?? 0;
 	// Zählen die Busse nicht, sprechen Titel und Text nur von den Zügen davor.
-	const iMeile = mitBussen ? -1 : plan.findIndex(istStadt);
+	const iMeile = mitBussen ? -1 : meileAb(plan);
 	const verpassterZug = lage.verpasst && plan[plan.findIndex((p) => p.umstieg?.bahnhof?.name === lage.verpasst.bahnhof) + 1];
 	const gezeigt = iMeile > aktuell ? {...lage, plan: plan.slice(0, iMeile), verpasst: still(verpassterZug) ? null : lage.verpasst} : lage;
 	const rat = empfehlung({...gezeigt, frage: null});

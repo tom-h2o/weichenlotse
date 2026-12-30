@@ -1,6 +1,6 @@
 import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
-import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
+import {reiseLaden, hatDeutschlandticket, letzteTicketart} from '../../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
 import {ersterFernzug} from '../../../../lib/ticket.js';
 import {gebuchteZuege} from '../../../../lib/anlegen.js';
@@ -18,10 +18,11 @@ export default async function Ticket({params}) {
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
-	const dticket = await hatDeutschlandticket(person);
 	const fernzug = ersterFernzug(reise);
-	// Vorschlag für eine neue Reise ohne Fernzug: mit Deutschland-Ticket gleich „Nur Nahverkehr“.
-	const art = !fernzug && reise.status === 'entwurf' && dticket ? 'nahverkehr' : reise.ticket.art;
+	const neu = reise.status === 'entwurf';
+	const [dticket, letzte] = await Promise.all([hatDeutschlandticket(person), neu ? letzteTicketart(person, {fern: Boolean(fernzug)}) : null]);
+	// Vorschlag für eine neue Reise: ohne Fernzug mit Deutschland-Ticket „Nur Nahverkehr“, sonst die Wahl vom letzten Mal.
+	const art = !fernzug && neu && dticket ? 'nahverkehr' : letzte ?? reise.ticket.art;
 	return (
 		<>
 			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
@@ -31,7 +32,7 @@ export default async function Ticket({params}) {
 			<Formular action={ticketAktion.bind(null, id)}>
 				<h2>Ticketart</h2>
 				<div className="karte">
-					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={art === 'sparpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">Zugbindung nur für Fernzüge, Regionalzüge frei wählbar</span></span></label>
+					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={art === 'sparpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">Zugbindung für Fernzüge, Regionalzüge davor und danach frei wählbar</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
 					<label className="wahl"><input type="radio" name="art" value="nahverkehr" defaultChecked={art === 'nahverkehr'} disabled={Boolean(fernzug)} /><span><strong>Nur Nahverkehr</strong><br /><span className="leise">{fernzug
 						? `geht hier nicht: ${fernzug.zug} ist ein Fernzug`
@@ -40,7 +41,7 @@ export default async function Ticket({params}) {
 				{/* Bei „Nur Nahverkehr“ blendet das Stylesheet die Auswahl aus: Das Ticket gilt für alle Züge. */}
 				<div className="ticketzuege">
 					<h2>Welche Züge stehen auf dem Ticket?</h2>
-					<p className="leise einzug">Regionalzüge darfst du damit frei wählen, auch beim Sparpreis. Nimm den Haken nur weg, wo du ein anderes Ticket hast.</p>
+					<p className="leise einzug">Regionalzüge{fernzug ? ' vor und nach dem Fernzug' : ''} darfst du damit frei wählen, auch beim Sparpreis. Nimm den Haken nur weg, wo du ein anderes Ticket hast.</p>
 					<div className="karte">
 						{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
 							<div className="wahl" key={i}>

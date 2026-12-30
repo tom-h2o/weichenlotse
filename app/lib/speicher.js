@@ -114,6 +114,16 @@ const AKTIV = `status = 'bereit'
 		and abfahrt - interval '2 hours' <= $1 and ${SCHLUSS} >= $1`;
 export const aktiveReisen = async (jetzt = new Date()) => (await q(
 	`select * from reisen where ${AKTIV} order by abfahrt`, [iso(jetzt)])).map(reise);
+// Reisen von morgen, die am Vorabend noch zu prüfen sind: ab 19 Uhr deutscher Zeit, bevor die Beobachtung beginnt.
+export const VORABEND_AB_STUNDE = 19;
+export const vorabendReisen = async (jetzt = new Date()) => (await q(
+	`select * from reisen where status = 'bereit' and abfahrt - interval '2 hours' > $1::timestamptz
+		and extract(hour from $1::timestamptz at time zone 'Europe/Berlin') >= $2::int
+		and (abfahrt at time zone 'Europe/Berlin')::date = ($1::timestamptz at time zone 'Europe/Berlin')::date + 1
+		and coalesce(zustand->'vorabend'->>'fertig', 'false') <> 'true' order by abfahrt`, [iso(jetzt), VORABEND_AB_STUNDE])).map(reise);
+// Der Vermerk der Prüfung, ohne den übrigen Zustand anzufassen und ohne neue Fassung.
+export const vorabendMerken = (id, vermerk) => q(
+	`update reisen set zustand = zustand || jsonb_build_object('vorabend', $2::jsonb) where id = $1`, [id, JSON.stringify(vermerk)]);
 // Reisen, die ohne Ankunft offen blieben, etwa weil der letzte Zug ausfiel und keine Alternative gewählt wurde.
 export const verwaisteReisen = async (jetzt = new Date()) => (await q(
 	`select * from reisen where status = 'bereit' and ${SCHLUSS} < $1`, [iso(jetzt)])).map(reise);
@@ -310,7 +320,12 @@ export const einstellungSchreiben = (name, wert) => q(
 	`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do update set wert = excluded.wert`, [name, wert]);
 export const einstellungLoeschen = (name) => q(`delete from einstellungen where name = $1`, [name]);
 export const einstellungSetzen = (name, wert) => q(`insert into einstellungen (name, wert) values ($1, $2) on conflict (name) do nothing`, [name, wert]);
-// Deutschland-Ticket je Person: setzt nur den Anfangswert der Suche beim Anhängen.
+// Die Ticketart der letzten Reise, die beobachtet wurde: der Vorschlag für die nächste. Mit Fernzug nie „Nur Nahverkehr“.
+export const letzteTicketart = async (person, {fern = false} = {}) => (await q(
+	`select daten->'ticket'->>'art' as art from reisen where person = $1 and status <> 'entwurf'
+		and ($2::boolean is false or daten->'ticket'->>'art' <> 'nahverkehr') order by angelegt desc limit 1`, [person, fern]))[0]?.art ?? null;
+// Deutschland-Ticket je Person: der Anfangswert der Suche beim Anhängen und der Ticketart ohne Fernzug,
+// die Fälle im Rückblick, und ein Regionalzug anstelle des gebuchten Fernzugs ist frei.
 const dticket = (person) => `dticket:${String(person).trim().toLowerCase()}`;
 export const hatDeutschlandticket = async (person) => (await einstellung(dticket(person))) === '1';
 export const deutschlandticketSetzen = (person, an) => an ? einstellungSchreiben(dticket(person), '1') : einstellungLoeschen(dticket(person));

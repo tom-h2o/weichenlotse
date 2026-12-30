@@ -6,6 +6,13 @@ const ART_NAME = {bus: 'Bus', tram: 'Straßenbahn', ubahn: 'U-Bahn'};
 export const STADT_MODES = 'BUS,TRAM,SUBWAY';
 
 export const artAus = (mode) => ART_AUS_MODE[mode] ?? null;
+// Die Art aus einem Namen, wie ihn der DB Navigator schreibt: „Bus 66“, „STR 4“, „U 6“. Ein Zug: null.
+export function artAusName(zug) {
+	const name = String(zug ?? '').trim();
+	if (/^(?!flix)\S*bus(?![a-zäöüß])/i.test(name)) return 'bus';
+	if (/^(str|tram|straßenbahn)(?![a-zäöüß])/i.test(name)) return 'tram';
+	return /^(u-bahn|u\s*\d)/i.test(name) ? 'ubahn' : null;
+}
 export const istStadt = (a) => Boolean(a?.art);
 
 // Der Name mit der Art davor: „Bus 932“, „Straßenbahn 4“, „U6“ (eine U-Bahn-Linie ohne U: „U-Bahn 4“).

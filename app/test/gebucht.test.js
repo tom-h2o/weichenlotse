@@ -179,9 +179,9 @@ test('Zug fährt, hält nicht am Ausstieg: bruch ab ersatz (letzter bedienter Ha
 	assert.equal(e.zuege[1].haltFehlt, true);
 	assert.deepEqual(e.bruch, {index: 1, art: 'ausfall', bahnhof: {id: B.id, name: B.name}, ab: T(15, 43), offen: false});
 	assert.equal(inStuttgart(0, um(15, 20), {re4}).bruch.offen, true);
-	// Endet der Zug unterwegs (Ausstieg fällt aus), gilt derselbe letzte bediente Halt.
+	// Endet der Zug unterwegs (Ausstieg fällt aus), gilt derselbe letzte bediente Halt: Der Zug fährt, hält dort aber nicht.
 	const endet = inStuttgart(0, um(15, 50), {re4: laufRe4(3, {ziel: {ausfall: true}})});
-	assert.equal(endet.zuege[1].haltFehlt, false);
+	assert.equal(endet.zuege[1].haltFehlt, true);
 	assert.deepEqual(endet.zuege[1].ersatz, {id: B.id, name: B.name, an: T(15, 43)});
 	assert.deepEqual(endet.bruch.bahnhof, {id: B.id, name: B.name});
 	assert.equal(endet.bruch.ab, T(15, 43));

@@ -1,9 +1,12 @@
 // Wird alle 5 Minuten vom Zeitgeber aufgerufen und rechnet für jede aktive Reise eine Runde.
-// Ohne aktive Reise passiert nichts, und es wird keine Quelle abgefragt.
+// Am Vorabend prüft er die Reisen von morgen einmal (vorabend.js).
+// Ohne aktive Reise und ohne Reise von morgen passiert nichts, und es wird keine Quelle abgefragt.
 import {after} from 'next/server';
-import {aktiveReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben, rohdatenAufraeumen} from '../../../lib/speicher.js';
+import {aktiveReisen, vorabendReisen, verwaisteReisen, reiseBeenden, vermerken, einstellungSchreiben, rohdatenAufraeumen} from '../../../lib/speicher.js';
 import {runde} from '../../../lib/runde.js';
 import {alleRechnen} from '../../../lib/takt.js';
+import {vorabendPruefen} from '../../../lib/vorabend.js';
+import {BEOBACHTUNG_VORLAUF_MS} from '../../../lib/lage.js';
 import {istZeitgeber} from '../../../lib/zugang.js';
 
 export const dynamic = 'force-dynamic';
@@ -21,14 +24,16 @@ async function takt() {
 		const n = await rohdatenAufraeumen().catch((e) => { console.error('Aufräumen fehlgeschlagen', e); return 0; });
 		if (n) console.log(`aufgeräumt: Rohdaten von ${n} Runde(n)`);
 	});
-	const reisen = await aktiveReisen();
-	console.log(`takt: ${reisen.length} aktive Reise(n)`);
-	if (!reisen.length) return Response.json({aktiv: 0});
+	const [reisen, morgen] = await Promise.all([aktiveReisen(), vorabendReisen()]);
+	console.log(`takt: ${reisen.length} aktive Reise(n)${morgen.length ? `, ${morgen.length} am Vorabend` : ''}`);
+	if (!reisen.length && !morgen.length) return Response.json({aktiv: 0});
 	// Der Zeitgeber wartet nur kurz auf eine Antwort; die Runden laufen danach zu Ende.
 	after(async () => {
 		// Nur der Takt sucht an der Bruchstelle der gebuchten Fahrt: Sie liegt in der Vergangenheit, und Runden von Hand
 		// bleiben so in ihrer Zeit.
 		await alleRechnen(reisen, (reise) => runde(reise, {gebuchtSuchen: true}));
+		// Danach: Laufende Reisen gehen vor.
+		await alleRechnen(morgen, (reise) => vorabendPruefen(reise, {beginn: new Date(new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS)}));
 	});
 	return Response.json({aktiv: reisen.length}, {status: 202});
 }

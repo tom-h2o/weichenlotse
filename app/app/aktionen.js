@@ -6,7 +6,7 @@ import {revalidatePath} from 'next/cache';
 import {mitZugang, verlangtAktion, verlangtAdminAktion, kurzbefehlCode} from '../lib/zugang.js';
 import {
 	reiseLaden, reiseAendern, reiseLoeschen, letzteLagen, vermerken, antwortSetzen, antwortLoeschen, handschalterSetzen, vonHandBelegen,
-	aboAnlegen, aboLoeschen, deutschlandticketSetzen, einstellungSchreiben, einstellungLoeschen, zugaengeLoeschen,
+	aboAnlegen, aboLoeschen, deutschlandticketSetzen, hatDeutschlandticket, einstellungSchreiben, einstellungLoeschen, zugaengeLoeschen,
 } from '../lib/speicher.js';
 import * as push from '../lib/push.js';
 import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
@@ -221,7 +221,7 @@ async function korrekturReise(id) {
 
 // Die neuen Abschnitte ab einer Fahrt, mit dem Vermerk. Lässt sich nichts bauen: 'kein'.
 async function mitFahrt(quelle, reise, lage, fahrt, halt, lauf) {
-	const neue = await weiterMitFahrt(quelle, {fahrt, halt, lauf, erlaubt: erlaubtFuer(reise, lage)});
+	const neue = await weiterMitFahrt(quelle, {fahrt, halt, lauf, erlaubt: erlaubtFuer(reise, lage, await hatDeutschlandticket(reise.person))});
 	if (!neue?.length) return 'kein';
 	return {neue, vermerk: {art: 'zug', zug: neue[0].zug, halt: neue[0].von.name}};
 }

@@ -39,7 +39,7 @@ function Entschaedigung({e}) {
 					: t.prozent > 0
 						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
 						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
-				{!e.nurDticket && t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
+				{!e.nurDticket && t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.{t.prozent > 0 && ' Unter 4 € zahlt die Bahn nichts aus.'}</div>}
 				{!e.nurDticket && t.hinweis && <div className="leise">{t.hinweis}</div>}
 				{e.dticket.map((d, k) => (
 					<div key={k} className="dticket-fall">

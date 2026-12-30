@@ -9,7 +9,7 @@ import {fahrtFinden} from './anlegen.js';
 import {istStadt} from './verkehr.js';
 import {mitFuss} from './zeit.js';
 import {mitBus, uebergabe, meileErlaubt, suchOrt, ankunftAmZiel} from './meile.js';
-import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenFrei, TAGESBUDGET, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
+import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenFrei, TAGESBUDGET, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN, hatDeutschlandticket} from './speicher.js';
 import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
 import {nurNahverkehr} from './ticket.js';
 
@@ -68,7 +68,7 @@ function schranke(n) {
 }
 const tafelSchranke = schranke(TAFELN_GLEICHZEITIG);
 
-async function tafelHolen(art, ort, ab) {
+export async function tafelHolen(art, ort, ab) {
 	const r = await tafelSchranke(() => messen((signal) => tafel(art, ort, ab, signal)));
 	if (r.status !== 429) return r;
 	await new Promise((weiter) => setTimeout(weiter, NOCHMAL_NACH_MS));
@@ -202,7 +202,11 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 		if (r.ok) return {...r.daten, zeit: new Date().toISOString()};
 		if (r.status === 404) veraltet.push(i);
 		// Fehlt der Zuglauf in dieser Runde, bleibt ein bekannter Ausfall ein Ausfall: Sonst käme der Zug laut Fahrplan an.
-		return ausgefallen[ausfallSchluessel(a)] ? {halte: [], ausfall: true, echtzeit: false} : null;
+		// Ebenso ein gestrichener Ausstieg: Der Zug fährt, hält dort aber nicht (davor: der letzte Halt, an dem man aussteigen kann).
+		const war = ausgefallen[ausfallSchluessel(a)];
+		if (war?.davor) return {echtzeit: false, halte: [{...a.von, planAb: a.planAb, ab: a.planAb},
+			{id: war.davor.id, name: war.davor.name, planAn: war.davor.an, an: war.davor.an}, {...a.nach, planAn: a.planAn, an: a.planAn, ausfall: true}]};
+		return war ? {halte: [], ausfall: true, echtzeit: false} : null;
 	}));
 
 	// Ein neuer Fahrplanstand bei Transitous gibt Fahrten neue IDs (ICE 1173, 24.12.2026). Mit der alten gäbe es keinen
@@ -291,6 +295,9 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 			if (a.tripId) zustand.haltFehlt[a.tripId] = true;
 			ablegenAn({fehlt: true});
 		}
+		// Nur der Ausstieg ist gestrichen: Die Bahn zeigt den Zug anderswo noch, oder er war schon unterwegs.
+		if (rAn?.treffer?.ausfall && (faehrt(abfahrt) || rZw.some((r) => faehrt(r?.treffer))
+			|| (ab + versp < jetzt && a.tripId && (gemerkt[a.tripId] != null || ausgefallen[ausfallSchluessel(a)]?.davor)))) ablegenAn({...rAn.treffer, faehrt: true});
 		return versp;
 	};
 	if (hatBahnZugang()) {
@@ -307,7 +314,7 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	reise.abschnitte.forEach((a, i) => {
 		const war = a.tripId ? ausgefallen[ausfallSchluessel(a)] : null;
 		if (war?.ab) abfahrten[i] ??= {ausfall: true};
-		if (war?.an) ankuenfte[i] ??= {ausfall: true};
+		if (war?.an) ankuenfte[i] ??= {ausfall: true, ...(war.davor ? {faehrt: true} : {})};
 	});
 	const laeufe = bahnEinarbeiten(reise.abschnitte, zuglaeufe, {abfahrten, ankuenfte, zwischen});
 	zustand.bahnVersp = {};
@@ -404,10 +411,10 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 
 	// Das Protokoll nur, wenn eine Antwort „nein“ auch „Anderer Zug …“ gewesen sein kann.
 	const mitNein = Object.values(zustand.antworten ?? {}).includes('nein');
-	const [verlauf, [letzte], protokoll] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1),
-		mitNein ? protokollVon(reise.id) : []]);
+	const [verlauf, [letzte], protokoll, dticket] = await Promise.all([verspaetungenSeit(reise.id, jetzt - TENDENZ_FENSTER_MS), letzteLagen(reise.id, 1),
+		mitNein ? protokollVon(reise.id) : [], hatDeutschlandticket(reise.person)]);
 	const vorher = letzte?.lage ?? null;
-	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn: ankuenfte, verlauf, jetzt});
+	const lage = berechne({reise: {...reise, zustand}, laeufe, suchen: suchenFuerLage, bahn: ankuenfte, verlauf, dticket, jetzt});
 	// Es war zu suchen, aber das Tageskontingent ist aufgebraucht: Die Alternativen können alt sein oder fehlen.
 	lage.suchpause = dran.length > 0 && budget <= 0 && gesucht.length < dran.length;
 	lage.gebucht = laeufeGebucht ? gebuchtLage(reise, laeufeGebucht, lage.plan, jetzt) : null;
@@ -429,7 +436,9 @@ export async function runde(reise, {jetzt = Date.now(), alleOrte = false, gebuch
 	zustand.freigabe = lage.freigabe;
 	zustand.ausgefallen = {};
 	lage.plan.forEach((p, i) => {
-		if (p.tripId && p.ausfall && !p.haltFehlt) zustand.ausgefallen[ausfallSchluessel(p)] = {ab: Boolean(abfahrten[i]?.ausfall), an: Boolean(ankuenfte[i]?.ausfall)};
+		if (p.tripId && p.ausfall && (!p.haltFehlt || p.gestrichen)) zustand.ausgefallen[ausfallSchluessel(p)] = {
+			ab: Boolean(abfahrten[i]?.ausfall), an: Boolean(ankuenfte[i]?.ausfall), ...(p.gestrichen ? {davor: p.ersatz} : {}),
+		};
 	});
 
 	// In welchen Zügen man saß: Fällt einer erst unterwegs aus, steht man nicht mehr am Einstieg.
