@@ -97,7 +97,53 @@ test('Ist der Umstieg mit der Abweichung vorbei, bekommt die Weiche ihre eigene 
 
 test('Ohne Umstieg vor dem abweichenden Zug (Ich bin woanders) steht die Weiche in eigener Zeile', () => {
 	const zeilen = bauen(mitZug(lageVon('gewaehlt_gerissen'), 0, {umstieg: null}), 'gewaehlt_gerissen');
-	assert.equal(folgeVon(zeilen), 'start zug weiche zug ziel');
+	assert.equal(folgeVon(zeilen), 'start zug weiche ab zug ziel');
+});
+
+test('Nach „Ich bin woanders“ steht, wann und wo der nächste Zug abfährt', () => {
+	const zeilen = bau('woanders');
+	assert.equal(folgeVon(zeilen), 'start zug weiche ab zug umstieg zug umstieg zug ziel');
+	const [ab] = nur(zeilen, 'ab'), re77 = lageVon('woanders').plan[1];
+	assert.deepEqual([ab.zeit, ab.ort, ab.gleis, ab.halt, ab.spur, ab.blass], [uhr(z(100)), 'Hamburg-Altona', re77.gleisAb, {i: 1, j: 0}, 1, false]);
+	assert.ok(re77.gleisAb);
+	assert.equal(nur(bau('drei_umstiege'), 'ab').length, 0, 'sonst nennt der Umstieg die Abfahrt');
+});
+
+test('Zwei eigene Weichen: Jede Zeile bleibt unterscheidbar', () => {
+	const l = lageVon('woanders');
+	const zeilen = bauen({...l, aktuell: 2, plan: l.plan.map((p, i) => ({...p, status: i < 2 ? 'fertig' : i === 2 ? 'läuft' : 'kommt'}))}, 'woanders');
+	assert.equal(nur(zeilen, 'weiche').length, 2);
+	for (const s of [zeilen, ...ZUSTAENDE.filter((x) => x.lage).map((x) => bau(x.name))]) assert.equal(new Set(s.map((zeile) => `${zeile.art} ${zeile.i ?? ''}`)).size, s.length);
+});
+
+test('Der Ausweg steht am Umstieg, von dem der Satz spricht', () => {
+	const [hamburg, berlin, leipzig] = nur(bau('zwei_gefaehrdet'), 'umstieg');
+	assert.equal(hamburg.ausweg, null, 'Der ICE 71 fährt nicht in Hamburg ab');
+	assert.equal(berlin.ausweg.titel, 'Falls es nicht klappt');
+	assert.deepEqual(berlin.ausweg.verbindungen.map((v) => [v.o.ausstieg.name, v.zeile.titel.split(' um ')[0]]), [['Berlin Hbf', 'ICE 71'], ['Berlin Hbf', 'RE 72']]);
+	assert.deepEqual([hamburg.groesse, berlin.groesse, leipzig.groesse], ['gross', 'gross', 'kompakt']);
+});
+
+test('Gerissen, und die Frage nach der Weiterfahrt ist offen: Der verpasste Zug ist nicht mehr im Plan', () => {
+	const zeilen = bau('weiter_frage'), [ice1, re2] = nur(zeilen, 'zug');
+	assert.deepEqual([ice1.vermerk, re2.vermerk], [null, 'nicht mehr im Plan']);
+	const ziel = zeilen.at(-1);
+	assert.equal(ziel.davor, 'frühestens');
+	assert.deepEqual([ziel.gleis, ziel.halt, ziel.fuss], [null, null, null], 'Die Zeit gehört zu einem anderen Zug als Gleis und Halt des RE 2');
+	// Nur errechnet gerissen: Die Züge sind noch im Plan, die Zeit am Ziel gehört trotzdem zur Weiterfahrt.
+	const spaeter = bauen({...lageVon('spaeterer_riss'), frage: {art: 'umstieg', zug: 'ICE 5', text: '?'}}, 'spaeterer_riss');
+	assert.ok(nur(spaeter, 'zug').every((zeile) => zeile.vermerk === null));
+	assert.deepEqual([spaeter.at(-1).gleis, spaeter.at(-1).halt], [null, null]);
+	assert.ok(bau('rueckfrage').at(-1).gleis, 'Hält der Plan noch, bleibt sein Gleis stehen');
+});
+
+test('Schild ohne Liniennummer: die Art, nie die falsche', () => {
+	const schild = (zug, art = 'bus') => nur(bauen(mitZug(lageVon('bus'), 1, {zug, art}), 'bus'), 'umstieg')[0].ab.tafel;
+	assert.deepEqual(schild('Bus 932'), {oben: 'Bus', unten: '932'});
+	assert.deepEqual(schild('Bus'), {oben: 'Bus', unten: '–'});
+	assert.deepEqual(schild('SEV-Bus'), {oben: 'Bus', unten: 'SEV'});
+	assert.deepEqual(schild('Straßenbahn', 'tram'), {oben: 'Straßenbahn', unten: '–'});
+	assert.deepEqual(schild('U6', 'ubahn'), {oben: 'U-Bahn', unten: 'U6'});
 });
 
 test('Regionalzug statt gebuchtem Fernzug: Das Gleis dorthin bleibt blass', () => {
@@ -137,6 +183,7 @@ test('Umstieg: beide Gleise, Zeiten und das Halt-Blatt dahinter', () => {
 test('„Sonst“ nur am nächsten Umstieg und nur, wenn es dort weitergeht', () => {
 	assert.equal(nur(bau('knapp'), 'umstieg')[0].sonst, `Sonst RE 4 um ${uhr(z(165))}, an ${uhr(z(210))}`);
 	assert.equal(nur(bau('gefaehrdet'), 'umstieg')[0].sonst, null);
+	assert.equal(nur(bau('knapp'), 'umstieg')[0].sonstZiel, 't4@Stuttgart Hbf', 'Antippen führt zu genau dieser Verbindung');
 	const l = lageVon('drei_umstiege');
 	const sonst = {...lageVon('knapp').sonst, bahnhof: l.plan[0].nach};
 	assert.deepEqual(nur(bauen({...l, sonst}, 'drei_umstiege'), 'umstieg').map((u) => Boolean(u.sonst)), [true, false, false]);

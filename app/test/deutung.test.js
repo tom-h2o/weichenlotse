@@ -5,7 +5,7 @@ import {uhr, ortszeit} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
 	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
 	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel,
-	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
+	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {fortschritt} from '../lib/halt.js';
 import {woerter} from '../lib/verkehr.js';
 import {ZUSTAENDE, zustand} from './zustaende.js';
@@ -624,6 +624,7 @@ test('suchpauseText: von wann die Alternativen sind und ab wann wieder gesucht w
 	assert.match(t, /Ab 0 Uhr wird wieder gesucht/);
 	assert.ok(suchpauseText({suchpause: true, alternativen: [o(10)]}).includes(`von ${uhr(z(10))} Uhr`));
 	assert.match(suchpauseText({suchpause: true, alternativen: [], weitere: []}), /Ab 0 Uhr/);
+	assert.doesNotMatch(t, /unten/, 'sie können auch oben am Umstieg stehen');
 });
 
 // Verpasst in C: nur noch der RE 4 fährt weiter.
@@ -847,9 +848,10 @@ test('ZUG_FEHLT_TEXT: Eingabe getrimmt und auf 20 Zeichen gekürzt, mit oder ohn
 });
 
 test('zugFehltZeile: nur mit nicht leerer Eingabe, Bahnhof aus dem verpassten Anschluss', () => {
-	const lage = {verpasst: {bahnhof: 'Bahnhof C'}};
+	const lage = {verpasst: {bahnhof: 'Bahnhof C'}, alternativen: [{id: 'x'}]};
 	assert.equal(zugFehltZeile(lage, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung ab Bahnhof C. Wähle unten.');
-	assert.equal(zugFehltZeile({verpasst: null}, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung. Wähle unten.');
+	assert.equal(zugFehltZeile({verpasst: null, weitere: [{id: 'x'}]}, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung. Wähle unten.');
+	assert.equal(zugFehltZeile({...lage, alternativen: []}, 'RE 7'), 'RE 7 fährt in keiner gefundenen Verbindung ab Bahnhof C.', 'nichts zu wählen');
 	for (const z of [undefined, null, '', '   ', ['RE 7', 'RE 8']]) assert.equal(zugFehltZeile(lage, z), null, String(z));
 });
 
@@ -1456,13 +1458,23 @@ test('verbindungZeile: vorgeschlagen, gesperrt, ersetzt', () => {
 	assert.match(verbindungZeile({...ohneGleis, pufferFussMin: 4}, l).unter, /^sicher, \d+ min, dazu 4 min zu Fuß$/);
 });
 
+test('sonstZiel: die Zeile in der Liste, in der die Verbindung steht', () => {
+	const l = lageVon('knapp');
+	assert.equal(sonstZiel(l), 't4@Stuttgart Hbf');
+	const re4 = l.weitere[0];
+	assert.equal(sonstZiel({...l, weitere: [{...re4, id: 'davor', auch: [re4]}]}), 'davor', 'steht sie nur als anderer Bahnhof dabei, die Zeile dazu');
+	assert.equal(sonstZiel({...l, alternativen: [], weitere: []}), null);
+	assert.equal(sonstZiel(lageVon('gefaehrdet')), null);
+});
+
 test('alternativenRest: was nicht schon im Umstieg steht', () => {
 	const rest = (name, mehr) => alternativenRest(lageVon(name), mehr);
 	assert.deepEqual([rest('vorher').titel, zuegeVon(rest('vorher').alternativen), rest('vorher').leer], ['Weitere Alternativen', ['RE 8'], null]);
 	assert.deepEqual([rest('sicher').titel, zuegeVon(rest('sicher').alternativen)], ['Alternativen', ['ICE 9']]);
 	assert.equal(rest('sicher').leer, alternativenLeer(lageVon('sicher')));
 	assert.equal(rest('nicht_erreichbar'), null, 'alle stehen im Umstieg');
-	assert.deepEqual(rest('nicht_erreichbar', {zugFehlt: 'RE 99 fährt nicht.'}), {titel: 'Weitere Alternativen', alternativen: [], leer: null}, 'der Anker muss da sein');
+	const fehlt = rest('nicht_erreichbar', {zugFehlt: 'RE 99 fährt nicht. Wähle unten.'});
+	assert.deepEqual([fehlt.titel, zuegeVon(fehlt.alternativen), fehlt.leer], ['Alternativen', ['RE 4', 'RE 6'], null], 'der Anker muss da sein, und darunter alles, was zur Wahl steht');
 	assert.ok(alternativenRest({...lageVon('nicht_erreichbar'), suchpause: true}));
 	assert.match(rest('rueckfrage').leer, /^Erst die Frage oben beantworten/);
 	assert.equal(rest('keine_weiterfahrt'), null, 'der Satz steht schon im Block');

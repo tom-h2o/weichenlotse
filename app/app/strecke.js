@@ -7,6 +7,7 @@ import {Abweichung, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
 import Aufklapper from './aufklapper.js';
+import Sprung from './sprung.js';
 
 // ---------- Gleis ----------
 
@@ -101,7 +102,7 @@ const AbAn = ({wort, plan, ist, quelle, ort, gleis, href = null}) => (
 
 // Ein Zug: Schild, Abweichung, Störung, Laufweg. link: Adresse seiner Halte. zeiten: mit Abfahrt und Ankunft, wo kein
 // Umstieg sie schon nennt. fuss: mit dem Weg vom letzten Halt zum Ziel. etikett(p): fertige Vermerke, etwa an angehängten Zügen.
-export function Zugzeile({p, laufweg, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false}) {
+export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false}) {
 	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
 	const stoerung = zugStoerung(p), ohneDaten = zugOhneDaten(p);
 	return (
@@ -115,6 +116,7 @@ export function Zugzeile({p, laufweg, jetzt, hier = null, link = null, tendenzen
 				{stoerung && <span className="stoerung">{stoerung}</span>}
 				{etikett?.(p)}
 			</div>
+			{vermerk && <p className="leise">{vermerk}</p>}
 			{ohneDaten && <p className="leise">{ohneDaten}</p>}
 			{zeiten && (
 				<>
@@ -149,13 +151,17 @@ function Gleisschild({wort, seite, link}) {
 	return href ? <Link className={`gleisschild ${wort}`} href={href} scroll={false}>{inhalt}</Link> : <div className={`gleisschild ${wort}`}>{inhalt}</div>;
 }
 
+// Der Anker einer Verbindung in der Liste: Kennungen enthalten Leerzeichen und Zeichen, die in keine Adresse gehören.
+const ankerVon = (id) => `v-${String(id).replace(/[^\p{L}\d]+/gu, '-')}`;
+
 // Eine Verbindung: eine Zeile, die beim Antippen alles Weitere zeigt. knoepfe(o, einzelheiten): fertige Formulare.
-export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null}) {
+// anker: „Sonst …“ springt zu dieser Zeile; nur in der Liste, damit kein Anker doppelt vorkommt.
+export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null, anker = false}) {
 	const {hell, zeichen, titel, dann, unter, an, versatz, hinweis} = zeile;
 	const {ausstieg, eigen, details, auch, fuss} = einzelheiten;
 	const gesperrt = !o.erlaubt && !zeichen;
 	return (
-		<details className={`verbindung${hell ? ' hell' : ''}${gesperrt ? ' gesperrt' : ''}`}>
+		<details id={anker ? ankerVon(o.id) : undefined} className={`verbindung${hell ? ' hell' : ''}${gesperrt ? ' gesperrt' : ''}`}>
 			<summary>
 				<Signal zeichen={zeichen} />
 				<span className="verbindung-text">
@@ -241,7 +247,7 @@ function UmstiegGross({z, link, jetzt, knoepfe}) {
 				{z.notiz && <p className="leise">{z.notiz}</p>}
 			</Teil>
 			<Grund text={z.grund} spur={spur} />
-			{z.sonst && <Teil className="sonst"><Gleis spur={spur} /><a href="#alternativen">{z.sonst}<WeiterSymbol /></a></Teil>}
+			{z.sonst && <Teil className="sonst"><Gleis spur={spur} /><Sprung ziel={z.sonstZiel ? ankerVon(z.sonstZiel) : 'alternativen'}>{z.sonst}<WeiterSymbol /></Sprung></Teil>}
 			<Darunter z={z} jetzt={jetzt} knoepfe={knoepfe} />
 			{!z.weiche && !z.ausweg && !z.sonst && <Teil className="ende"><Gleis spur={spur} /></Teil>}
 		</li>
@@ -278,12 +284,20 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 
 const zeileBlass = (z, mehr = '') => `teil ${mehr}${z.blass ? ' blass' : ''}`;
 
+const AbfahrtHalt = ({z, link}) => <Halt href={haltAdresse(link, z.halt)}><span>ab {z.zeit} <strong>{z.ort}</strong>{z.gleis && `, Gleis ${z.gleis}`}</span></Halt>;
+
 const ZEILEN = {
 	// Ohne Abfahrt folgt gleich der Block „Ab Göttingen“: Dann steht hier nur das Ende des Gleises.
 	start: ({z, link}) => z.zeit == null ? <li className="teil start kurz" aria-hidden="true"><Gleis spur={z.spur} /><Quer spur={z.spur} /></li> : (
 		<li className={zeileBlass(z, 'start')}>
 			<Gleis spur={z.spur} /><Quer spur={z.spur} />
-			<Halt href={haltAdresse(link, z.halt)}><span>ab {z.zeit} <strong>{z.ort}</strong>{z.gleis && `, Gleis ${z.gleis}`}</span></Halt>
+			<AbfahrtHalt z={z} link={link} />
+		</li>
+	),
+	ab: ({z, link}) => (
+		<li className={zeileBlass(z, 'abfahrt')}>
+			<Gleis spur={z.spur} />
+			<AbfahrtHalt z={z} link={link} />
 		</li>
 	),
 	zug: ({z, link, jetzt, tendenzen, etikett}) => (
@@ -292,7 +306,7 @@ const ZEILEN = {
 			{z.hier != null && <><Gleis spur={z.spur} art="gefahren" /><i className={`hier spur${z.spur}`} /></>}
 			{z.vergangen
 				? z.laufweg ? <Laufweg halte={z.p.halte} titel={zugVorbei(z.p)} jetzt={jetzt} link={link && `${link}/${z.i}`} /> : <p className="leise">{zugVorbei(z.p)}</p>
-				: <Zugzeile p={z.p} laufweg={z.laufweg} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
+				: <Zugzeile p={z.p} laufweg={z.laufweg} vermerk={z.vermerk} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
 		</li>
 	),
 	umstieg: (props) => {

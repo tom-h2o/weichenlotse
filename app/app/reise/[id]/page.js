@@ -35,7 +35,7 @@ const FRISCH_MS = 60_000;
 // Erlaubte nach Ausstieg gruppiert, darunter die nicht erlaubten ohne Gruppen. leer steht zwischen beiden.
 function Verbindungen({optionen, lage, jetzt, knoepfe, leer = null}) {
 	const {erlaubt, gesperrt} = nachErlaubnis(optionen);
-	const zeile = (o) => <Verbindung key={o.id} {...verbindung(o, lage)} jetzt={jetzt} knoepfe={knoepfe} />;
+	const zeile = (o) => <Verbindung key={o.id} {...verbindung(o, lage)} jetzt={jetzt} knoepfe={knoepfe} anker />;
 	return (
 		<>
 			{nachAusstieg(erlaubt).map((g) => (

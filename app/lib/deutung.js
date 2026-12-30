@@ -228,9 +228,8 @@ function zugKurz(eingabe) {
 }
 
 // Der eingetippte Zug fährt in keiner Verbindung ab dem Bahnhof der Frage.
-export function ZUG_FEHLT_TEXT(eingabe, bahnhof) {
-	const kurz = zugKurz(eingabe);
-	return bahnhof ? `${kurz} fährt in keiner gefundenen Verbindung ab ${bahnhof}. Wähle unten.` : `${kurz} fährt in keiner gefundenen Verbindung. Wähle unten.`;
+export function ZUG_FEHLT_TEXT(eingabe, bahnhof, waehlbar = true) {
+	return `${zugKurz(eingabe)} fährt in keiner gefundenen Verbindung${bahnhof ? ` ab ${bahnhof}` : ''}.${waehlbar ? ' Wähle unten.' : ''}`;
 }
 
 // „Ich bin woanders“: Knopf auf der Reiseseite, das Blatt, und was nach einer Korrektur dasteht.
@@ -300,7 +299,7 @@ export function woandersVerlauf(d) {
 // an dem der Plan nach dem „Nein“ reißt: der Bahnhof der beantworteten Frage. Ohne Eingabe: null.
 export function zugFehltZeile(lage, zug) {
 	if (typeof zug !== 'string' || !zug.trim()) return null;
-	return ZUG_FEHLT_TEXT(zug, lage?.verpasst?.bahnhof ?? null);
+	return ZUG_FEHLT_TEXT(zug, lage?.verpasst?.bahnhof ?? null, Boolean(lage?.alternativen?.length || lage?.weitere?.length));
 }
 
 // Unter „Danach anhängen“: die Fahrten einer Verbindung in einer Zeile und der Umstieg, mit den Fußwegen.
@@ -640,7 +639,7 @@ function mitLaufweg(lage, o) {
 }
 
 // Womit es am gerissenen oder gefährdeten Umstieg weitergeht: zuerst die Verbindung, die Satz und Push nennen, dann
-// erlaubte vom selben Bahnhof in der Ordnung der Liste. null: nichts zu zeigen.
+// erlaubte vom selben Bahnhof in der Ordnung der Liste. i: der Umstieg, um den es geht. null: nichts zu zeigen.
 export function auswege(lage) {
 	if (lage.beendet || lage.frage || lage.letzteMeile?.kein) return null;
 	const stelle = weiterStelle(lage);
@@ -651,7 +650,7 @@ export function auswege(lage) {
 	const erste = w ? optionInLage(lage, w.optionId) : null;
 	const weitere = (lage.alternativen ?? []).filter((o) => o.erlaubt && o.id !== erste?.id && gleicherHalt(o.ausstieg, bei));
 	const optionen = [...(erste ? [mitLaufweg(lage, erste)] : []), ...weitere].slice(0, AUSWEGE_MAX);
-	return optionen.length ? {titel: stelle ? 'Stattdessen' : 'Falls es nicht klappt', optionen, vorgeschlagen: erste?.id ?? null} : null;
+	return optionen.length ? {i: stelle?.i ?? gefahr.i, titel: stelle ? 'Stattdessen' : 'Falls es nicht klappt', optionen, vorgeschlagen: erste?.id ?? null} : null;
 }
 
 // Was an der Weiche steht, wenn dort keine Verbindung steht. null: Es steht eine da, oder der Plan hält.
@@ -665,10 +664,19 @@ export function sonstZeile(lage) {
 	return `Sonst ${s.erster.zug} um ${uhr(s.erster.ab)}, an ${uhr(s.ankunft)}${s.ersetzt ? ', gilt erst, wenn die Zugbindung aufgehoben ist' : ''}`;
 }
 
+// Wohin „Sonst …“ führt: die Kennung der Zeile in der Liste, in der die Verbindung steht, auch wenn sie dort nur als
+// anderer Bahnhof bei denselben Zügen (auch) vorkommt. null: Sie steht in keiner.
+export function sonstZiel(lage) {
+	const id = lage.sonst?.optionId;
+	if (id == null) return null;
+	return [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].find((o) => o.id === id || o.auch?.some((x) => x.id === id))?.id ?? null;
+}
+
 // Der Abschnitt „Alternativen“ unter der Strecke: was nicht schon am Umstieg steht. null: nichts übrig und nichts zu sagen.
-// Fand die App einen eingetippten Zug nicht (zugFehlt), oder ruht die Suche, bleibt er: Dorthin führt der Anker.
+// Fand die App einen eingetippten Zug nicht (zugFehlt), steht hier alles, was zur Wahl steht, auch was der Umstieg schon
+// zeigt: Dorthin führt der Anker, und der Satz sagt „Wähle unten“. Ruht die Suche, bleibt der Abschnitt für ihren Hinweis.
 export function alternativenRest(lage, {zugFehlt = null} = {}) {
-	const wege = auswege(lage);
+	const wege = zugFehlt ? null : auswege(lage);
 	const schon = new Set((wege?.optionen ?? []).map((o) => o.id));
 	const alternativen = (lage.alternativen ?? []).filter((o) => !schon.has(o.id))
 		.map((o) => o.auch ? {...o, auch: o.auch.filter((x) => !schon.has(x.id))} : o);
@@ -819,7 +827,7 @@ export function suchpauseText(lage) {
 	const zeiten = [...(lage.alternativen ?? []), ...(lage.weitere ?? [])].map((o) => o.stand).filter(Boolean).sort();
 	const von = uhr(zeiten[0]), bis = uhr(zeiten.at(-1));
 	const alter = !zeiten.length ? 'Bis dahin kommen keine neuen Alternativen dazu.'
-		: `Die Alternativen unten ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
+		: `Die Alternativen ${von === bis ? `stammen von ${von} Uhr` : `wurden zwischen ${von} und ${bis} Uhr gefunden`} und können überholt sein.`;
 	return `${KONTINGENT_LEER} ${alter} Verspätungen und deine Ankunft bleiben aktuell.`;
 }
 

@@ -2,7 +2,7 @@
 // Ein Abschnitt ohne art ist ein Zug. An Zügen steht das Feld nie: Reisen ohne Bus bleiben, wie sie sind.
 
 const ART_AUS_MODE = {BUS: 'bus', TRAM: 'tram', SUBWAY: 'ubahn'};
-const ART_NAME = {bus: 'Bus', tram: 'Straßenbahn', ubahn: 'U-Bahn'};
+export const ART_NAME = {bus: 'Bus', tram: 'Straßenbahn', ubahn: 'U-Bahn'};
 export const STADT_MODES = 'BUS,TRAM,SUBWAY';
 
 export const artAus = (mode) => ART_AUS_MODE[mode] ?? null;

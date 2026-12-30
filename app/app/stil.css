@@ -388,6 +388,8 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 /* Die vorgeschlagene Verbindung: hell, Tag und Nacht. */
 .hell { --grund: #fff; --text: #14191a; --leise: #4c554f; --linie: #c9cfc3; --stoerung: #b3261e; background: var(--grund); color: var(--text); }
 @media (prefers-color-scheme: dark) { .hell { --grund: #eceee9; } }
+/* Der Rahmen liegt innen: Um die Karte herum ist Blau, dunkel auf Blau sähe man ihn kaum. */
+.hell > summary:focus-visible { outline-offset: -4px; border-radius: 8px; }
 
 .gleis { position: absolute; top: 0; bottom: 0; left: calc(var(--x1) - var(--strich) / 2); width: var(--strich); background: var(--gleis); }
 .gleis.spur1 { left: calc(var(--x2) - var(--strich) / 2); }
@@ -413,7 +415,7 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 .weiche-bild .alt.blass { stroke-dasharray: 26 6 8 6 5 99; }
 .weiche-bild .prellbock { stroke: var(--stoerung); stroke-width: 7; }
 
-.start > .haltzeile, .start > div { display: flex; align-items: center; min-height: 44px; }
+.start > .haltzeile, .start > div, .abfahrt > .haltzeile, .abfahrt > div { display: flex; align-items: center; min-height: 44px; }
 .start > .gleis, .start > .quer { top: 22px; }
 .start > .quer { margin-top: -3px; }
 .start.kurz { height: 28px; }

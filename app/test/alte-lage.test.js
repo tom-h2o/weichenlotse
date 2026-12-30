@@ -8,7 +8,7 @@ import {nachAusstieg} from '../lib/lage.js';
 import {strecke} from '../lib/strecke.js';
 import {uhr} from '../lib/zeit.js';
 import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText,
-	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
+	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
 const alte = JSON.parse(readFileSync(new URL('./alte-lagen.json', import.meta.url), 'utf8'));
@@ -41,6 +41,7 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		assert.deepEqual(spuren(l.plan, undefined), l.plan.map(() => 0), name);
 		assert.equal(stelle?.weiter ?? null, null, `${name}: Die Weiterfahrt kennt eine alte Lage nicht`);
 		assert.equal(sonstZeile(l), null, name);
+		assert.equal(sonstZiel(l), null, name);
 		assert.ok(an.zeit && an.ort, name);
 		const neueTexte = [bild.minuten, bild.wort, bild.notiz, bild.sprich, stelle?.ort, stelle?.grund, plan.danach?.titel, plan.danach?.vermerk, ...plan.danach?.zuege ?? [],
 			an.davor, an.zeit, an.ort, an.neben, ...l.plan.flatMap((p) => [laufwegText(p, null), zugVorbei(p)]), stelleLeer(l), wege?.titel, rest?.titel, rest?.leer,

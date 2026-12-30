@@ -23,6 +23,11 @@ test('body setzt keine px-Größe', () => {
 	assert.doesNotMatch(regel('body'), /px/);
 });
 
+// Um die weiße Karte herum ist Blau, und der dunkle Rahmen wäre darauf kaum zu sehen.
+test('Fokus auf der hellen Verbindung liegt innen, auf ihrem Weiß', () => {
+	assert.match(regel('.hell > summary:focus-visible'), /outline-offset:\s*-\d+px/);
+});
+
 test('Fokus bleibt unter Kopfleiste und Leiste sichtbar', () => {
 	assert.match(regel('.schale'), /scroll-padding-top:\s*calc\(env\(safe-area-inset-top\) \+ 4\.5rem\)/);
 	assert.match(regel('.schale'), /scroll-padding-bottom:\s*calc\(6\.5rem \+ env\(safe-area-inset-bottom\)\)/);

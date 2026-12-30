@@ -12,12 +12,13 @@ const zuege = (w) => w?.zuege.join(' + ') ?? null;
 const ERWARTET = {
 	abfahrt: ['abfahrt', false], sicher: ['sicher', false], knapp: ['knapp', false], gefaehrdet: ['gefaehrdet', false],
 	nicht_erreichbar: ['nicht_erreichbar', true], verpasst: ['verpasst', true], verpasst_nein: ['verpasst', true],
-	rueckfrage: ['frage', false], wartet: ['warten', false],
+	rueckfrage: ['frage', false], weiter_frage: ['frage', true], wartet: ['warten', false],
 	ausfall_start: ['ausfall', true], ausfall_anschluss: ['ausfall', true], halt_fehlt: ['halt_fehlt', true],
 	vorher: ['vorher', true], vorher_halt: ['vorher', true],
 	nach_verpassen_frei: ['nicht_erreichbar', true], ersetzt: ['nicht_erreichbar', true], keine_weiterfahrt: ['keine_weiterfahrt', true],
 	gewaehlt_gerissen: ['sicher', false], gewaehlt_fahrbar: ['sicher', false], zweiter_riss: ['nicht_erreichbar', true], zurueck_gebucht: ['abfahrt', false],
 	bus: ['sicher', false], drei_umstiege: ['sicher', false], spaeterer_riss: ['nicht_erreichbar', true], ohne_gleise: ['knapp', false],
+	zwei_gefaehrdet: ['gefaehrdet', false], woanders: ['warten', false],
 };
 const OHNE_LAGE = ['vor_beobachtung', 'vor_beobachtung_problem'];
 
@@ -50,6 +51,10 @@ test('Zustände: Puffer und Weiterfahrt im Einzelnen', () => {
 	assert.deepEqual(['gewaehlt_gerissen', 'gewaehlt_fahrbar', 'zurueck_gebucht'].map((n) => lage(n).gebucht.fahrbar), [false, true, true]);
 	assert.equal(lage('wartet').aktuell, 1);
 	assert.equal(lage('bus').plan[1].fussDanachMin, 9);
+	assert.equal(lage('bus').ankunft.abweichungMin, 0, 'Alle Züge sind pünktlich: Der Fußweg ist keine Verspätung');
+	assert.deepEqual([lage('zwei_gefaehrdet').aktuell, puffer('zwei_gefaehrdet', 0), puffer('zwei_gefaehrdet', 1), zuege(lage('zwei_gefaehrdet').ankunft.planB)], [1, 3, 3, 'ICE 71']);
+	assert.equal(lage('weiter_frage').frage.zug, 'RE 4');
+	assert.deepEqual([lage('woanders').plan[0].umstieg, lage('woanders').plan[1].von.name], [null, 'Hamburg-Altona']);
 	assert.equal(lage('drei_umstiege').plan.length, 4);
 	assert.equal(zustand('vor_beobachtung_problem').reise.zustand.vorabend.probleme[0].text, 'RE 2 fällt aus');
 });

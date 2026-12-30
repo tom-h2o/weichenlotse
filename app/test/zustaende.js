@@ -7,7 +7,7 @@ import {frageSchluessel} from '../lib/rueckfrage.js';
 const S = {A: 'Köln Hbf', B: 'Frankfurt(Main) Flughafen Fernbf', C: 'Stuttgart Hbf', E: 'Tübingen Hbf', P: 'Plochingen', R: 'Reutlingen Hbf', K: 'Arnulf-Klett-Platz', M: 'Charlottenplatz', L: 'Schubartstr.'};
 const N = {A: 'Göttingen', B: 'Hannover Hbf', M: 'Wolfsburg Hbf', C: 'Berlin Hbf'};
 const ZUBRINGER = {Z: 'Bad Cannstatt', A: 'Stuttgart Hbf', C: 'München Hbf'};
-const DREI = {A: 'Kiel Hbf', B: 'Hamburg Hbf', C: 'Berlin Hbf', D: 'Leipzig Hbf', E: 'Halle(Saale)Hbf'};
+const DREI = {A: 'Kiel Hbf', B: 'Hamburg Hbf', K: 'Hamburg-Altona', C: 'Berlin Hbf', D: 'Leipzig Hbf', E: 'Halle(Saale)Hbf'};
 const benennen = (wert, namen) => JSON.parse(JSON.stringify(wert).replace(/Bahnhof ([A-Z])\b/g, (_, k) => namen[k]));
 
 // Jeder Zug hat an jedem Bahnhof ein festes Gleis; Haltestellen (K, L, M am Bus) haben keins.
@@ -62,6 +62,12 @@ const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), 
 const laeufeDrei = (ice7 = 0) => [[['A', -2], ['B', 60]], [['B', 78], ['C', 200]], [['C', 213], ['D', 300]], [['D', 310], ['E', 350]]]
 	.map((h, i) => lauf(ABSCHNITTE_DREI[i].zug, h, i === 2 ? ice7 : 0));
 
+// In Hamburg angekommen, 3 min zum ICE 5, und der kommt in Berlin so spät an, dass auch dort 3 min bleiben.
+const laeufeZwei = [lauf('RE 10', [['A', -2], ['B', 60]], 17), {...lauf('ICE 5', []), halte: [halt('B', 78), halt('C', 200, 12)]}, ...laeufeDrei().slice(2)];
+// Nach der Ankunft in Hamburg steht man in Altona: Der RE 77 fährt dort ab, einen Umstieg dorthin gibt es nicht.
+const RE77 = {zug: 'RE 77', fern: false, aufTicket: false, gewaehlt: true, korrektur: true, tripId: 'v77', von: H('K'), nach: H('C'), planAb: z(100), planAn: z(205), richtung: 'Bahnhof C'};
+const abAltona = () => ({...grundDrei(), abschnitte: [grundDrei().abschnitte[0], RE77, ...grundDrei().abschnitte.slice(2)]});
+
 // ---------- Zusammensetzen ----------
 
 const um = (minute) => Date.parse(z(minute));
@@ -74,13 +80,14 @@ function rechnen(namen, {reise, laeufe, suchen = [], minute = 30, ohneGleise = f
 
 // Wie „Die nehme ich“: Der Rest des Plans wird ersetzt, danach rechnet die App mit den neuen Zügen und verfolgt die
 // gebuchten weiter. zuege: die gewählte Verbindung; laeufe: die Läufe des neuen Plans.
+const mitGebuchter = (namen, neu, gebuchte) => {
+	neu.lage.gebucht = gebuchtLage(neu.reise, benennen(mitGleisen(gebuchte, neu.reise.planUrsprung), namen), neu.lage.plan, neu.jetzt);
+	return neu;
+};
 function waehlen(namen, vorher, zuege, {laeufe, gebuchte, suchen = [], minute = 30}) {
 	const option = [...vorher.lage.alternativen, ...vorher.lage.weitere].find((o) => o.abschnitte.map((a) => a.zug).join() === zuege);
 	const reise = {...vorher.reise, abschnitte: uebernehmen(vorher.reise, vorher.lage, option)};
-	const neu = rechnen(namen, {reise, laeufe, suchen, minute});
-	const gebucht = benennen(mitGleisen(gebuchte, reise.planUrsprung), namen);
-	neu.lage.gebucht = gebuchtLage(neu.reise, gebucht, neu.lage.plan, neu.jetzt);
-	return neu;
+	return mitGebuchter(namen, rechnen(namen, {reise, laeufe, suchen, minute}), gebuchte);
 }
 
 const s = (mehr) => rechnen(S, {reise: grundS(), suchen: sucheS, ...mehr});
@@ -92,7 +99,9 @@ ausfallAnschluss[1] = {...ausfallAnschluss[1], ausfall: true};
 const haltFehlt = laeufeVon(0);
 haltFehlt[0] = {...haltFehlt[0], halte: haltFehlt[0].halte.map((h, i) => i === 2 ? {...h, ausfall: true, fehlt: true} : h)};
 const flexBus = reiseBus();
-const mitFussDanach = flexBus.abschnitte.map((a, i) => i === 1 ? {...a, fussDanachMin: 9} : a);
+// Der Fußweg am Ende gehört zur geplanten Ankunft.
+const FUSS_AM_ENDE = 9;
+const mitFussDanach = flexBus.abschnitte.map((a, i) => i === 1 ? {...a, fussDanachMin: FUSS_AM_ENDE} : a);
 const RE4_LAUF = lauf('RE 4', [['C', 163], ['P', 176], ['R', 196], ['E', 210]]);
 const gerissen = s({laeufe: laeufeVon(23)});
 
@@ -112,6 +121,8 @@ const FAELLE = [
 	['verpasst', 'Anschluss verpasst', s({laeufe: laeufeVon(25), minute: 140, suchen: [suche('C', 139, RE4, RE6)]})],
 	['verpasst_nein', 'Verpasst nach „Nein“', s({reise: grundS({zustand: {fragen: {}, antworten: {[frageRE2]: 'nein'}}}), laeufe: laeufeVon(14), minute: 137})],
 	['rueckfrage', 'Offene Rückfrage', s({reise: grundS({zustand: {fragen: {[frageRE2]: {art: 'umstieg', zug: 'RE 2', bahnhof: 'Bahnhof C', ab: z(135)}}, antworten: {}}}), laeufe: laeufeVon(14), minute: 137})],
+	['weiter_frage', 'Verpasst, Rückfrage nach der Weiterfahrt', s({reise: grundS({zustand: {fragen: {[frageSchluessel('RE 4', z(165))]:
+		{art: 'weiter', option: `t4@${H('C').name}`, zug: 'RE 4', bahnhof: 'Bahnhof C', ab: z(165), ankunft: z(210)}}, antworten: {}}}), laeufe: laeufeVon(25), minute: 167, suchen: [suche('C', 139, RE4, RE6)]})],
 	['wartet', 'Am Bahnhof, der nächste Zug kommt', s({laeufe: laeufeVon(0), minute: 125})],
 	['ausfall_start', 'Der erste Zug fällt aus', n({laeufe: laeufeN(0, true), suchen: [suche('A', 30, ueberRE7, nurRE9)]})],
 	['ausfall_anschluss', 'Der Anschluss fällt aus', s({laeufe: ausfallAnschluss})],
@@ -125,9 +136,13 @@ const FAELLE = [
 	['gewaehlt_fahrbar', 'Schnellere Verbindung gewählt, gebuchte Fahrt noch fahrbar', waehlen(S, s({reise: grundS({}, 'flexpreis'), laeufe: laeufeVon(0)}), 'ICE 9', {laeufe: [laeufeVon(0)[0], lauf('ICE 9', [['B', 73], ['E', 150]])], gebuchte: laeufeVon(0)})],
 	['zweiter_riss', 'Auch die gewählte Verbindung reißt', waehlen(S, gerissen, 'RE 4', {laeufe: [laeufeVon(55)[0], RE4_LAUF], gebuchte: laeufeVon(55), suchen: [suche('C', 30, RE6)]})],
 	['zurueck_gebucht', 'Anderer Zubringer, danach der gebuchte Zug', waehlen(N, n({laeufe: laeufeN(0), suchen: [suche('A', 30, ueberRE7)]}), 'RE 7,ICE 1', {laeufe: [lauf('RE 7', [['A', 33], ['B', 85]]), laeufeN(0)[1]], gebuchte: laeufeN(0)})],
-	['bus', 'Mit Bus und Fußweg am Ende', rechnen(S, {reise: {...flexBus, abschnitte: mitRichtung(mitFussDanach), planUrsprung: mitRichtung(mitFussDanach)}, laeufe: laeufeBus(0)})],
+	['bus', 'Mit Bus und Fußweg am Ende', rechnen(S, {reise: {...flexBus, ankunft: z(150 + FUSS_AM_ENDE), abschnitte: mitRichtung(mitFussDanach), planUrsprung: mitRichtung(mitFussDanach)}, laeufe: laeufeBus(0)})],
 	['drei_umstiege', 'Drei Umstiege', rechnen(DREI, {reise: grundDrei(), laeufe: laeufeDrei()})],
 	['spaeterer_riss', 'Der dritte Umstieg reißt', rechnen(DREI, {reise: grundDrei(), laeufe: laeufeDrei(20), suchen: [suche('D', 30, fahrt('RB 12', 'v6', false, 'D', 372, 'E', 410))]})],
+	['zwei_gefaehrdet', 'Am Bahnhof, dieser und der nächste Umstieg gefährdet', rechnen(DREI, {reise: grundDrei(), laeufe: laeufeZwei, minute: 78,
+		suchen: [suche('C', 78, fahrt('ICE 71', 'v71', true, 'C', 240, 'D', 320), fahrt('RE 72', 'v72', false, 'C', 245, 'E', 400))]})],
+	['woanders', 'Nach „Ich bin woanders“', mitGebuchter(DREI, rechnen(DREI, {reise: abAltona(), minute: 90,
+		laeufe: [laeufeDrei()[0], lauf('RE 77', [['K', 98], ['C', 205]]), ...laeufeDrei().slice(2)]}), laeufeDrei())],
 	['ohne_gleise', 'Knapp, ohne Gleise', s({laeufe: laeufeVon(10), ohneGleise: true})],
 	['vor_beobachtung', 'Vor der Beobachtung', geplant()],
 	['vor_beobachtung_problem', 'Vor der Beobachtung, Problem am Vorabend', geplant({zustand: {
