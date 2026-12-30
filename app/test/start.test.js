@@ -31,7 +31,7 @@ const GLEISE = {
 	nicht_erreichbar: ['Stuttgart Hbf: 8 min zu spät', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
 	verpasst_nein: ['Stuttgart Hbf: verpasst', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
 	rueckfrage: ['Stuttgart Hbf: offen', null, null, 'ICE 1', 'RE 2', 0, 0],
-	weiter_frage: ['Stuttgart Hbf: 10 min zu spät', 'kreuz', null, 'ICE 1', 'RE 2', 0, 0],
+	weiter_frage: ['Stuttgart Hbf: 10 min zu spät', 'kreuz', null, 'ICE 1', null, 0, 0],
 	ausfall_start: ['Göttingen: RE 5 fällt aus', 'kreuz', 'hinter', null, 'RE 7', 0, 1],
 	ausfall_anschluss: ['Stuttgart Hbf: fällt aus', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
 	halt_fehlt: ['Stuttgart Hbf: nicht erreichbar', 'kreuz', 'vor', 'ICE 1', 'RE 9', 0, 0],

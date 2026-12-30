@@ -54,7 +54,8 @@ function gleisVon(lage, {ursprung, jetzt}) {
 		vor: schild ? zahl(wo, bis) : 0,
 		schild,
 		weiche,
-		danach: weiter ? weiter[0] ?? null : i == null ? null : plan[i + 1].zug,
+		// Ist der Anschluss weg und noch offen, womit man fährt (Rückfrage), steht kein Zug da.
+		danach: weiter ? weiter[0] ?? null : !bild || bild.zeichen === 'kreuz' ? null : plan[i + 1].zug,
 		nach: weiter ? Math.max(0, weiter.length - 1) : i == null ? 0 : zahl(i + 1),
 	};
 	return {gleis, sprich: bild ? `Umstieg in ${schild.ort}: ${bild.sprich}` : schild?.text ?? null};
