@@ -206,6 +206,43 @@ test('Rückblick: Worte der gebuchten Fahrt und die hochzählende Differenz aus 
 	assert.equal(s.zaehler.zahlen.at(-1), String(-s.vergleich.diffMin));
 });
 
+test('Strecken der Szenen: dieselben Zeilen wie auf den Seiten', () => {
+	const arten = (z) => z.map((x) => x.art).join(' ');
+	assert.equal(arten(szene('anlegen').zeilen), 'start zug umstieg zug ziel');
+	assert.deepEqual([szene('verspaetung').start, ...szene('verspaetung').stufen].map((x) => x.ansicht.zeilen.find((z) => z.art === 'umstieg').bild.zeichen), ['gruen', 'gelb', 'rot', 'kreuz']);
+	assert.equal(arten(szene('alternativen').gewaehlt.zeilen), 'start weiche zug umstieg zug ziel');
+	assert.deepEqual(szene('alternativen').gewaehlt.zeilen.filter((z) => z.weiche).map((z) => z.weiche.nach), [1, 0]);
+	const r = szene('rueckblick');
+	assert.equal(arten(r.zeilen), 'start wechsel zug umstieg zug ziel');
+	assert.deepEqual([r.zeilen[1].ueberschrift, r.zeilen[1].ort, r.zeilen[3].ort, r.zeilen[3].weiche.nach], ['Ab', 'Stuttgart Hbf', 'Ulm Hbf', 0]);
+	assert.equal(r.satz, 'Ab Stuttgart Hbf bist du mit dem IC 2263 gefahren, 60 min früher als mit der gebuchten Fahrt');
+});
+
+test('Ansichten der Szenen: Satz, Ankunft und Stand wie auf der Reiseseite', () => {
+	assert.deepEqual(szene('unterwegs').ansicht, szene('verspaetung').start.ansicht);
+	const {satz, ankunft, stand} = szene('unterwegs').ansicht;
+	assert.deepEqual({satz, ankunft, stand}, {
+		satz: 'Um 14:02 in ICE 105 einsteigen.', stand: 'Stand 13:25',
+		ankunft: {davor: null, zeit: '16:24', ort: 'Friedrichshafen Stadt', neben: 'pünktlich'},
+	});
+	assert.deepEqual(szene('verspaetung').stufen.map((s) => s.ansicht.stand), ['Stand 13:35', 'Stand 13:45', 'Stand 13:55']);
+	const r = szene('rueckfrage');
+	assert.equal(r.beiFrage.ansicht.satz, 'Sitzt du im RE 4?');
+	const umstieg = r.nachher.ansicht.zeilen.find((z) => z.art === 'umstieg');
+	assert.deepEqual([umstieg.bild.wort, umstieg.bild.zeichen], ['geschafft', 'haken']);
+});
+
+test('Alternativen als Verbindungen: Reihenfolge der Liste, der IC erst gesperrt, dann oben', () => {
+	const {vorher, nachher} = szene('alternativen');
+	const kurz = (l) => l.verbindungen.map(({o, zeile}) => [o.abschnitte[0].zug, o.erlaubt, zeile.zeichen]);
+	assert.deepEqual(vorher.verbindungen.map(({o}) => o.id), vorher.reihe);
+	assert.deepEqual(nachher.verbindungen.map(({o}) => o.id), nachher.reihe);
+	assert.deepEqual(kurz(vorher).map(([zug, erlaubt]) => [zug, erlaubt]), [['RE 4', true], ['IC 2263', false]]);
+	assert.equal(kurz(vorher)[1][2], null);
+	assert.deepEqual(kurz(nachher)[0], ['IC 2263', true, 'gruen']);
+	assert.equal(nachher.verbindungen[0].einzelheiten.knopf.text, 'Die nehme ich');
+});
+
 test('Modul importiert weder speicher, zugang, quellen noch next/*', () => {
 	for (const datei of ['beispiel.js', 'szenen.js', 'texte.js']) {
 		const quelltext = readFileSync(new URL(`../lib/erklaerung/${datei}`, import.meta.url), 'utf8');

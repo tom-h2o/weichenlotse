@@ -5,9 +5,11 @@
 import {berechne, bahnEinarbeiten, planLage, uebernehmen, gebuchtLage, nachAusstieg} from '../lage.js';
 import {
 	kopf, kopfKurz, empfehlung, ticketAnsicht, ticketZustand, alternativeZeilen, umstiegZeile, frageAnsicht, antwortZeile,
-	gebuchtAnsicht, standZeile, ankunftsKarte, planAnzeige, nachErlaubnis, QUELLEN, WOANDERS_KNOPF,
+	standZeile, ankunftsKarte, ankunftZeilen, planAnzeige, nachErlaubnis, QUELLEN, WOANDERS_KNOPF,
 	GEBUCHT_TITEL, GEBUCHT_WORTE,
 } from '../deutung.js';
+import {strecke, streckeGeplant, verbindung} from '../strecke.js';
+import {rueckblick as gefahren} from '../gefahren.js';
 import {fragenMerken, antwortFolge} from '../rueckfrage.js';
 import {gebuchtFortfuehren, suchPunkt, weiterWaehlen, weiterFortfuehren, vergleich} from '../gebucht.js';
 import {meldungen} from '../melden.js';
@@ -33,6 +35,17 @@ function runde(reise, {zuglaeufe, versp, jetzt, verlauf = []}) {
 	return berechne({reise, laeufe, suchen, bahn: ankuenfte, verlauf, jetzt});
 }
 const verlaufVon = (lagen) => lagen.map((lage) => ({zeit: lage.zeit, lage}));
+
+// Eine Lage, wie die Reiseseite sie zeigt: der Satz (steht eine Rückfrage an, die Frage), die Ankunft, der Stand rechts
+// oben und die Strecke. ursprung: die gebuchten Züge.
+function ansichtVon(lage, ursprung) {
+	const jetzt = new Date(lage.zeit).getTime();
+	return {
+		satz: lage.frage ? frageAnsicht(lage.frage).text : empfehlung(lage).text,
+		ankunft: ankunftZeilen(lage), stand: standZeile(lage.zeit, jetzt).text,
+		zeilen: strecke(lage, {ursprung, jetzt}),
+	};
+}
 
 // Die Reiseseite einer Lage, so weit die Szenen sie zeigen. Was die Seite entscheidet (Rechnung über der großen Zeit,
 // Tendenz, „pünktlich“ je Zug, „unterwegs“ und angekommen), steht hier schon fertig, wie app/reise/[id]/page.js es zeigt.
@@ -98,7 +111,14 @@ function reihe(lage) {
 	const {erlaubt, gesperrt} = nachErlaubnis(lage.alternativen);
 	return [...nachAusstieg(erlaubt).flatMap((g) => g.optionen), ...gesperrt].map((o) => o.id);
 }
-const liste = (lage) => ({ticket: ticketVon(lage), alternativen: karten(lage), reihe: reihe(lage)});
+// verbindungen: dieselbe Reihenfolge, je Eintrag das, was die Zeile Verbindung (app/strecke.js) braucht.
+const liste = (lage) => {
+	const ids = reihe(lage);
+	return {
+		ticket: ticketVon(lage), alternativen: karten(lage), reihe: ids,
+		verbindungen: ids.map((id) => verbindung(lage.alternativen.find((o) => o.id === id), lage)),
+	};
+};
 
 // Führt die gebuchte Fahrt eine Runde weiter, wie gebuchtMitfuehren in runde.js: mit dem Weiterkommen ab der
 // Bruchstelle, gesucht in den festen Verbindungen ab dort.
@@ -121,7 +141,10 @@ function zaehler(satz) {
 	return {vor: m[1], zahlen: Array.from({length: ZAEHL_BILDER}, (_, i) => String(Math.round(ziel * (i + 1) / ZAEHL_BILDER))), nach: m[3]};
 }
 
-export function szenen() {
+// Einmal durch JSON: Die Seite bekommt nur Daten, ohne Funktionen und ohne undefined.
+export const szenen = () => JSON.parse(JSON.stringify(gerechnet()));
+
+function gerechnet() {
 	const T = ERKLAERUNG_TEXTE.szenen;
 	const {reise} = beispielReise();
 	const ohneVersp = [{ab: 0, an: 0}, {ab: 0, an: 0}];
@@ -147,6 +170,7 @@ export function szenen() {
 			zeit: uhr(lage.zeit), stand: standZeile(lage.zeit, new Date(lage.zeit).getTime()).text,
 			zug: lage.plan[0].zug, versp: lage.zugVersp, puffer: u.pufferMin, stufe: u.stufe, ampel: u.ampel,
 			kopf: kopf(lage), quelle: QUELLEN[lage.plan[0].quelleAn], tendenz: tendenzVon(lage.zugTendenz), umstieg: umstiegZeile(lage, 0), seite: seite(lage),
+			ansicht: ansichtVon(lage, reise.planUrsprung),
 		};
 	};
 	const verspaetung = {
@@ -165,14 +189,22 @@ export function szenen() {
 	});
 	const ic = lageNachher.alternativen[0];
 	const gewaehltReise = {...mitSchalter, abschnitte: uebernehmen(mitSchalter, lageNachher, ic)};
-	const icRunde = (jetzt, icVersp, zustand = gewaehltReise.zustand) => runde({...gewaehltReise, zustand}, {
-		zuglaeufe: [laufIc(icVersp), laufRe4()], versp: [{ab: 0, an: icVersp}, {ab: 0, an: 0}], jetzt,
-	});
+	// Neben der gewählten läuft die gebuchte Fahrt weiter (ICE +17, RE 4 weg).
+	const ursprung = gewaehltReise.planUrsprung;
+	const laeufeGebucht = bahnEinarbeiten(ursprung, [laufIce(ICE_VERSP), laufRe4()], tafeln(ursprung, iceVersp(ICE_VERSP)));
+	const icRunde = (jetzt, icVersp, zustand = gewaehltReise.zustand) => {
+		const lage = runde({...gewaehltReise, zustand}, {
+			zuglaeufe: [laufIc(icVersp), laufRe4()], versp: [{ab: 0, an: icVersp}, {ab: 0, an: 0}], jetzt,
+		});
+		return {...lage, gebucht: gebuchtLage(gewaehltReise, laeufeGebucht, lage.plan, jetzt)};
+	};
+	const imIc = (lage) => ansichtVon(lage, ursprung);
 	const lageGewaehlt = icRunde(ZEITEN.alternativen, 0);
 	const alternativen = {
 		vorher: liste(lageVorher),
 		nachher: liste(lageNachher),
 		schalter: ERKLAERUNG_TEXTE.schalter,
+		gewaehlt: {zeilen: imIc(lageGewaehlt).zeilen},
 	};
 	alternativen.beste = alternativen.nachher.alternativen.find((k) => k.beste);
 
@@ -187,17 +219,15 @@ export function szenen() {
 	const zustandAntwort = {...gewaehltReise.zustand, fragen, antworten};
 	const lageAntwort = icRunde(ZEITEN.rueckfrage, IC_VERSP_ULM, zustandAntwort);
 	const rueckfrage = {
-		vorher: seite(lageImIc),
-		beiFrage: seite(lageFrage),
+		vorher: {...seite(lageImIc), ansicht: imIc(lageImIc)},
+		beiFrage: {...seite(lageFrage), ansicht: imIc(lageFrage)},
 		frage: {text: lageFrage.frage.text, kontext: ansicht.kontext},
 		knoepfe: {ja: ansicht.ja, nein: ansicht.nein, anders: WOANDERS_KNOPF},
 		antwort: antwortZeile(zustandAntwort, lageAntwort).text,
-		nachher: seite(lageAntwort),
+		nachher: {...seite(lageAntwort), ansicht: imIc(lageAntwort)},
 	};
 
-	// 6 Rückblick: Die Runden führen die gebuchte Fahrt mit (ICE +17, RE 4 weg), bis auch ihr Weiterkommen angekommen ist.
-	const ursprung = gewaehltReise.planUrsprung;
-	const laeufeGebucht = bahnEinarbeiten(ursprung, [laufIce(ICE_VERSP), laufRe4()], tafeln(ursprung, iceVersp(ICE_VERSP)));
+	// 6 Rückblick: Die Runden führen die gebuchte Fahrt mit, bis auch ihr Weiterkommen angekommen ist.
 	let eintrag = null, lageEnde = null;
 	const runden = [
 		{jetzt: ZEITEN.alternativen, icVersp: 0, zustand: gewaehltReise.zustand},
@@ -206,14 +236,14 @@ export function szenen() {
 	];
 	for (const {jetzt, icVersp, zustand} of runden) {
 		lageEnde = icRunde(jetzt, icVersp, zustand);
-		lageEnde.gebucht = gebuchtLage(gewaehltReise, laeufeGebucht, lageEnde.plan, jetzt);
 		eintrag = gebuchtMitfuehren(eintrag, {reise: gewaehltReise, lage: lageEnde, antworten: zustand.antworten ?? {}, jetzt});
 	}
 	const ankunft = lageEnde.plan.at(-1).an;
-	const reiseEnde = {...gewaehltReise, status: 'beendet', zustand: {...zustandAntwort, ankunft}};
+	const reiseEnde = {...gewaehltReise, status: 'beendet', zustand: {...zustandAntwort, ankunft, gebuchtFahrt: eintrag}};
 	const v = vergleich(eintrag, ankunft, false);
+	const {satz, zeilen, gebucht} = gefahren({reise: reiseEnde, letzteLage: lageEnde});
 	const rueckblick = {
-		gebucht: gebuchtAnsicht({eintrag, reise: reiseEnde, ankunft, protokoll: []}),
+		satz, zeilen, gebucht,
 		vergleich: {gebucht: uhr(v.gebucht), tatsaechlich: uhr(v.tatsaechlich), diffMin: v.diffMin},
 		worte: {titel: GEBUCHT_TITEL, ...GEBUCHT_WORTE},
 	};
@@ -221,11 +251,12 @@ export function szenen() {
 
 	const anlegen = {
 		navigator: ERKLAERUNG_TEXTE.navigator,
+		zeilen: streckeGeplant(reise.abschnitte),
 		zuege: lageUnterwegs.plan.map((p) => ({zug: p.zug, von: p.von.name, ab: uhr(p.planAb), nach: p.nach.name, an: uhr(p.planAn)})),
 		umstiege: lageUnterwegs.plan.slice(0, -1).map((p, i) => umstiegZeile(lageUnterwegs, i)),
 	};
 	const u = lageUnterwegs.plan[0].umstieg;
-	const unterwegs = {seite: seite(lageUnterwegs), ampel: u.ampel, puffer: u.pufferMin, stufe: u.stufe};
+	const unterwegs = {seite: seite(lageUnterwegs), ansicht: ansichtVon(lageUnterwegs, reise.planUrsprung), ampel: u.ampel, puffer: u.pufferMin, stufe: u.stufe};
 
 	const daten = {anlegen, unterwegs, verspaetung, alternativen, rueckfrage, rueckblick};
 	return Object.entries(daten).map(([id, d]) => ({id, titel: T[id].titel, untertitel: T[id].untertitel, sprecher: SPRECHER[id](d), ...d}));
