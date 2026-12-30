@@ -95,6 +95,10 @@ export function angenommeneWeiterfahrt({fragen, antworten}, jetzt) {
 	return f ? {schluessel, zug: f.zug, bahnhof: f.bahnhof, ab: f.ab, ankunft: f.ankunft} : null;
 }
 
+// Stammt die Ankunft aus der angenommenen Weiterfahrt? Dann ist sie nicht bestätigt.
+export const istAngenommen = ({fragen, antworten, ankunft} = {}) =>
+	Boolean(ankunft) && angenommeneWeiterfahrt({fragen, antworten}, Infinity)?.ankunft === ankunft;
+
 // Bleibt die Frage nach der Weiterfahrt unbeantwortet, endet die Reise mit deren Ankunft.
 export function angenommeneAnkunft({fragen, antworten}, lage, jetzt) {
 	if (!lage.verpasst) return null;

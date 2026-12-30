@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
+import {startseite} from '../lib/start.js';
 import {strecke} from '../lib/strecke.js';
 import {uhr} from '../lib/zeit.js';
 import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText,
@@ -51,6 +52,11 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 			const {p, abschnitte, ausweg, ...eigen} = zeile;
 			assert.doesNotMatch(JSON.stringify(eigen), /undefined|NaN|geplatzt|Invalid/, `${name}: ${zeile.art}`);
 		}
+		// Die Startseite, mit einer Reise, die von der Lage nur den Plan kennt.
+		const reise = {id: name, status: 'bereit', start: l.plan[0].von.name, ziel: letzter.nach.name, abfahrt: l.plan[0].planAb, ankunft: letzter.planAn, abschnitte: l.plan, zustand: null};
+		const daheim = startseite([reise], {[name]: {zeit: l.zeit, lage: roh}}, Date.parse(l.zeit));
+		assert.equal(daheim.laufend.length, 1, name);
+		assert.doesNotMatch(JSON.stringify(daheim), /undefined|NaN|geplatzt|Invalid/, name);
 		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
 		for (const p of l.plan) {
 			const halte = p.halte ?? [];

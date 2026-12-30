@@ -146,6 +146,9 @@ export function weiterStelle(lage) {
 	}
 }
 
+// Warum der Plan reißt, auch wenn man es an der Stelle schon sieht: für die Startseite, die nur ein Schild zeigt.
+export const bruchGrund = (lage) => grundAm(lage, weiterStelle(lage).iBruch);
+
 // Die Züge hinter der Weiche: nicht mehr auf dem Weg, aber noch nachzulesen. Steht der Riss fest, sind sie nicht mehr im
 // Plan; ist er nur errechnet, bekommt man den Anschluss vielleicht doch, und der Satz schickt noch zu ihm.
 function danachVon(lage) {

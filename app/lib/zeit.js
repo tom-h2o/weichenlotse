@@ -32,6 +32,12 @@ export const tag = (iso) => iso
 export const stundeOrt = (iso) => Number(new Date(iso).toLocaleTimeString('de-DE', {hour: '2-digit', hourCycle: 'h23', timeZone: ZONE}).slice(0, 2));
 export const tagOrt = (iso) => new Date(iso).toLocaleDateString('sv-SE', {timeZone: ZONE});
 
+// „heute“, „gestern“ und „morgen“ nach dem deutschen Kalender, sonst der Tag mit Datum. jetzt in ms.
+export function tagWort(iso, jetzt) {
+	const tage = (Date.parse(tagOrt(iso)) - Date.parse(tagOrt(jetzt))) / (24 * 3600_000);
+	return {'-1': 'gestern', 0: 'heute', 1: 'morgen'}[tage] ?? tag(iso);
+}
+
 // Abstand zweier Zeiten in Minuten, wie auf der Uhr abgelesen: Die Seite zeigt Zeiten ohne Sekunden, manche Quelle
 // liefert sie mit. Sonst stünde zweimal 11:44 da, einmal mit +26 und einmal mit +27.
 const uhrMinute = (iso) => Math.floor(new Date(iso).getTime() / 60000);
