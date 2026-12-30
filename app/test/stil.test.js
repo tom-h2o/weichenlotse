@@ -45,3 +45,62 @@ test('Erklärung: Keyframes sg-* ändern nur transform und opacity', () => {
 		for (const e of eigenschaften) assert.ok(['transform', 'opacity'].includes(e), `${name}: ${e}`);
 	}
 });
+
+// ---------- Farben und Schrift (Entwurf „Stellwerk“ vom 30.12.2026) ----------
+
+const HELL = {
+	grund: '#eceeea', leiste: '#e4e7e1', text: '#14191a', leise: '#4c554f', linie: '#c9cfc3', gleis: '#14191a', weg: '#aab1a6',
+	umstieg: '#1d3a5f', 'umstieg-leise': '#c9d6e6', 'umstieg-blass': '#7b93b1', stoerung: '#b3261e', kreuz: '#ff7a70',
+	'lampe-gruen': '#1fd07f', 'lampe-gelb': '#ffc400', 'lampe-rot': '#ff4a3d', 'lampe-aus': '#33424f', gehaeuse: '#0c1520',
+};
+const DUNKEL = {...HELL,
+	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#8a958f', weg: '#4a534f',
+	umstieg: '#1f4a7c', 'umstieg-leise': '#d3e0ef', 'umstieg-blass': '#7f9fc2', stoerung: '#ff8f86',
+};
+// Die Variablen aus allen :root-Regeln, hell, und mit denen aus „prefers-color-scheme: dark“ überschrieben, dunkel.
+const DUNKEL_BLOCK = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/g;
+const lesen = (texte) => Object.fromEntries(texte.flatMap((t) => [...t.matchAll(/--([\w-]+):\s*([^;]+)/g)]).map(([, n, w]) => [n, w.trim()]));
+const hell = lesen([...css.replace(DUNKEL_BLOCK, '').matchAll(/:root\s*\{([^{}]*)\}/g)].map((m) => m[1]));
+const dunkel = {...hell, ...lesen([...css.matchAll(DUNKEL_BLOCK)].map((m) => m[1]))};
+
+test('Farben: hell und dunkel wie im Entwurf', () => {
+	const auswahl = (werte) => Object.fromEntries(Object.keys(HELL).map((n) => [n, werte[n]]));
+	assert.deepEqual(auswahl(hell), HELL);
+	assert.deepEqual(auswahl(dunkel), DUNKEL);
+});
+
+test('Kontrast: Schrift mindestens 4,5, Zeichen und Lampen mindestens 3', () => {
+	const helligkeit = (f) => [1, 3, 5].map((i) => parseInt(f.slice(i, i + 2), 16) / 255)
+		.map((x) => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], 0);
+	const kontrast = (a, b) => { const [x, y] = [helligkeit(a), helligkeit(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+	for (const [art, f] of Object.entries({hell, dunkel})) {
+		const farbe = (n) => { assert.match(String(f[n] ?? n), /^#[0-9a-f]{6}$/, `${art}: ${n}`); return f[n] ?? n; };
+		const pruefen = (vorn, hinten, mindestens) => { const k = kontrast(farbe(vorn), farbe(hinten)); assert.ok(k >= mindestens, `${art}: ${vorn} auf ${hinten} hat ${k.toFixed(2)}`); };
+		for (const v of ['text', 'leise', 'stoerung']) for (const h of ['grund', 'leiste']) pruefen(v, h, 4.5);
+		pruefen('grund', 'text', 4.5);
+		for (const v of ['#ffffff', 'umstieg-leise']) pruefen(v, 'umstieg', 4.5);
+		for (const v of ['kreuz', 'umstieg-blass']) pruefen(v, 'umstieg', 3);
+		for (const v of ['lampe-gruen', 'lampe-gelb', 'lampe-rot']) pruefen(v, 'gehaeuse', 3);
+	}
+});
+
+test('Schrift: sechs eigene Dateien, body beginnt mit DINish', () => {
+	const schnitte = [...css.matchAll(/@font-face\s*\{([^{}]*)\}/g)].map(([, b]) => b);
+	assert.deepEqual(schnitte.map((b) => b.match(/font-weight:\s*(\d+)/)?.[1]).sort(), ['400', '400', '600', '600', '700', '700']);
+	const dateien = schnitte.map((b) => {
+		assert.match(b, /font-family:\s*'?DINish/);
+		assert.match(b, /font-display:\s*swap/);
+		assert.match(b, /unicode-range:\s*U\+/);
+		return b.match(/url\('\.\/(schrift\/[\w-]+\.woff2)'\)/)?.[1];
+	});
+	assert.equal(new Set(dateien).size, 6);
+	for (const d of [...dateien, 'schrift/OFL.txt']) assert.ok(readFileSync(new URL(`../app/${d}`, import.meta.url)).length > 1000, d);
+	assert.match(regel('body'), /font-family:\s*'?DINish/);
+	assert.match(regel('body'), /font-variant-numeric:\s*tabular-nums/);
+});
+
+test('themeColor und Manifest sind der Grund', () => {
+	const datei = (name) => readFileSync(new URL(`../app/${name}`, import.meta.url), 'utf8');
+	assert.deepEqual(datei('layout.js').match(/#[0-9a-f]{6}/g), [DUNKEL.grund, HELL.grund]);
+	assert.deepEqual(datei('manifest.js').match(/#[0-9a-f]{6}/g), [HELL.grund, HELL.grund]);
+});
