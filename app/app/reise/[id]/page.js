@@ -15,6 +15,7 @@ import {uhr, tag} from '../../../lib/zeit.js';
 import {strecke, streckeGeplant, verbindung} from '../../../lib/strecke.js';
 import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import {Versatz, Umstieg} from '../../teile.js';
+import {Ankunft, Satz} from '../../ansage.js';
 import {Strecke, Verbindung, Zugzeile} from '../../strecke.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
@@ -168,13 +169,13 @@ export default async function Reise({params, searchParams}) {
 				<section className="ansage" aria-label="Stand">
 					{vorabend.length > 0 ? (
 						<>
-							<p className="satz" role="status">{zusammen(vorabend.map((p) => `${p.text}.`).join(' '))}</p>
+							<Satz live text={vorabend.map((p) => `${p.text}.`).join(' ')} />
 							<p className="leise">Stand {tag(reise.zustand.vorabend.zeit)}, {uhr(reise.zustand.vorabend.zeit)}. Andere Verbindungen zeigt der DB Navigator schon jetzt, diese App sucht sie ab {start}.</p>
 							<p>Die Beobachtung beginnt um {start}, zwei Stunden vor der Abfahrt.</p>
 						</>
 					) : (
 						<>
-							<p className="satz">Die Beobachtung beginnt um {start}</p>
+							<Satz text={`Die Beobachtung beginnt um ${start}`} />
 							<p className="leise">Zwei Stunden vor der Abfahrt, {tag(reise.abfahrt)}</p>
 						</>
 					)}
@@ -221,7 +222,7 @@ export default async function Reise({params, searchParams}) {
 			{/* Ein Block für beide Formen: Der Absatz mit role="status" bleibt dasselbe Element, so wird Neues angesagt. */}
 			{(frage || rat.text) && (
 				<section className="ansage" aria-label="Empfehlung">
-					<p className="satz" role="status">{zusammen(frage ? frage.text : rat.text)}</p>
+					<Satz live text={frage ? frage.text : rat.text} />
 					{frage ? (
 						<>
 							{frage.kontext && <p className="leise">{frage.kontext}</p>}
@@ -248,16 +249,14 @@ export default async function Reise({params, searchParams}) {
 					)}
 				</section>
 			)}
-			<section className="ankunft-oben" aria-label="Ankunft">
-				<p className="ankunft-zeit">{ankunft.davor && <small>{ankunft.davor} </small>}{ankunft.zeit}</p>
-				<p className="ankunft-ort"><strong>an {ankunft.ort}</strong>{ankunft.neben && <span>{zusammen(ankunft.neben)}</span>}</p>
+			<Ankunft {...ankunft}>
 				<div className="leise">
 					{karte.unter && <p>{zusammen(karte.unter)}</p>}
 					{karte.fallsFrei && <p>{karte.fallsFrei}</p>}
 					{karte.tendenz && <p>{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</p>}
 				</div>
 				{stand.fehler && <p className="stoerung">{stand.fehler}</p>}
-			</section>
+			</Ankunft>
 
 			{lage.hinweise.map((h, i) => <p className="hinweis-kasten" key={i}>{h}</p>)}
 

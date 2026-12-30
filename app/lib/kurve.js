@@ -18,7 +18,7 @@ const EREIGNIS = {
 	angehaengt: (d) => d?.seite === 'davor' ? 'Vorn angehängt' : `Angehängt${d?.zuege?.length ? `: ${d.zuege.join(', ')}` : ''}`,
 	handschalter: (d) => d?.an ? 'Zugbindung von Hand aufgehoben' : null,
 	ticket: (d) => d?.zu === 'aufgehoben' ? 'Zugbindung aufgehoben' : null,
-	angekommen: () => 'Angekommen',
+	angekommen: (d) => d?.angenommen ? 'Ankunft angenommen, nicht bestätigt' : 'Angekommen',
 };
 
 // Teilt eine Reihe in Stücke: Sie reißt, wo ein Wert fehlt oder sich ihr Bezug ändert.

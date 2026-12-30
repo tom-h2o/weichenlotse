@@ -806,7 +806,7 @@ export function anzeigeWechsel(lagen) {
 // Die Zugbindung in einem Wort, nach ticketZustand.
 export const TICKET_WORT = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis', nahverkehr: 'keine, nur Nahverkehr'};
 
-export const anzeigeTitel = (anzahl) => `Was die App angezeigt hat · ${anzahl} Wechsel`;
+export const anzeigeTitel = (anzahl) => ({titel: 'Was die App angezeigt hat', wort: `${anzahl} Wechsel`});
 
 // Je Wechsel aus anzeigeWechsel: Uhrzeit, Kopfwort und darunter nur, was sich zur Zeile davor geändert hat.
 // Die erste Zeile zeigt alles, was vorhanden ist.

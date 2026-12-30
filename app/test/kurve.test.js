@@ -62,6 +62,12 @@ test('Umstieg läuft noch: Band bis zur letzten Runde, ohne Minuten', () => {
 	assert.deepEqual(kurveMit([{...zugA, zeit: z(30)}, wartet], 30).umstiege, [{bahnhof: 'Hannover Hbf', von: z(25), bis: z(30), min: null, laeuft: true}]);
 });
 
+test('Ereignis: Eine angenommene Ankunft klingt nicht bestätigt', () => {
+	const text = (daten) => verspaetungsKurve({lagen: [runde(0, 0)], zuege: [], abschnitte, protokoll: [{zeit: z(5), art: 'angekommen', daten}]}).ereignisse.map((e) => e.text);
+	assert.deepEqual(text({ankunft: z(4)}), ['Angekommen']);
+	assert.deepEqual(text({ankunft: z(4), angenommen: true}), ['Ankunft angenommen, nicht bestätigt']);
+});
+
 test('Umstieg: noch nicht angekommen heißt kein Band', () => {
 	assert.deepEqual(kurveMit([{...zugA, zeit: z(10)}, {...zugB, zeit: z(10)}], 10).umstiege, []);
 });

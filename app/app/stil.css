@@ -109,7 +109,7 @@ a.karte { display: block; color: inherit; text-decoration: none; }
 	border: 0; border-bottom: 1px solid var(--linie); border-radius: 0; background: none; color: var(--text);
 	font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
 }
-.zeile-auf > span:first-child, .liste > a > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.zeile-auf > span:first-child, .liste > a > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .zeile-auf > svg:last-child, .liste > a > svg:last-child { flex: none; width: 20px; height: 20px; color: var(--leise); }
 .zeile-auf strong, .liste > a strong { font-weight: 600; }
 .liste > a .leise { display: block; }
@@ -264,14 +264,10 @@ button.schalter-zeile { flex-wrap: wrap; }
 .ankunft .stufe .ampel { text-wrap: balance; }
 .ankunft .falls { margin: .35rem 0; }
 
-/* Rückblick: was die App angezeigt hat, eingeklappt; je Wechsel Uhrzeit und Kopfwort, darunter leise die Änderungen. */
-.angezeigt ol { list-style: none; margin: 0; padding: 0; }
+/* Rückblick: was die App angezeigt hat; je Wechsel Uhrzeit und Kopfwort, darunter leise die Änderungen. */
+.angezeigt ol { list-style: none; margin: 0 0 .8rem; padding: 0; overflow-wrap: anywhere; }
 .angezeigt li { padding: .55rem 0; border-top: 1px solid var(--linie); }
-.angezeigt .kopfzeile { display: flex; gap: .6rem; align-items: baseline; }
-.angezeigt .wann { flex: none; min-width: 2.9rem; font-weight: 600; }
-.angezeigt .ampel { min-width: 0; overflow-wrap: anywhere; }
-.angezeigt .unten { margin: .2rem 0 0 3.5rem; color: var(--leise); font-size: .85rem; overflow-wrap: anywhere; }
-.angezeigt p { margin: .5rem 0 0; }
+.angezeigt .wann { display: inline-block; min-width: 2.9rem; }
 
 /* Ein Stufenwort als Text. Farbe gibt es nur an der Ampel selbst. */
 .ampel { font-weight: 600; }
@@ -289,7 +285,7 @@ button.schalter-zeile { flex-wrap: wrap; }
 .umstieg { margin: .6rem 0; padding: .55rem .75rem; border-radius: 8px; background: var(--umstieg); color: #fff; display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; justify-content: space-between; }
 .umstieg-text { flex: 1 1 min(8rem, 100%); min-width: 0; }
 .umstieg .ampel { overflow-wrap: anywhere; }
-.umstieg .leise, .umstieg .gf-strecke { color: var(--umstieg-leise); }
+.umstieg .leise { color: var(--umstieg-leise); }
 .umstieg-text .leise { display: block; }
 /* Die neue Zeit kräftig, die geplante durchgestrichen und leise daneben */
 .zeit-paar { white-space: nowrap; }
@@ -442,9 +438,9 @@ section.ticket, .abzeile { overflow-wrap: anywhere; }
 .ansage .antwort-zeile + form { margin-top: 0; }
 .ankunft-oben { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 14px; margin: 1.1rem 0; overflow-wrap: anywhere; }
 .ankunft-oben p { margin: 0; }
-.ankunft-zeit { font-size: min(3.4rem, 96px); font-weight: 700; line-height: 1; }
-.ankunft-zeit small { display: block; margin-bottom: 2px; font-size: .95rem; font-weight: 400; line-height: 1.2; color: var(--leise); }
-.ankunft-ort { flex: 1 1 8rem; min-width: 0; line-height: 1.25; }
+.ankunft-zeit { font-size: min(3.4rem, 96px, 27vw); font-weight: 700; line-height: 1; white-space: nowrap; }
+.ankunft-zeit small { display: block; white-space: normal; margin-bottom: 2px; font-size: .95rem; font-weight: 400; line-height: 1.2; color: var(--leise); }
+.ankunft-ort { flex: 1 1 8rem; min-width: 0; line-height: 1.25; hyphens: auto; }
 .ankunft-ort strong { display: block; font-weight: 600; font-size: 1.1rem; }
 .ankunft-oben > div, .ankunft-oben > .stoerung { flex-basis: 100%; }
 .zeile-fest { margin: 0; padding: .9rem 0; border-bottom: 1px solid var(--linie); }
@@ -544,6 +540,14 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 .kompakt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 84px; padding-block: 12px; color: inherit; text-decoration: none; }
 .kompakt h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; color: inherit; }
 .kompakt .umstieg-stand b { font-size: 1.4rem; }
+
+/* Rückblick, wo man abwich: der gebuchte und der genommene Zug untereinander, Text und Minuten je auf einer Linie. */
+.wechsel-zug { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 64px; padding-block: 6px; }
+.wechsel-zeichen { display: flex; flex: none; width: 28px; height: 28px; }
+.wechsel-zug p { flex: 1 1 7rem; min-width: 0; }
+.wechsel-zug strong { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+.wechsel-zug > b { font-size: 1.25rem; white-space: nowrap; }
+.wechsel-zug > b small { font-size: 1rem; }
 
 /* Ein Zeichen: Ampel mit einer Lampe, Kreuz oder Haken. */
 .signal { flex: none; fill: none; }
@@ -661,48 +665,21 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 .nicht-im-plan { opacity: .78; }
 .vermerk { font-weight: 600; color: var(--leise); margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
-/* Rückblick: Die gebuchte Fahrt. Planzeiten leise, tatsächliche deutlich, die Bruchstelle rot, Umstiege als kleine Zeilen. */
-.gf-zug { padding: .35rem 0; container-type: inline-size; }
-.gebuchte-fahrt > div:first-child > .gf-zug { padding-top: 0; }
-.gf-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .55rem; }
-.gf-strecke { color: var(--leise); font-size: .9rem; overflow-wrap: anywhere; }
-.gf-zeiten { display: grid; grid-template-columns: minmax(4.8rem, auto) 1fr; gap: .1rem .75rem; margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
-.gf-zeiten dt { color: var(--leise); font-size: .85rem; align-self: baseline; }
-.gf-zeiten dd { margin: 0; min-width: 0; }
-/* „laut Fahrplan“ hängt ohne Leerzeichen an der Zeit; als eigener Kasten darf es bei großer Schrift in die nächste Zeile. */
-.gf-zeiten .quelle { display: inline-block; max-width: 100%; line-height: normal; }
-/* Große Schrift, schmale Karte: Ist neben der Bezeichnung kein Platz für die Zeiten, stehen sie darunter (sonst würde
-   die Spalte der Zeiten zu einem Zeichen breit). */
-@container (max-width: 12rem) {
-	.gf-zeiten { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
-	.gf-zeiten dd + dt { margin-top: .25rem; }
-}
-.gf-plan { color: var(--leise); font-size: .9rem; }
-.gf-ist { font-weight: 600; }
-.gf-leise { color: var(--leise); font-size: .85rem; margin-top: .25rem; overflow-wrap: anywhere; }
-.gf-bruch { color: var(--stoerung); font-weight: 700; margin: .5rem 0; }
-.gf-umstieg { flex-wrap: wrap; gap: .15rem .75rem; }
-.gf-umstieg > span { min-width: 0; overflow-wrap: anywhere; }
-.gf-min { font-variant-numeric: tabular-nums; }
-.gf-teil { border-top: 1px solid var(--linie); margin-top: .75rem; padding-top: .75rem; }
-.gebuchte-fahrt .gf-teil h3 { margin: 0 0 .4rem; }
-/* Große Schrift: Ein Wort, das breiter ist als die Karte (Überschrift, Bahnhof im Satz), bricht statt herauszulaufen. */
-.gebuchte-fahrt { overflow-wrap: break-word; }
-.gf-teil h3 + div > .gf-zug { padding-top: 0; }
-/* Bezeichnung und Wert stehen nebeneinander; wird es eng, bricht die Bezeichnung um. Hat sie keine 7rem mehr (große
-   Schrift), rückt der Wert rechtsbündig darunter, statt sie zu einer Buchstabensäule zu drücken. */
-.gf-ergebnis .zeile { padding: .15rem 0; }
-.gf-ergebnis .zeile > span:first-child { flex: 1 1 7rem; min-width: 0; color: var(--leise); font-size: .9rem; }
-/* Der Wert: Uhrzeit und Abweichung in einer Zeile (bricht nur um, wenn sie allein nicht passt), Herkunft oder
-   „(angenommen)“ klein darunter. */
-.gf-wert { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-.gf-wert > span:first-child { text-align: right; }
-.gf-wert > span:first-child > * { white-space: nowrap; }
-.gf-zusatz { color: var(--leise); font-size: .85rem; }
-.gf-zusatz .quelle { margin-left: 0; }
-.gf-ergebnis p { margin: .3rem 0 0; }
-.gf-ergebnis p:first-child { margin-top: 0; }
-.gf-differenz { font-weight: 700; }
+/* Rückblick: die Zeilen unter der Strecke. Aufgeklappt steht der Inhalt ohne Karte darunter. */
+.abschnitte { border-top: 1px solid var(--linie); margin: 1rem 0; }
+.abschnitte > details[open] { padding-bottom: 1rem; border-bottom: 1px solid var(--linie); }
+.abschnitte p { margin: 0; }
+.abschnitte table { overflow-wrap: anywhere; }
+/* Eine Uhrzeit bricht nie mitten in den Ziffern. */
+.abschnitte .wann { overflow-wrap: normal; }
+/* Die gebuchte Fahrt: Planzeiten leise, tatsächliche deutlich, die Bruchstelle in der Farbe für Störungen. */
+.gebuchte-fahrt { overflow-wrap: anywhere; }
+.gebuchte-fahrt > * + * { margin-top: .8rem; }
+.gebucht-ergebnis { padding-top: .8rem; border-top: 1px solid var(--linie); }
+.gebucht-ergebnis p + p { margin-top: .3rem; }
+/* Bezeichnung links, Zeit rechts; wird es eng, steht die Zeit darunter. */
+.gebucht-wert { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.gebucht-wert .quelle { margin-left: .5rem; }
 
 /* Verspätungskurve im Rückblick. Reihenfarben geprüft (Blau/Orange, CVD ΔE ≥ 26) auf heller und dunkler Fläche. */
 :root { --reihe-ziel: #257de0; --reihe-zug: #f47230; }
@@ -744,7 +721,7 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 .kurve-tip-zeile .zeichen { align-self: center; }
 .kurve-tip-zeile strong { font-size: .95rem; }
 .kurve-ereignisse { list-style: none; margin: .6rem .25rem 0; padding: 0; font-size: .8rem; color: var(--leise); display: grid; gap: .2rem; }
-.kurve-ereignisse li { display: grid; grid-template-columns: 1.2rem 1fr; gap: .45rem; align-items: start; }
+.kurve-ereignisse li { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr); overflow-wrap: anywhere; gap: .45rem; align-items: start; }
 .kurve-ereignisse .nummer { display: grid; place-items: center; height: 1.2rem; font-size: .68rem; font-weight: 700; }
 .kurve-ereignisse .nummer:empty::after { content: ''; width: .35rem; height: .35rem; border-radius: 50%; background: var(--leise); }
 .kurve-ereignisse .sprung .nummer { border: 1.5px solid var(--unw); border-radius: 50%; color: var(--unw); }

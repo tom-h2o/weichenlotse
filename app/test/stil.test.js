@@ -36,7 +36,7 @@ test('Fokus bleibt unter Kopfleiste und Leiste sichtbar', () => {
 // min(…rem, …px): Satz und Ankunft wachsen mit der Schrift, aber nur bis zu dieser Grenze.
 test('px-Schriftgrößen gibt es nur in der Verspätungskurve und als Obergrenze, sonst nur die 17px der Grundschrift', () => {
 	const falsch = regeln.filter(r => !r.selektor.includes('kurve') && /font(-size)?:[^;]*\dpx/.test(
-		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt.replace(/min\([\d.]+rem, \d+px\)/g, '')));
+		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt.replace(/min\([\d.]+rem, \d+px(, \d+vw)?\)/g, '')));
 	assert.deepEqual(falsch.map(r => r.selektor), []);
 });
 
@@ -122,8 +122,8 @@ test('Kein Glas, keine Verläufe, Schatten nur am Blatt', () => {
 
 test('Pfeile und Kreuz sind gezeichnet, nie Schriftzeichen: Die Schrift hat sie nicht', () => {
 	const ordner = new URL('../app/', import.meta.url);
-	// Beispieltext, den der Parser so liest; „So funktioniert’s“ und der Rückblick folgen mit dem zweiten Teil des Umbaus.
-	const spaeter = ['neu/page.js', 'so-gehts/szenen.js', 'reise/[id]/rueckblick/page.js'];
+	// Beispieltext, den der Parser so liest; „So funktioniert’s“ folgt mit dem zweiten Teil des Umbaus.
+	const spaeter = ['neu/page.js', 'so-gehts/szenen.js'];
 	const falsch = readdirSync(ordner, {recursive: true}).filter((d) => /\.(js|css)$/.test(d) && !spaeter.includes(d)).flatMap((d) => {
 		const text = readFileSync(new URL(encodeURI(d), ordner), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
 		return text.split('\n').filter((z) => /[→↑↓✕▸▾]/.test(z)).map((z) => `${d}: ${z.trim().slice(0, 80)}`);
@@ -141,8 +141,8 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 // ---------- Die Strecke ----------
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
-	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen. .gf-zug: der Rückblick.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.gf-zug', '.reiseflaeche', '.strecke']);
+	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen.
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');
@@ -160,8 +160,19 @@ test('Startseite: Schild und Zeilen haben ihre Maße', () => {
 	assert.deepEqual(regeln.filter((r) => r.selektor.includes('.reise-karte')).map((r) => r.selektor), []);
 });
 
+test('Rückblick: Der Block hat Zeilen zum Lesen, der alte Aufbau ist weg', () => {
+	assert.match(regel('.wechsel-zug'), /min-height:\s*(5[2-9]|6\d)px/);
+	assert.deepEqual(regeln.filter((r) => /\.gf-/.test(r.selektor)).map((r) => r.selektor), []);
+});
+
+test('Große Schrift: Eine Uhrzeit bricht nicht mitten in den Ziffern', () => {
+	assert.match(regel('.ankunft-zeit'), /white-space:\s*nowrap/);
+	assert.match(regel('.ankunft-zeit'), /font-size:\s*min\([^)]*vw\)/, 'auch bei 320 px passt sie auf die Zeile');
+	assert.match(regel('.abschnitte .wann'), /overflow-wrap:\s*normal/);
+});
+
 test('Bausteine kennen weder Datenbank noch Sitzung', () => {
-	for (const datei of ['strecke.js', 'start.js', 'signal.js', 'teile.js', 'rahmen.js']) {
+	for (const datei of ['strecke.js', 'start.js', 'ansage.js', 'signal.js', 'teile.js', 'rahmen.js']) {
 		const text = readFileSync(new URL(`../app/${datei}`, import.meta.url), 'utf8');
 		const importe = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
 		assert.deepEqual(importe.filter((i) => /speicher|pforte|zugang|aktionen|runde|next\/(headers|navigation)/.test(i)), [], datei);

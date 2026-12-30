@@ -137,7 +137,7 @@ function Stand({bild}) {
 	const [zahl, einheit] = bild.minuten?.split(' ') ?? [];
 	return (
 		<div className="umstieg-stand">
-			<span aria-hidden="true">{zahl && <b>{zahl}<small> {einheit}</small></b>}<em>{bild.wort}</em></span>
+			<span aria-hidden="true">{zahl && <b>{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
 			<span className="sr-only">{bild.sprich}</span>
 			<Signal zeichen={bild.zeichen} />
 		</div>
@@ -280,6 +280,33 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 	);
 }
 
+// ---------- Rückblick ----------
+
+// Ein Zug im Block „Umgestiegen in“: Zeichen, Zug mit Wort, Minuten. Ohne Zeichen bleibt dessen Platz leer.
+const WechselZug = ({text, wort, zeichen, minuten}) => {
+	const [zahl, einheit] = minuten?.split(' ') ?? [];
+	return (
+		<>
+			<span className="wechsel-zeichen"><Signal zeichen={zeichen} /></span>
+			<p><strong>{text}</strong> <span className="leise">{wort}</span></p>
+			{zahl && <b>{zahl}<small> {einheit}</small></b>}
+		</>
+	);
+};
+
+// Wo man von der gebuchten Fahrt abwich: oben der gebuchte Zug, die Weiche führt zum genommenen.
+const Wechsel = ({z}) => (
+	<li className="blau">
+		<Teil className="umstieg-kopf"><Gleis spur={z.spur} /><h2><span>{z.ueberschrift} </span>{z.ort}</h2></Teil>
+		{z.gebucht && <Teil className="wechsel-zug"><Gleis spur={z.spur} /><WechselZug {...z.gebucht} /></Teil>}
+		<Teil className={`wechsel-zug${z.weiche.blass ? ' blass' : ''}`}>
+			<WeicheBild {...z.weiche} />
+			<Gleis spur={z.weiche.nach} art="darunter" />
+			{z.genommen && <WechselZug {...z.genommen} />}
+		</Teil>
+	</li>
+);
+
 // ---------- Strecke ----------
 
 const zeileBlass = (z, mehr = '') => `teil ${mehr}${z.blass ? ' blass' : ''}`;
@@ -327,6 +354,7 @@ const ZEILEN = {
 			<Darunter z={z} jetzt={jetzt} knoepfe={knoepfe} />
 		</li>
 	),
+	wechsel: Wechsel,
 	weiche: ({z}) => <li><Weiche w={z.weiche}><p className="leise">{z.weiche.text}</p></Weiche></li>,
 	danach: ({z, link, jetzt, etikett}) => (
 		<li className={zeileBlass(z, 'danach')}>

@@ -132,10 +132,11 @@ function streckeVon({fahrt, zuege, stelle, ursprung, eintrag, gebucht, ankunft, 
 		const hier = !davor ? f?.p.von ?? fahrt.plan[0].p.von : !f || verbunden(davor, f) ? davor.p.nach : f.p.von;
 		const alt = i === stelle?.bei ? gebuchterZug(stelle, hier, gebucht) : verlassenerZug(fahrt, ursprung);
 		const nach = f ? spur[i] : ende === 'anders' ? 1 : null;
+		const nurAngenommen = amEnde(i) && ende === 'angenommen';
 		return {
-			art: 'wechsel', i: i - 1, spur: spurVor(i), ueberschrift: davor && gleicherHalt(davor.p.nach, hier) ? 'Umgestiegen in' : 'Ab', ort: hier.name,
+			art: 'wechsel', i: i - 1, spur: spurVor(i), ueberschrift: davor && !nurAngenommen && gleicherHalt(davor.p.nach, hier) ? 'Umgestiegen in' : 'Ab', ort: hier.name,
 			gebucht: alt, genommen: genommenerZug(f, davor, ende),
-			weiche: {von: spurVor(i), nach, stumpf: alt?.zeichen || nach == null ? 'rot' : 'blass', blass: amEnde(i) && ende === 'angenommen'},
+			weiche: {von: spurVor(i), nach, stumpf: alt?.zeichen || nach == null ? 'rot' : 'blass', blass: nurAngenommen},
 		};
 	};
 	const istBlock = (i) => (i === stelle?.bei && (zuege[i] || amEnde(i))) || amEnde(i);

@@ -49,9 +49,6 @@ export function Umstieg({u, zeile = null}) {
 	);
 }
 
-export const spaeterText = (min) => min === 0 ? 'wie geplant'
-	: min > 0 ? `${min} Minuten später als geplant` : `${-min} Minuten früher als geplant`;
-
 // Woher eine Zeit stammt, klein hinter der Zeit.
 export function Quelle({q}) {
 	return QUELLEN[q] ? <span className={`quelle ${q}`}>{QUELLEN[q]}</span> : null;

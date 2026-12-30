@@ -1,7 +1,8 @@
 // Bilder der erfundenen Reisen und die Prüfung, dass nichts über den Rand läuft. Braucht den Server aus server.mjs.
-// node test/schau/foto.mjs <ordner> [--dunkel] [--nur sicher,knapp] [--breite 320] [--schrift 53] [--nur-pruefen] [--schirm] [--fein]
+// node test/schau/foto.mjs <ordner> [--dunkel] [--nur sicher,knapp] [--breite 320] [--schrift 53] [--nur-pruefen] [--schirm] [--fein] [--offen]
 // --nur: Namen aus zustaende.js, gefahrene.js und unten, oder die Gruppen zustaende, gefahren, start, szenen, seiten.
-// --schirm: nur, was ohne Scrollen zu sehen ist; --fein: doppelte Auflösung, für Bilder, die jemand ansieht.
+// --schirm: nur, was ohne Scrollen zu sehen ist; --fein: doppelte Auflösung, für Bilder, die jemand ansieht;
+// --offen: Alles, was sich aufklappen lässt, ist aufgeklappt.
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
@@ -9,7 +10,7 @@ import {join} from 'node:path';
 
 const {values: w, positionals: [ordner]} = parseArgs({allowPositionals: true, options: {
 	dunkel: {type: 'boolean'}, nur: {type: 'string'}, breite: {type: 'string'}, schrift: {type: 'string'},
-	'nur-pruefen': {type: 'boolean'}, schirm: {type: 'boolean'}, fein: {type: 'boolean'}, server: {type: 'string'},
+	'nur-pruefen': {type: 'boolean'}, schirm: {type: 'boolean'}, fein: {type: 'boolean'}, offen: {type: 'boolean'}, server: {type: 'string'},
 }});
 if (!ordner) { console.error('Zielordner fehlt'); process.exit(2); }
 mkdirSync(ordner, {recursive: true});
@@ -61,7 +62,8 @@ async function aufnehmen([name, pfad]) {
 	await seite.addStyleTag({content: `nextjs-portal{display:none!important}${w.schrift ? `html{font-size:${w.schrift}px!important}` : ''}
 		${w.schirm ? '' : 'html,body{height:auto!important;overflow:visible!important}body{position:relative}.leiste{position:absolute!important}.schale{position:static!important;height:auto!important;overflow:visible!important}'}`});
 	for (let i = 1; i < szene; i++) await seite.locator('.sg-zone.rechts').dispatchEvent('click');
-	await seite.waitForTimeout(150);
+	if (w.offen) await seite.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
+	await seite.waitForTimeout(w.offen ? 900 : 150);
 	const zuBreit = await seite.evaluate(() => {
 		const rand = document.documentElement.clientWidth;
 		const abgeschnitten = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollWidth > p.clientWidth && /auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX) && p !== document.body && !p.classList.contains('schale')) return true; return false; };
@@ -74,7 +76,7 @@ async function aufnehmen([name, pfad]) {
 	});
 	for (const x of zuBreit) fehler.push(`${name}: über den Rand: ${x}`);
 	if (!w['nur-pruefen']) {
-		const zusatz = [w.dunkel && 'dunkel', w.breite, w.schrift && `s${w.schrift}`].filter(Boolean).map((x) => `-${x}`).join('');
+		const zusatz = [w.dunkel && 'dunkel', w.breite, w.schrift && `s${w.schrift}`, w.offen && 'offen'].filter(Boolean).map((x) => `-${x}`).join('');
 		await seite.screenshot({path: join(ordner, `${name}${zusatz}.png`), fullPage: !w.schirm});
 	}
 	await seite.close();

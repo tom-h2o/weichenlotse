@@ -612,7 +612,7 @@ test('wechselZeilen: darunter nur, was sich zur Zeile davor geändert hat', () =
 
 test('wechselZeilen: leere Liste; der Titel zählt die Wechsel', () => {
 	assert.deepEqual(wechselZeilen([]), []);
-	assert.equal(anzeigeTitel(3), 'Was die App angezeigt hat · 3 Wechsel');
+	assert.deepEqual(anzeigeTitel(3), {titel: 'Was die App angezeigt hat', wort: '3 Wechsel'});
 });
 
 test('suchpauseText: von wann die Alternativen sind und ab wann wieder gesucht wird', () => {

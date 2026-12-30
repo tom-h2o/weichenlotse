@@ -118,6 +118,7 @@ test('Noch einmal abgewichen: ein kompakter Umstieg mit Weiche, kein zweiter gro
 
 test('Angenommen: blass weiter, der verpasste Zug nie als gefahren', () => {
 	const {zeilen, ankunft} = zurueck('angenommen'), w = zeilen.find((x) => x.art === 'wechsel');
+	assert.deepEqual([w.ueberschrift, w.ort], ['Ab', 'Stuttgart Hbf'], '„Umgestiegen“ ist nicht bestätigt');
 	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '−10 min'});
 	assert.deepEqual(w.genommen, {text: 'RE 4 15:45', wort: 'angenommen', zeichen: null, minuten: '20 min'});
 	assert.deepEqual(w.weiche, {von: 0, nach: 1, stumpf: 'rot', blass: true});
