@@ -2,7 +2,7 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei} from '../lib/deutung.js';
+import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, zusammen} from '../lib/deutung.js';
 import {Abweichung, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
@@ -46,8 +46,8 @@ const Weiche = ({w, children}) => (
 // Der Plan hält noch, und die Auswege zweigen blass nach rechts ab.
 const Abzweig = ({spur, children}) => (
 	<Teil className="weiche">
-		<Gleis spur={spur} />
 		{spur === 0 && <><svg className="weiche-bild" viewBox="0 0 76 64" width="76" height="64" aria-hidden="true"><path className="alt" d="M26 0C26 40 50 22 50 64" /></svg><Gleis spur={1} art="darunter neben" /></>}
+		<Gleis spur={spur} />
 		{children}
 	</Teil>
 );
@@ -100,18 +100,18 @@ const AbAn = ({wort, plan, ist, quelle, ort, gleis, href = null}) => (
 );
 
 // Ein Zug: Schild, Abweichung, Störung, Laufweg. link: Adresse seiner Halte. zeiten: mit Abfahrt und Ankunft, wo kein
-// Umstieg sie schon nennt. etikett(p): fertige Vermerke, etwa an angehängten Zügen.
-export function Zugzeile({p, laufweg, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false}) {
+// Umstieg sie schon nennt. fuss: mit dem Weg vom letzten Halt zum Ziel. etikett(p): fertige Vermerke, etwa an angehängten Zügen.
+export function Zugzeile({p, laufweg, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false}) {
 	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
 	const stoerung = zugStoerung(p), ohneDaten = zugOhneDaten(p);
 	return (
 		<div className="zugzeile">
 			<div className="zug-kopf">
 				<span className="schild">{p.zug}</span>
-				{/* Ohne Echtzeit weiß niemand, ob der Zug pünktlich ist: dann nicht „pünktlich“ behaupten. */}
-				<span>{p.echtzeit || p.status === 'fertig' || p.ausfall
-					? <><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</>
-					: <span className="leise">ohne Echtzeit</span>}</span>
+				{/* Ohne Echtzeit weiß niemand, ob der Zug pünktlich ist: dann nicht „pünktlich“ behaupten. Vor der Beobachtung: nichts. */}
+				{p.status && (p.echtzeit || p.status === 'fertig' || p.ausfall
+					? <span><Abweichung min={p.status === 'kommt' ? p.verspAb : p.verspAn} />{p.status !== 'fertig' && !p.ausfall && <Quelle q={p.quelle} />}</span>
+					: <span className="leise">ohne Echtzeit</span>)}
 				{stoerung && <span className="stoerung">{stoerung}</span>}
 				{etikett?.(p)}
 			</div>
@@ -123,6 +123,7 @@ export function Zugzeile({p, laufweg, jetzt, hier = null, link = null, tendenzen
 				</>
 			)}
 			<Laufweg halte={p.halte} titel={laufweg} richtung={p.richtung} jetzt={jetzt} link={haltLink(0) && link} tendenzen={tendenzen} faehrt={hier != null} />
+			{fuss && p.fussDanachMin > 0 && <p className="leise">dann {p.fussDanachMin} min zu Fuß</p>}
 		</div>
 	);
 }
@@ -144,7 +145,7 @@ function Stand({bild}) {
 // Ein Gleisschild mit der Zeit darunter; es öffnet den Halt als Blatt.
 function Gleisschild({wort, seite, link}) {
 	const href = haltAdresse(link, seite.halt);
-	const inhalt = <><span className="tafel"><small>{seite.tafel.oben} </small><b>{seite.tafel.unten}</b></span> <span>{wort} {seite.zeit}</span></>;
+	const inhalt = <><span className={seite.tafel.unten.length > 3 ? 'tafel lang' : 'tafel'}><small>{seite.tafel.oben} </small><b>{seite.tafel.unten}</b></span> <span>{wort} {seite.zeit}</span></>;
 	return href ? <Link className={`gleisschild ${wort}`} href={href} scroll={false}>{inhalt}</Link> : <div className={`gleisschild ${wort}`}>{inhalt}</div>;
 }
 
@@ -159,7 +160,7 @@ export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null}) {
 				<Signal zeichen={zeichen} />
 				<span className="verbindung-text">
 					<span><strong>{titel}</strong>{dann && <span> {dann}</span>}<span className="leise">{unter}</span></span>
-					<span className="verbindung-an"><span className="sr-only">Ankunft </span><strong>{an}</strong><span className="leise">{versatz}</span></span>
+					<span className="verbindung-an"><span className="sr-only">Ankunft </span><strong>{an}</strong> <span className="leise">{versatz}</span></span>
 					{/* Unter den erlaubten nennt die Überschrift den Ausstieg, hier die Zeile. */}
 					{gesperrt && ausstieg && <span className="ganz leise">{ausstieg}</span>}
 					{hinweis && <span className={`ganz ${hinweis.stark ? 'knapp-text' : 'leise'}`}>{hinweis.text}</span>}
@@ -224,7 +225,7 @@ function Darunter({z, jetzt, knoepfe}) {
 	);
 }
 
-const Grund = ({text, spur}) => text ? <Teil className="grund"><Gleis spur={spur} /><Signal zeichen="kreuz" /><p>{text}</p></Teil> : null;
+const Grund = ({text, spur}) => text ? <Teil className="grund"><Gleis spur={spur} /><Signal zeichen="kreuz" /><p>{zusammen(text)}</p></Teil> : null;
 
 function UmstiegGross({z, link, jetzt, knoepfe}) {
 	const {an, ab, spur} = z;
@@ -278,10 +279,11 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 const zeileBlass = (z, mehr = '') => `teil ${mehr}${z.blass ? ' blass' : ''}`;
 
 const ZEILEN = {
-	start: ({z, link}) => (
+	// Ohne Abfahrt folgt gleich der Block „Ab Göttingen“: Dann steht hier nur das Ende des Gleises.
+	start: ({z, link}) => z.zeit == null ? <li className="teil start kurz" aria-hidden="true"><Gleis spur={z.spur} /><Quer spur={z.spur} /></li> : (
 		<li className={zeileBlass(z, 'start')}>
 			<Gleis spur={z.spur} /><Quer spur={z.spur} />
-			<Halt href={haltAdresse(link, z.halt)}><span>{z.zeit && `ab ${z.zeit} `}<strong>{z.ort}</strong>{z.gleis && `, Gleis ${z.gleis}`}</span></Halt>
+			<Halt href={haltAdresse(link, z.halt)}><span>ab {z.zeit} <strong>{z.ort}</strong>{z.gleis && `, Gleis ${z.gleis}`}</span></Halt>
 		</li>
 	),
 	zug: ({z, link, jetzt, tendenzen, etikett}) => (
@@ -316,8 +318,8 @@ const ZEILEN = {
 		<li className={zeileBlass(z, 'danach')}>
 			<Gleis spur={z.spur} />
 			<details>
-				<summary className="zeile-auf"><span><strong>{z.titel}</strong> {z.zuege.join(', ')}<span className="leise">{z.vermerk}</span></span></summary>
-				{z.abschnitte.map((p, k) => <Zugzeile key={k} p={p} jetzt={jetzt} link={link && `${link}/${z.i + k}`} etikett={etikett} zeiten />)}
+				<summary className="zeile-auf"><span><strong>{z.titel}</strong> {zusammen(z.zuege.join(', '))}<span className="leise">{z.vermerk}</span></span></summary>
+				{z.abschnitte.map((p, k) => <Zugzeile key={k} p={p} jetzt={jetzt} link={link && `${link}/${z.i + k}`} etikett={etikett} zeiten fuss />)}
 			</details>
 		</li>
 	),
@@ -326,7 +328,7 @@ const ZEILEN = {
 			<Gleis spur={z.spur} /><Quer spur={z.spur} />
 			<Halt href={haltAdresse(link, z.halt)}>
 				<span className="ziel-text">
-					<span>{z.davor && `${z.davor} `}<strong>{z.zeit}</strong> {z.ort}</span>
+					<span>{z.davor && <small>{z.davor} </small>}<strong>{z.zeit}</strong> {z.ort}</span>
 					{z.gleis && <span className="tafel klein-tafel"><small>Gleis </small><b>{z.gleis}</b></span>}
 					{z.fuss && <span className="leise ganz">{z.fuss}</span>}
 				</span>

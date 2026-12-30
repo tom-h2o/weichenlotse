@@ -5,7 +5,7 @@ import {uhr, ortszeit} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
 	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
 	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel,
-	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
+	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {fortschritt} from '../lib/halt.js';
 import {woerter} from '../lib/verkehr.js';
 import {ZUSTAENDE, zustand} from './zustaende.js';
@@ -1483,6 +1483,14 @@ test('Heute kein Bus mehr: Der erste von morgen ist keine Weiterfahrt, das Gleis
 	assert.equal(stelleLeer(l), 'Heute fährt kein Bus mehr bis Schubartstr.');
 	assert.equal(ankunftZeilen(l).zeit, 'offen');
 	assert.deepEqual(zuegeVon(alternativenRest(l).alternativen), ['RE 4', 'RE 6']);
+});
+
+test('zusammen: Zugname, Gleis und Uhrzeit brechen im großen Satz nicht auseinander', () => {
+	const n = (text) => zusammen(text).replaceAll('\u00a0', '_');
+	assert.equal(n('In Ulm zum RE 5 gehen, Gleis 3. Ist er weg: IRE 3 um 21:59.'), 'In Ulm zum RE_5 gehen, Gleis_3. Ist er weg: IRE_3 um_21:59.');
+	assert.equal(n('6 min, dazu 4 min zu Fuß. Bus 932, S 3, Gleis Fern 7'), '6_min, dazu 4_min zu Fuß. Bus_932, S_3, Gleis Fern_7');
+	assert.equal(n('Um 21:05 in RE 7 einsteigen'), 'Um_21:05 in RE_7 einsteigen');
+	assert.equal(n('Bis Frankfurt(Main) Flughafen sitzen bleiben'), 'Bis Frankfurt(Main) Flughafen sitzen bleiben');
 });
 
 test('Störung am Zug: fällt aus oder hält nicht, sonst nichts', () => {

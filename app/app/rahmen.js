@@ -16,11 +16,13 @@ const PFEILE = {rechts: 'M4 12h15M13 6l6 6-6 6', hoch: 'M12 20V5M6 11l6-6 6 6', 
 export const PfeilSymbol = ({richtung = 'rechts'}) => <Symbol dick={2.2}><path d={PFEILE[richtung]} /></Symbol>;
 
 // Bleibt beim Scrollen oben stehen, auf deckendem Grund. Die Linie darunter macht das Stylesheet.
-export function Kopf({titel, zurueck, gross = false, children}) {
+// stand: {text, alt}, von wann die Daten sind; alte fallen auf.
+export function Kopf({titel, zurueck, gross = false, stand = null, children}) {
 	return (
 		<header className={`kopf${gross ? ' gross' : ''}`}>
 			{zurueck && <Link className="rund" href={zurueck.href} aria-label={zurueck.label}><ZurueckSymbol /><Wartet /></Link>}
 			<h1>{titel}</h1>
+			{stand && <span className={stand.alt ? 'kopf-stand stoerung' : 'kopf-stand'}>{stand.text}</span>}
 			{children}
 		</header>
 	);

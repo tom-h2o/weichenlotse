@@ -65,6 +65,12 @@ for (const [i, {name, reise: roh, lage: rohLage, jetzt}] of ZUSTAENDE.entries())
 	// Eine Stunde voraus: Die Seite hält die Lage für frisch und rechnet keine neue.
 	await globalThis.__pglite.query('update lagen set zeit = $2 where reise = $1', [id, new Date(start + 60 * MIN).toISOString()]);
 }
+// Rechnet die App nach einem Tipp doch eine neue Lage, löst sie die vorbereitete ab. Sonst bliebe die mit der späteren
+// Uhrzeit stehen, und kein Knopf zeigte Wirkung.
+await globalThis.__pglite.exec(`
+	create function vorbereitete_weg() returns trigger language plpgsql as $$
+	begin delete from lagen where reise = new.reise and zeit > now(); return new; end $$;
+	create trigger vorbereitete_weg before insert on lagen for each row execute function vorbereitete_weg();`);
 console.log = leise;
 
 const {default: next} = await import(createRequire(import.meta.url).resolve('next'));

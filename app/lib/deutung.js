@@ -841,6 +841,9 @@ export function laufwegText(p, fahrt) {
 	return anzahl > 2 ? zwischenhalteText(anzahl - 2, p.richtung) : `ohne Zwischenhalt${p.richtung ? `, Richtung ${p.richtung}` : ''}`;
 }
 
+// Hält in großer Schrift zusammen, was zusammengehört: „RE 5“, „Gleis 3“, „um 21:59“, „4 min“. Nur zum Anzeigen.
+export const zusammen = (text) => text.replace(/(?<![\p{L}\d])([A-ZÄÖÜ]{1,4}|Gleis|Fern|Bus|[Uu]m) (?=\d)|(?<=\d) (?=min\b)/gu, (_, wort = '') => `${wort}\u00a0`);
+
 // Was am Zug nicht stimmt, rot neben dem Zugschild. Hält er nur am Umstieg nicht, fährt er trotzdem.
 export function zugStoerung(p) {
 	if (!p.ausfall) return null;
