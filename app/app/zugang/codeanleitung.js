@@ -15,12 +15,12 @@ export function CodeAnleitung({adresse}) {
 					<ul>
 						<li><strong>Methode:</strong> <Feld>POST</Feld></li>
 						<li><strong>Header:</strong> „Neuen Header hinzufügen“, Schlüssel <Feld>Authorization</Feld>, als Text die kopierte Zeile einfügen. Zwischen „Bearer“ und dem Code steht ein Leerzeichen.</li>
-						<li><strong>Anfragetext:</strong> <strong>JSON</strong>, „Neues Feld hinzufügen“ → <strong>Text</strong>, Schlüssel <Feld>text</Feld>, als Wert über der Tastatur die Variable <strong>Kurzbefehl-Eingabe</strong> wählen.</li>
+						<li><strong>Anfragetext:</strong> <strong>JSON</strong>, „Neues Feld hinzufügen“, dann <strong>Text</strong>, Schlüssel <Feld>text</Feld>, als Wert über der Tastatur die Variable <strong>Kurzbefehl-Eingabe</strong> wählen.</li>
 					</ul>
 				</li>
 				<li>Aktion <strong>Wörterbuchwert abrufen</strong> hinzufügen: Wert für <Feld>adresse</Feld> in <strong>Inhalte von URL</strong>.</li>
 				<li>Aktion <strong>URLs öffnen</strong> mit dem <strong>Wörterbuchwert</strong>. So springst du direkt auf die neue Reise.</li>
-				<li>Den Kurzbefehl <strong>Weichenlotse</strong> nennen und „Fertig“ tippen. Benutzen wie gewohnt: im DB Navigator <strong>Teilen</strong> → <strong>Weichenlotse</strong>.</li>
+				<li>Den Kurzbefehl <strong>Weichenlotse</strong> nennen und „Fertig“ tippen. Benutzen wie gewohnt: im DB Navigator erst <strong>Teilen</strong>, dann <strong>Weichenlotse</strong>.</li>
 			</ol>
 			<p className="leise">
 				Klappt es nicht, statt der letzten beiden Aktionen kurz <strong>Ergebnis anzeigen</strong> einsetzen.

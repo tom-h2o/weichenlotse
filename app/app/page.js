@@ -31,7 +31,7 @@ export default async function Start() {
 	const vorbei = reisen.filter(fuerDichBeendet);
 	const karte = (r) => (
 		<Link key={r.id} className="karte reise-karte" href={r.status === 'entwurf' ? `/reise/${r.id}/ticket` : fuerDichBeendet(r) ? `/reise/${r.id}/rueckblick` : `/reise/${r.id}`}>
-			<div className="oben"><span className="route">{r.start} → {r.ziel}</span><Status r={r} jetzt={jetzt} /></div>
+			<div className="oben"><span className="route">{r.start} – {r.ziel}</span><Status r={r} jetzt={jetzt} /></div>
 			<div className="wann">{tag(r.abfahrt)} · {uhr(r.abfahrt)} – {uhr(r.ankunft)}</div>
 			<div className="leise">{r.abschnitte.map((a) => a.zug).join(', ')}</div>
 			<Wartet />
@@ -52,7 +52,7 @@ export default async function Start() {
 			{offen.map(karte)}
 			{vorbei.length > 0 && <h2>Rückblick</h2>}
 			{vorbei.map(karte)}
-			<Leiste aktiv="reisen" />
+			<Leiste aktiv="reisen" gefuellt />
 		</>
 	);
 }

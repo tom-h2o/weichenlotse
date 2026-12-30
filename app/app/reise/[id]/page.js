@@ -19,7 +19,7 @@ import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import Aufklapper from '../../aufklapper.js';
 import NeuBerechnen from './neuberechnen.js';
-import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
+import {Kopf, Leiste, PfeilSymbol, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
@@ -38,8 +38,8 @@ const FRISCH_MS = 60_000;
 const HaltZeile = ({href, children}) => href
 	? <Link className="halt haltzeile" href={href} scroll={false}><span>{children}</span><WeiterSymbol /></Link>
 	: <span className="halt">{children}</span>;
-const PFEIL = {steigt: ['↑', 'Prognose steigt'], sinkt: ['↓', 'Prognose sinkt']};
-const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}>{PFEIL[r][0]}</span> : null;
+const PFEIL = {steigt: ['hoch', 'Prognose steigt'], sinkt: ['runter', 'Prognose sinkt']};
+const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}><PfeilSymbol richtung={PFEIL[r][0]} /></span> : null;
 
 // Wo der Zug gerade ist: Spur vom Einstieg zum Ausstieg, Striche an den Halten, das grüne Signal als Punkt.
 function Fahrt({f}) {
@@ -180,8 +180,8 @@ function Liste({optionen, reiseId, lage, jetzt, leer = null}) {
 // anbieten: Nach „Ich bin woanders“ entfällt der Weg zurück, wenn der gebuchte Zug nicht dort abfährt, wo man ist.
 function Gebucht({g, id, jetzt, dticket, anbieten}) {
 	return (
-		<details className="karte gebucht">
-			<summary>
+		<details className="gebucht">
+			<summary className="zeile-auf">
 				<span><strong>Gebuchte Verbindung</strong> {g.fahrbar
 					? <><span className="leise">an {uhr(g.ankunft)}</span> <Versatz min={g.abweichungMin} /></>
 					: <span className="spaet">nicht mehr fahrbar</span>}</span>
@@ -235,8 +235,8 @@ function Ticket({id, t, ansicht, bindung}) {
 			) : ansicht.zielErreicht || ohneZugbindung(t) ? (
 				<div className="karte">{ansicht.zeile}</div>
 			) : (
-				<details className="karte ticket">
-					<summary>{ansicht.zeile}</summary>
+				<details className="ticket">
+					<summary className="zeile-auf"><span>{ansicht.zeile}</span></summary>
 					{inhalt}
 				</details>
 			)}
@@ -277,7 +277,7 @@ export default async function Reise({params, searchParams}) {
 	}
 	const lage = ohneBeantworteteFrage(letzte?.lage, reise.zustand?.antworten);
 	const dticket = await hatDeutschlandticket(person);
-	const kopf = <Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />;
+	const kopf = <Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />;
 
 	if (!lage) {
 		const vorabend = vorabendGilt(reise);
@@ -288,7 +288,7 @@ export default async function Reise({params, searchParams}) {
 				<p className="leise">{tag(reise.abfahrt)}</p>
 				<div className="karte"><strong>Die Beobachtung beginnt um {uhr(new Date(beginn))}</strong>, zwei Stunden vor der Abfahrt.</div>
 				{vorabend.length > 0 && (
-					<div className="karte warnung" role="status">
+					<div className="hinweis-kasten" role="status">
 						{vorabend.map((p) => <div key={`${p.art}@${p.planAb}`}><strong>{p.text}.</strong></div>)}
 						<div className="leise">Stand {tag(reise.zustand.vorabend.zeit)}, {uhr(reise.zustand.vorabend.zeit)}. Andere Verbindungen zeigt der DB Navigator schon jetzt, diese App sucht sie ab {uhr(new Date(beginn))}.</div>
 					</div>
@@ -310,7 +310,7 @@ export default async function Reise({params, searchParams}) {
 					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
 				</nav>
 				<ReiseLoeschen id={id} />
-				<Leiste aktiv="reisen" leise />
+				<Leiste aktiv="reisen" />
 			</>
 		);
 	}
@@ -341,7 +341,7 @@ export default async function Reise({params, searchParams}) {
 			{/* Ein Block für beide Formen: Der Absatz mit role="status" bleibt dasselbe Element, so wird Neues angesagt. */}
 			{(frage || rat.text) && (
 				<section aria-label="Empfehlung">
-					<div className={frage ? 'empfehlung karte frage' : 'empfehlung'}>
+					<div className={frage ? 'empfehlung hinweis-kasten frage' : 'empfehlung'}>
 						<p className="empfehlung-text" role="status">{frage ? frage.text : rat.text}</p>
 						{frage ? (
 							<>
@@ -399,7 +399,7 @@ export default async function Reise({params, searchParams}) {
 				</div>
 			</section>
 
-			{lage.hinweise.map((h, i) => <p className="karte warnung" key={i}>{h}</p>)}
+			{lage.hinweise.map((h, i) => <p className="hinweis-kasten" key={i}>{h}</p>)}
 
 			{ansicht.voll && ticket}
 
@@ -427,11 +427,11 @@ export default async function Reise({params, searchParams}) {
 
 			<h2 id="alternativen">Alternativen</h2>
 			{zugFehlt && <p className="leise">{zugFehlt}</p>}
-			{lage.suchpause && <p className="karte warnung">{suchpauseText(lage)}</p>}
+			{lage.suchpause && <p className="hinweis-kasten">{suchpauseText(lage)}</p>}
 			<Liste optionen={lage.alternativen ?? []} reiseId={id} lage={lage} jetzt={jetzt} leer={leer} />
 			{(lage.weitere ?? []).length > 0 && (
 				<details className="weitere">
-					<summary>Weitere Verbindungen ({lage.weitere.length})</summary>
+					<summary className="zeile-auf"><span>Weitere Verbindungen ({lage.weitere.length})</span></summary>
 					<Liste optionen={lage.weitere} reiseId={id} lage={lage} jetzt={jetzt} />
 				</details>
 			)}
@@ -444,7 +444,7 @@ export default async function Reise({params, searchParams}) {
 			</nav>
 			{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
 			<p className="woanders-knopf"><Link className="textknopf" href={`/reise/${id}/woanders`} scroll={false}>{WOANDERS_KNOPF}</Link></p>
-			<Leiste aktiv="reisen" leise />
+			<Leiste aktiv="reisen" />
 		</>
 	);
 }

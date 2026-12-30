@@ -174,7 +174,7 @@ export function woandersKeinZug(eingabe, halt, ziel) {
 
 // Eine Zeile der Auswahl, wenn mehrere Fahrten passen. k: Abfahrt aus fahrtenSuchen; die Zeit mit Echtzeit.
 export function woandersWahlZeile(k, halt) {
-	const richtung = k.richtung ? ` → ${k.richtung}` : '';
+	const richtung = k.richtung ? `, Richtung ${k.richtung}` : '';
 	const ab = haltname(halt) ? `ab ${haltname(halt)} ` : 'ab ';
 	return `${k.zug}${richtung} · ${ab}${uhr(k.ab ?? k.planAb)}`;
 }

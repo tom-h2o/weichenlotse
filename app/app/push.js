@@ -51,12 +51,12 @@ export function Benachrichtigungen() {
 				<li>In Safari unten auf <strong>Teilen</strong> tippen.</li>
 				<li><strong>Zum Home-Bildschirm</strong> wählen und hinzufügen.</li>
 				<li>Die App vom Home-Bildschirm öffnen und dort mit dem Passkey anmelden.</li>
-				<li>Wieder hierher: Einstellungen → Benachrichtigungen.</li>
+				<li>Wieder hierher kommen: Einstellungen, dann Benachrichtigungen.</li>
 			</ol>
 		</>
 	);
 	if (stand === 'fehlt') return <p className="leise">Dieser Browser kann keine Benachrichtigungen.</p>;
-	if (stand === 'gesperrt') return <p className="leise">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts unter Mitteilungen → Weichenlotse.</p>;
+	if (stand === 'gesperrt') return <p className="leise">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts: erst Mitteilungen, dann Weichenlotse.</p>;
 	return (
 		<>
 			{stand === 'an' && <p className="frueh">Auf diesem Gerät eingeschaltet.</p>}

@@ -39,8 +39,8 @@ export default async function Zugang() {
 			<div className="karte">
 				<p>Legt eine Verbindung aus dem DB Navigator mit zwei Fingertipps hier an. Braucht keinen Code.</p>
 				<p><Link className="knopf zweit" href="/kurzbefehl">{fertigerKurzbefehl ? 'Kurzbefehl hinzufügen' : 'Kurzbefehl einrichten'}</Link></p>
-				<details className="selbst">
-					<summary>Ohne Safari, mit eigenem Code</summary>
+				<details>
+					<summary className="zeile-auf"><span>Ohne Safari, mit eigenem Code</span></summary>
 					<p className="leise">Nur nötig, wenn der Kurzbefehl die Reise direkt über die Schnittstelle <code>/api/reise</code> anlegen soll.{kurz ? ` Es gibt einen Code vom ${tag(kurz.angelegt)}; ein neuer ersetzt ihn.` : ''}</p>
 					<Kurzbefehl />
 					<CodeAnleitung adresse={`https://${(await headers()).get('host')}/api/reise`} />

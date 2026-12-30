@@ -39,7 +39,7 @@ export default async function Admin() {
 				{live.map((r) => (
 					<div className="eintrag" key={r.id}>
 						<div className="zeile"><strong>{r.name}{offen(personen.find((p) => p.person === r.person)) && <span className="plakette">App offen</span>}</strong><span className="leise">{r.letzte ? `Stand ${uhr(r.letzte)}` : 'noch keine Runde'}</span></div>
-						<div>{r.start} → {r.ziel}</div>
+						<div>{r.start} – {r.ziel}</div>
 						<div className="leise">
 							{r.angekommen ? `mit ${r.zug} angekommen` : r.unterwegs ? `in ${r.zug}` : `${r.zug ?? 'Abfahrt'}${r.ausfall ? ' fällt aus' : ' noch nicht abgefahren'}`}
 							{r.unterwegs && r.zugVersp != null && `, ${versatz(r.zugVersp)} min`}
@@ -95,7 +95,7 @@ export default async function Admin() {
 				{!reisen.length && <p className="leise">Noch keine Reise.</p>}
 				{reisen.map((r) => (
 					<div className="eintrag" key={r.id}>
-						<div className="zeile"><strong>{r.start} → {r.ziel}</strong><span className="plakette">{STATUS[r.status] ?? r.status}</span></div>
+						<div className="zeile"><strong>{r.start} – {r.ziel}</strong><span className="plakette">{STATUS[r.status] ?? r.status}</span></div>
 						<div className="leise">
 							{r.name} · {tag(r.abfahrt)} {uhr(r.abfahrt)} · {mal(r.runden, 'Runde', 'Runden')}
 							{r.luecken > 0 && <> · <span className="spaet">{mal(r.luecken, 'Lücke', 'Lücken')} im Takt</span></>}

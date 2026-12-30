@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../app/stil.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 // Innerste Regeln, auch die in @media.
@@ -103,4 +103,31 @@ test('themeColor und Manifest sind der Grund', () => {
 	const datei = (name) => readFileSync(new URL(`../app/${name}`, import.meta.url), 'utf8');
 	assert.deepEqual(datei('layout.js').match(/#[0-9a-f]{6}/g), [DUNKEL.grund, HELL.grund]);
 	assert.deepEqual(datei('manifest.js').match(/#[0-9a-f]{6}/g), [HELL.grund, HELL.grund]);
+});
+
+// ---------- Formen ----------
+
+test('Kein Glas, keine Verläufe, Schatten nur am Blatt', () => {
+	// „So funktioniert’s“ (sg-) bekommt sein Kleid mit dem zweiten Teil des Umbaus.
+	const eigene = regeln.filter((r) => !/sg-/.test(r.selektor));
+	assert.deepEqual(eigene.filter((r) => /backdrop-filter|gradient\(/.test(r.inhalt) && !r.selektor.includes('kurve')).map((r) => r.selektor), []);
+	assert.deepEqual(eigene.filter((r) => /box-shadow:(?!\s*none)/.test(r.inhalt) && !r.selektor.includes('blatt')).map((r) => r.selektor), []);
+});
+
+test('Pfeile und Kreuz sind gezeichnet, nie Schriftzeichen: Die Schrift hat sie nicht', () => {
+	const ordner = new URL('../app/', import.meta.url);
+	// Beispieltext, den der Parser so liest; „So funktioniert’s“ und der Rückblick folgen mit dem zweiten Teil des Umbaus.
+	const spaeter = ['neu/page.js', 'so-gehts/szenen.js', 'reise/[id]/rueckblick/page.js'];
+	const falsch = readdirSync(ordner, {recursive: true}).filter((d) => /\.(js|css)$/.test(d) && !spaeter.includes(d)).flatMap((d) => {
+		const text = readFileSync(new URL(encodeURI(d), ordner), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+		return text.split('\n').filter((z) => /[→↑↓✕▸▾]/.test(z)).map((z) => `${d}: ${z.trim().slice(0, 80)}`);
+	});
+	assert.deepEqual(falsch, []);
+});
+
+test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
+	assert.match(regel('.zeile-auf, .liste > a'), /min-height:\s*52px/);
+	assert.match(regel('button, .knopf'), /border-radius:\s*8px/);
+	assert.match(regel('button, .knopf'), /min-height:\s*48px/);
+	assert.match(regel('.blatt'), /border-radius:\s*12px 12px 0 0/);
 });

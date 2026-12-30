@@ -42,276 +42,225 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 	position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
 	scroll-padding-top: calc(env(safe-area-inset-top) + 4.5rem); scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
+/* Die Familie steht hier und nicht an html: Dort setzt sie auf dem iPhone die Zeile oben. */
 body { margin: 0; background: var(--grund); color: var(--text); font-family: DINish, system-ui, -apple-system, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
 main { max-width: 36rem; margin: 0 auto; padding: 0 1rem 1rem; }
 /* Seiten ohne Kopfleiste (Anmelden, Einladung, Laden) halten selbst Abstand zur Statusleiste. */
 main:not(:has(> .kopf)) { padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
 footer { max-width: 36rem; margin: 2rem auto 0; padding: 1rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); color: var(--leise); font-size: .8rem; }
 body:has(.leiste) footer { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
-a { color: var(--akzent); }
-h1 { font-size: 1.3rem; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 .25rem; }
-h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 1.8rem .3rem .55rem; font-weight: 600; }
-h3 { font-size: .95rem; font-weight: 650; margin: 1.1rem .3rem .45rem; }
-/* Wo man aussteigt und wann man dort ist: rechts, so groß wie die Ankunft auf den Karten darunter. */
+a { color: inherit; text-underline-offset: .18em; }
+h1 { font-size: 1.3rem; line-height: 1.2; margin: 0 0 .25rem; }
+h2 { font-size: 1rem; font-weight: 600; color: var(--leise); margin: 2rem 0 .4rem; }
+h3 { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 .3rem; }
+/* Wo man aussteigt und wann man dort ist: rechts, so groß wie die Ankunft in den Zeilen darunter. */
 h3.ausstieg { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .8rem; }
-h3.ausstieg .da { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.eigen { font-weight: 650; }
+.eigen { font-weight: 600; }
 p { margin: .4rem 0; }
-.leise { color: var(--leise); font-size: .9rem; }
+.leise { color: var(--leise); font-size: .95rem; }
+.stoerung { color: var(--stoerung); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
 
-/* Glas */
-.glas {
-	background: var(--glas); border: 1px solid var(--glas-rand);
-	-webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
-	box-shadow: inset 0 1px 0 var(--glas-licht), 0 0 0 .5px var(--glas-kante), var(--glas-schatten);
-}
-
-/* Kopfleiste: bleibt oben, mit Abstand zur Statusleiste. Darunter verschwimmt der Inhalt, die Schrift bleibt scharf. */
+/* Kopfleiste: bleibt oben, mit Abstand zur Statusleiste und deckendem Grund. Die Linie darunter kommt beim Scrollen;
+   wo der Browser das nicht kann, steht sie immer. */
 .kopf {
-	position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .7rem;
-	margin: 0 -1rem .6rem; padding: calc(env(safe-area-inset-top) + .75rem) 1rem .75rem;
+	position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .4rem;
+	margin: 0 -1rem .6rem; padding: calc(env(safe-area-inset-top) + .4rem) 1rem .4rem;
+	background: var(--grund); border-bottom: 1px solid var(--linie);
 }
-.kopf::before {
-	content: ''; position: absolute; inset: 0 0 -1.5rem; z-index: -1; pointer-events: none;
-	background: linear-gradient(var(--grund) 30%, color-mix(in srgb, var(--grund) 70%, transparent) 70%, transparent);
-	-webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-	-webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent);
+@supports (animation-timeline: scroll()) {
+	.kopf { border-bottom-color: transparent; animation: kopf-linie linear both; animation-timeline: scroll(); animation-range: 0 24px; }
 }
-.kopf h1 { flex: 1; min-width: 0; margin: 0; font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; }
-.kopf.gross h1 { font-size: 1.75rem; letter-spacing: -.025em; }
-.rund { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
-.rund:active { transform: scale(.94); }
+@keyframes kopf-linie { to { background: var(--leiste); border-bottom-color: var(--linie); } }
+.kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
+.kopf.gross h1 { font-size: 1.7rem; }
+/* Knopf nur mit Symbol: ohne Fläche, 44 px zum Tippen. Links bündig mit dem Text, obwohl die Fläche größer ist. */
+.rund { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--text); }
+.kopf > .rund:first-child { margin-left: -.7rem; }
 
-/* Glasleiste unten */
-.leiste {
-	position: fixed; z-index: 20; left: 0; right: 0; bottom: max(.9rem, env(safe-area-inset-bottom));
-	max-width: 36rem; margin: 0 auto; padding: 0 1rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem;
-	pointer-events: none;
-}
-.leiste > * { pointer-events: auto; }
-.tabs { display: flex; gap: .15rem; padding: .3rem; border-radius: 999px; }
+/* Leiste unten: flach über die ganze Breite, zwei Wörter, das aktive mit Balken darüber, rechts „Neue Reise“. */
+.leiste { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--leiste); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom); }
+.leiste > div { max-width: 36rem; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; gap: 1.4rem; }
 .tab {
-	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
-	min-width: 4.6rem; height: 3.3rem; padding: 0 .8rem; border-radius: 999px;
-	color: var(--leise); text-decoration: none; font-size: .68rem; font-weight: 600; transition: background .2s, color .2s;
+	display: flex; align-items: center; min-height: 3.4rem; min-width: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+	color: var(--leise); text-decoration: none; font-weight: 600; overflow-wrap: anywhere;
 }
-.tab[aria-current] { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 13%, transparent); }
-.plus {
-	display: flex; align-items: center; gap: .45rem; height: 3.95rem; padding: 0 1.35rem 0 1.1rem; border-radius: 999px;
-	color: var(--grund); text-decoration: none; font-weight: 700; font-size: 1.02rem; white-space: nowrap;
-	background: linear-gradient(180deg, color-mix(in srgb, var(--akzent) 82%, #fff), var(--akzent));
-	border: 1px solid color-mix(in srgb, var(--akzent) 60%, #fff);
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 10px 28px var(--plus-schein), 0 2px 6px rgb(0 0 0 / .12);
-	transition: transform .15s;
-}
-.tab:active, .plus:active { transform: scale(.96); }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glas { background: var(--flaeche); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--linie); }
-	.kopf::before { background: var(--grund); -webkit-mask-image: none; mask-image: none; inset: 0; border-bottom: 1px solid var(--linie); }
-}
+.tab[aria-current] { color: var(--text); border-top-color: var(--text); }
+.leiste .plus { flex: none; margin: 4px 0 4px auto; padding: 0 1rem; min-height: 44px; }
+.leiste .plus:not(.gefuellt) { width: 44px; padding: 0; background: none; color: var(--text); }
 
-/* Karten */
-.karte { background: var(--flaeche); border-radius: var(--rund); padding: 1rem 1.1rem; margin: .65rem 0; box-shadow: var(--schatten); }
-.karte.gesperrt { background: transparent; box-shadow: inset 0 0 0 1.5px var(--linie); }
-a.karte { display: block; color: inherit; text-decoration: none; transition: transform .15s; }
-a.karte:active { transform: scale(.985); }
+/* Abschnitt ohne eigenen Kasten: Er steht auf dem Grund, zwischen mehreren hintereinander liegt eine Linie. */
+.karte { padding: .7rem 0; }
+.karte + .karte { border-top: 1px solid var(--linie); }
+h2 + .karte, h3 + .karte { padding-top: 0; }
+h2 + .karte > p:first-child { margin-top: 0; }
+a.karte { display: block; color: inherit; text-decoration: none; }
+/* Hinweise und Fehler: ein Umriss ohne Farbfläche. */
+.hinweis-kasten, .karte.fehler { padding: .7rem .9rem; margin: .8rem 0; border: 1.5px solid var(--text); border-radius: 8px; }
+.karte.fehler { border-color: var(--stoerung); color: var(--stoerung); }
+.hinweis-kasten p:first-child, .karte.fehler p:first-child { margin-top: 0; }
+.hinweis-kasten p:last-child, .karte.fehler p:last-child { margin-bottom: 0; }
+
+/* Die Zeile: Grundform für alles, was man öffnen oder aufklappen kann. Links kräftig der Name, dahinter leise der Stand,
+   rechts der Pfeil. Aufklappbare drehen ihn; er ist gezeichnet, nicht geschrieben. */
+.zeile-auf, .liste > a {
+	position: relative; display: flex; align-items: center; gap: .3rem .8rem; width: 100%; min-height: 52px; padding: .55rem 0;
+	border: 0; border-bottom: 1px solid var(--linie); border-radius: 0; background: none; color: var(--text);
+	font-weight: 400; text-align: left; text-decoration: none; cursor: pointer;
+}
+.zeile-auf > span:first-child, .liste > a > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.zeile-auf > svg:last-child, .liste > a > svg:last-child { flex: none; width: 20px; height: 20px; color: var(--leise); }
+.zeile-auf strong, .liste > a strong { font-weight: 600; }
+.liste > a .leise { display: block; }
+.liste { border-top: 1px solid var(--linie); margin: .6rem 0; }
+summary.zeile-auf::after, button.zeile-auf::after {
+	content: ''; flex: none; width: .55rem; height: .55rem; margin: 0 .3rem 0 .2rem;
+	border: solid var(--leise); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s;
+}
+details[open] > summary.zeile-auf::after, button.zeile-auf[aria-expanded="true"]::after { transform: translateY(-.15rem) rotate(45deg); }
+details[open] > summary.zeile-auf { border-bottom-color: transparent; }
+@media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after { transition: none; } }
 
 /* Startseite */
-.reise-karte .oben { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: start; }
-.reise-karte .route { font-size: 1.08rem; font-weight: 700; letter-spacing: -.01em; }
-.reise-karte .wann { margin-top: .3rem; font-variant-numeric: tabular-nums; }
-.plakette {
-	display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 999px; white-space: nowrap;
-	font-size: .78rem; font-weight: 600; background: color-mix(in srgb, var(--leise) 13%, transparent); color: var(--leise);
-}
-.plakette.live { background: var(--sicher-grund); color: var(--sicher); }
-.plakette.live::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--live); animation: live 2s ease-in-out infinite; }
-.plakette.offen { background: var(--knapp-grund); color: var(--knapp); }
-@keyframes live { 50% { box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--live) 0%, transparent); } 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); } }
-.hinweis {
-	display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; margin: .2rem 0 .6rem; border-radius: 16px;
-	background: color-mix(in srgb, var(--akzent) 9%, transparent); color: var(--text); text-decoration: none;
-}
-.hinweis > svg:first-child { color: var(--akzent); flex: none; }
-.hinweis > svg:last-child { color: var(--leise); flex: none; margin-left: auto; width: 18px; }
-.hinweis strong { display: block; }
-.leer { text-align: center; padding: 2rem 1.25rem; }
+.reise-karte .oben { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: baseline; }
+.reise-karte .route { font-size: 1.08rem; font-weight: 700; }
+.reise-karte .wann { margin-top: .15rem; }
+/* Ein Vermerk hinter einem Namen: leise, ohne Kasten. */
+.plakette { font-size: .85rem; font-weight: 600; color: var(--leise); }
+.plakette.live, .plakette.offen { color: var(--text); }
+.leer { padding: 1.5rem 0; }
 .leer p { margin: .3rem 0 1.1rem; }
 
-/* Schalter wie in iOS: ganze Zeile tippbar */
+/* Schalter: ganze Zeile tippbar. An heißt gefüllt, aus heißt Umriss; Grün bleibt den Umstiegen. */
 button.schalter-zeile {
 	display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem; text-align: left;
-	margin: .8rem 0 -.2rem; padding: .8rem 0 0; min-height: 52px; border: 0; border-top: 1px solid var(--linie); border-radius: 0;
-	background: none; box-shadow: none; color: var(--text); font-weight: 400;
+	margin: .5rem 0 0; padding: .6rem 0; min-height: 52px; border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 400;
 }
-button.schalter-zeile:active { transform: none; }
-.karte > .schalter-zeile:first-child { margin-top: -.2rem; padding-top: 0; border-top: 0; }
+.karte > .schalter-zeile:first-child { margin-top: 0; }
 .schalter-zeile strong { display: block; font-weight: 600; }
 .schalter-zeile .leise { display: block; }
-.schalter {
-	flex: none; position: relative; width: 51px; height: 31px; border-radius: 999px;
-	background: color-mix(in srgb, var(--text) 18%, transparent); transition: background .25s;
-}
-.schalter::after {
-	content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
-	box-shadow: 0 2px 6px rgb(0 0 0 / .2), 0 0 0 .5px rgb(0 0 0 / .05); transition: transform .25s cubic-bezier(.3, .7, .4, 1.2);
-}
-.schalter-zeile[aria-checked=true] .schalter { background: var(--live); }
-.schalter-zeile[aria-checked=true] .schalter::after { transform: translateX(20px); }
-.schalter-zeile:active .schalter::after { width: 31px; }
-.schalter-zeile[aria-checked=true]:active .schalter::after { transform: translateX(16px); }
-.schalter-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: 4px; border-radius: 6px; }
+.schalter { flex: none; position: relative; width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--leise); background: none; transition: background .2s, border-color .2s; }
+.schalter::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--leise); transition: transform .2s, background .2s; }
+.schalter-zeile[aria-checked=true] .schalter { background: var(--text); border-color: var(--text); }
+.schalter-zeile[aria-checked=true] .schalter::after { background: var(--grund); transform: translateX(20px); }
 @media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
 
 /* Empfehlung: die eine Zeile, die sagt, was jetzt zu tun ist */
-.empfehlung:not(.frage) { margin: 0 0 .85rem; padding: .1rem 0 .1rem .85rem; border-left: 3px solid var(--akzent); }
+.empfehlung { margin: 0 0 1rem; }
 .empfehlung p { margin: 0; }
 .empfehlung form { margin-top: .75rem; }
-.empfehlung-text { font-size: 1.15rem; font-weight: 650; line-height: 1.35; }
-.empfehlung-zusatz { margin-top: .3rem !important; font-size: .9rem; color: var(--leise); }
+.empfehlung-text { font-size: 1.15rem; font-weight: 700; line-height: 1.25; }
+.empfehlung .empfehlung-zusatz { margin-top: .35rem; color: var(--leise); }
 
 /* Die gemerkte Antwort auf die Rückfrage, darunter „Ändern“ als Text linksbündig */
 .empfehlung .antwort-zeile { margin-top: .5rem; }
 .empfehlung .antwort-zeile + form { margin-top: 0; }
-.antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; padding-inline: 0; }
+.antwort-zeile + form .textknopf { display: inline-flex; width: auto; margin-top: 0; }
 
 /* Rückfrage: Ja und Nein nebeneinander, darunter ein anderer Zug zum Eintippen */
 .frage p.leise { margin-top: .3rem; }
 .antworten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.antworten button { min-width: 0; padding-inline: .8rem; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
+.antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
 /* Anderer Zug, eingetippt: Feld und Knopf in einer Zeile, das Feld wächst, der Knopf bleibt fest */
 .zug-eingabe { display: flex; gap: 12px; }
 .zug-eingabe input[type=text] { flex: 1; min-width: 0; min-height: 48px; }
-.zug-eingabe button { flex: none; border-radius: 16px; padding-inline: 1rem; }
+.zug-eingabe button { flex: none; padding-inline: 1rem; }
 
-/* Ankunft: Fläche in der Farbe der Ampel */
-.ankunft { --ton: color-mix(in srgb, var(--leise) 14%, var(--flaeche)); background: linear-gradient(155deg, var(--ton), var(--flaeche) 72%); padding: 1.15rem 1.2rem; }
-.ankunft.sicher { --ton: var(--sicher-grund); }
-.ankunft.knapp { --ton: var(--knapp-grund); }
-.ankunft.unwahrscheinlich { --ton: var(--unw-grund); }
+/* Ankunft */
 .ankunft .kopfzeile { flex-wrap: nowrap; margin-bottom: .3rem; }
-.ankunft .kopfzeile small { font-size: .85rem; font-weight: 600; color: var(--leise); min-width: 0; }
+.ankunft .kopfzeile small { font-size: .95rem; color: var(--leise); min-width: 0; }
 .ankunft .kopfzeile small:last-child { white-space: nowrap; }
-.ankunft .kopfzeile small.spaet { color: var(--unw); }
-.ankunft .zeit { font-size: 3.6rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: .45rem; }
-.ankunft .zeit small { display: block; font-size: .85rem; font-weight: 600; letter-spacing: 0; color: var(--leise); margin-bottom: .3rem; }
-.versatz.spaet { background: var(--unw-grund); color: var(--unw); }
-.versatz.frueh, .versatz.puenktlich { background: var(--sicher-grund); color: var(--sicher); }
-.ankunft .zeit .offen { color: var(--unw); }
-.ankunft .rechnung { display: inline-block; min-width: 9rem; margin: .2rem 0 .45rem; padding-bottom: .35rem; border-bottom: 1px solid var(--linie); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.ankunft .zeit { font-size: min(3.4rem, 24vw); font-weight: 700; line-height: 1; margin-bottom: .45rem; }
+.ankunft .zeit small { display: block; font-size: .95rem; font-weight: 400; color: var(--leise); margin-bottom: .3rem; }
+.ankunft .rechnung { margin: .2rem 0 .45rem; }
 .ankunft .stufe { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; margin: .35rem 0; }
-.ankunft .stufe .ampel { white-space: normal; text-wrap: balance; }
+.ankunft .stufe .ampel { text-wrap: balance; }
 .ankunft .falls { margin: .35rem 0; }
-.ankunft .falls .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
-.karte.ticket.pruefen { background: var(--knapp-grund); }
-.karte.ticket.pruefen > .leise { color: var(--knapp); }
-/* Eingeklappt: die Zeile ist der Schalter. */
-details.karte.ticket { padding-top: .35rem; padding-bottom: .35rem; }
-details.karte.ticket[open] { padding-bottom: 1rem; }
-details.ticket > summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
-details.ticket > summary::before { content: '▸'; }
-details.ticket[open] > summary::before { content: '▾'; }
 
 /* Rückblick: was die App angezeigt hat, eingeklappt; je Wechsel Uhrzeit und Kopfwort, darunter leise die Änderungen. */
-details.karte.angezeigt { padding-top: .35rem; padding-bottom: .35rem; }
-details.karte.angezeigt[open] { padding-bottom: 1rem; }
-details.angezeigt > summary { text-wrap: balance; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
-details.angezeigt > summary::before { content: '▸'; }
-details.angezeigt[open] > summary::before { content: '▾'; }
 .angezeigt ol { list-style: none; margin: 0; padding: 0; }
 .angezeigt li { padding: .55rem 0; border-top: 1px solid var(--linie); }
 .angezeigt .kopfzeile { display: flex; gap: .6rem; align-items: baseline; }
-.angezeigt .wann { flex: none; min-width: 2.9rem; font-variant-numeric: tabular-nums; font-weight: 600; }
-.angezeigt .ampel { min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 12px; }
-.angezeigt .unten { margin: .2rem 0 0 3.5rem; color: var(--leise); font-size: .85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.angezeigt .wann { flex: none; min-width: 2.9rem; font-weight: 600; }
+.angezeigt .ampel { min-width: 0; overflow-wrap: anywhere; }
+.angezeigt .unten { margin: .2rem 0 0 3.5rem; color: var(--leise); font-size: .85rem; overflow-wrap: anywhere; }
 .angezeigt p { margin: .5rem 0 0; }
 
-.ampel { display: inline-block; padding: .05rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
-.ampel.sicher { background: var(--sicher-grund); color: var(--sicher); }
-.ampel.knapp { background: var(--knapp-grund); color: var(--knapp); }
-.ampel.unwahrscheinlich { background: var(--unw-grund); color: var(--unw); }
-.ampel.unbekannt { background: var(--linie); color: var(--leise); }
-.spaet { color: var(--unw); font-weight: 600; }
-.frueh { color: var(--sicher); font-weight: 600; }
-.warnung { background: var(--knapp-grund); color: var(--knapp); box-shadow: none; }
-.knapp-text { color: var(--knapp); font-size: .9em; }
-.zug .halt.fehlt-text { color: var(--unw); }
-.fehler { background: var(--unw-grund); color: var(--unw); box-shadow: none; }
+/* Ein Stufenwort als Text. Farbe gibt es nur an der Ampel selbst. */
+.ampel { font-weight: 600; }
+.spaet, .frueh, .versatz { font-weight: 600; }
+.knapp-text { font-weight: 600; }
 
 .zug { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; padding: .55rem 0; border-top: 1px solid var(--linie); }
 .zug:first-child { border-top: 0; padding-top: 0; }
 .zug:last-child { padding-bottom: 0; }
 .zug .name { font-weight: 600; }
-.zug .zeiten { font-variant-numeric: tabular-nums; text-align: right; }
-.zug .halt { grid-column: 1 / -1; color: var(--leise); font-size: .9rem; }
-.zug.fertig, .zug.fertig .name { color: var(--leise); font-weight: 500; }
-.zug.fertig .spaet, .zug.fertig .frueh { color: inherit; font-weight: 500; }
-/* Umstieg zwischen zwei Zügen: Puffer links, Ampel rechts, Bahnhof darunter */
-.umstieg { font-size: .9rem; margin: .6rem 0; padding: .55rem .75rem; border-radius: 12px; background: color-mix(in srgb, var(--leise) 8%, transparent); display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
-.umstieg-text .leise { display: block; font-size: .82rem; }
-/* Ist-Zeit und durchgestrichene Planzeit */
+.zug .zeiten { text-align: right; }
+.zug .halt { grid-column: 1 / -1; color: var(--leise); font-size: .95rem; }
+.zug .halt.fehlt-text { color: var(--stoerung); }
+.zug.fertig, .zug.fertig .name { color: var(--leise); font-weight: 400; }
+/* Umstieg zwischen zwei Zügen: Puffer links, Wort rechts, Bahnhof darunter */
+.umstieg { margin: .6rem 0; padding: .55rem .75rem; border-radius: 8px; background: var(--umstieg); color: #fff; display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+.umstieg .leise, .umstieg .gf-strecke { color: var(--umstieg-leise); }
+.umstieg-text .leise { display: block; }
+/* Die neue Zeit kräftig, die geplante durchgestrichen und leise daneben */
 .zeit-paar { white-space: nowrap; }
-.planzeit { margin-left: .3rem; color: var(--leise); font-size: .85em; font-weight: 400; }
+.planzeit { margin-left: .3rem; color: var(--leise); font-size: .9em; font-weight: 400; }
 .zeile { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
-.gross { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gross { font-size: 1.35rem; font-weight: 700; }
 
 details summary { cursor: pointer; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
-details[open] summary { margin-bottom: .6rem; }
 
 form { margin: 0; }
 button, .knopf {
-	display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-	font: inherit; font-weight: 650; padding: .7rem 1.3rem; border-radius: 999px; min-height: 48px; cursor: pointer; text-decoration: none;
-	color: var(--grund); border: 1px solid color-mix(in srgb, var(--akzent) 60%, #fff);
-	background: linear-gradient(180deg, color-mix(in srgb, var(--akzent) 85%, #fff), var(--akzent));
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 6px 18px color-mix(in srgb, var(--akzent) 28%, transparent);
-	transition: transform .15s;
+	position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+	font: inherit; font-weight: 600; padding: .6rem 1.2rem; border-radius: 8px; min-height: 48px; cursor: pointer; text-decoration: none;
+	color: var(--grund); border: 1.5px solid var(--text); background: var(--text);
 }
-button:active, .knopf:active { transform: scale(.97); }
+button:active, .knopf:active { opacity: .7; }
 /* Zweitrangig, klein, Gefahr: gelten für Knöpfe und für Links, die wie Knöpfe aussehen (.knopf). */
-.zweit { background: color-mix(in srgb, var(--akzent) 11%, transparent); color: var(--akzent); border-color: transparent; box-shadow: none; }
-.gefahr { background: var(--unw-grund); color: var(--unw); border-color: transparent; box-shadow: none; }
-.klein { padding: .4rem .95rem; min-height: 40px; font-size: .9rem; }
+.zweit { background: none; color: var(--text); }
+.gefahr { background: none; color: var(--stoerung); border-color: var(--stoerung); }
+.klein { padding: .35rem .9rem; min-height: 44px; }
 .breit { width: 100%; }
-.textknopf { display: flex; width: 100%; background: none; border: 0; box-shadow: none; color: var(--akzent); min-height: 44px; margin-top: 12px; }
+.textknopf { display: flex; width: 100%; padding-inline: 0; justify-content: flex-start; background: none; border: 0; color: var(--text); min-height: 44px; margin-top: 12px; text-decoration: underline; text-underline-offset: .18em; }
 .klebt { position: sticky; z-index: 20; bottom: max(.9rem, env(safe-area-inset-bottom)); }
 button:disabled { opacity: .6; cursor: default; }
 .knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
 .loeschen { margin-top: 1.6rem; }
-.trenner { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--linie); }
-.einzug { margin-left: .3rem; margin-right: .3rem; }
-label.feld { display: grid; gap: .35rem; margin: .4rem 0; font-weight: 600; font-size: .9rem; }
-label.feld input { font-weight: 400; font-size: 1rem; }
-::placeholder { color: var(--leise); opacity: .6; }
-textarea, input:not([type]), input[type=password], input[type=text], input[type=url] { width: 100%; font: inherit; padding: .8rem .9rem; border-radius: 16px; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); }
+label.feld { display: grid; gap: .35rem; margin: .4rem 0; font-weight: 600; }
+label.feld input { font-weight: 400; }
+::placeholder { color: var(--leise); opacity: 1; }
+textarea, input:not([type]), input[type=password], input[type=text], input[type=url] { width: 100%; font: inherit; padding: .7rem .8rem; border-radius: 8px; border: 1px solid var(--leise); background: var(--leiste); color: var(--text); }
 textarea { min-height: 13rem; resize: vertical; }
-label.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
+label.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .7rem 0; border-top: 1px solid var(--linie); }
 label.wahl:first-of-type { border-top: 0; }
 /* „Nur Nahverkehr“ gilt für alle Züge: nichts anzukreuzen. */
 form:has(input[name=art][value=nahverkehr]:checked) .ticketzuege { display: none; }
-input[type=checkbox], input[type=radio] { width: 1.3rem; height: 1.3rem; margin-top: .15rem; flex: none; }
-table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: .35rem .4rem .35rem 0; border-top: 1px solid var(--linie); vertical-align: top; }
+input[type=checkbox], input[type=radio] { width: 1.3rem; height: 1.3rem; margin-top: .05rem; flex: none; accent-color: var(--text); }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: .4rem .4rem .4rem 0; border-top: 1px solid var(--linie); vertical-align: top; }
 th { color: var(--leise); font-weight: 600; border-top: 0; }
-.code { display: block; padding: .7rem; border: 1px solid var(--linie); border-radius: 12px; overflow-wrap: anywhere; font-size: .85rem; user-select: all; }
+.code { display: block; padding: .7rem; border: 1px solid var(--linie); border-radius: 8px; overflow-wrap: anywhere; font-size: .85rem; user-select: all; }
 
 /* Anleitung zum Kurzbefehl: nachgebautes Gerät mit Bildfolge */
 .kb-punkte { display: flex; gap: .15rem; justify-content: center; }
-.kb-punkte button { min-height: 44px; width: 2rem; padding: 0; border: 0; background: transparent; box-shadow: none; position: relative; }
+.kb-punkte button { min-height: 44px; width: 2rem; padding: 0; border: 0; background: transparent; }
 .kb-punkte button::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: .6rem; height: .6rem; margin: -.3rem; border-radius: 50%; background: var(--linie); }
 .kb-punkte button.da::after { background: var(--akzent); }
 .kb-geraet { width: 15.5rem; margin: .25rem auto .5rem; padding: .55rem; border-radius: 2rem; background: var(--text); }
 .kb-schirm { height: 17rem; overflow: hidden; border-radius: 1.5rem; background: var(--grund); padding: 1rem .6rem .6rem; font-size: .78rem; display: flex; flex-direction: column; gap: .4rem; animation: kb-ein .35s ease-out; }
 .kb-leiste { display: flex; justify-content: space-between; align-items: center; font-weight: 700; padding: 0 .2rem .2rem; }
-.kb-leiste span:last-child { color: var(--akzent); font-weight: 600; }
-.kb-rund { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--flaeche); display: grid; place-items: center; font-size: 1.1rem; }
+.kb-leiste span:last-child { font-weight: 600; }
+.kb-leiste svg { display: block; width: 1.2rem; height: 1.2rem; }
+.kb-rund { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--leiste); display: grid; place-items: center; font-size: 1.1rem; }
 .kb-name { padding: .1rem .4rem; border-radius: .5rem; }
 .kb-kacheln, .kb-apps { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
 .kb-kacheln i { height: 4.2rem; border-radius: .9rem; background: var(--linie); }
 .kb-apps { grid-template-columns: repeat(4, 1fr); padding: .2rem 0 .4rem; }
 .kb-apps i { aspect-ratio: 1; border-radius: .7rem; background: var(--linie); }
-.kb-zeile, .kb-aktion, .kb-suche, .kb-variablen { background: var(--flaeche); border-radius: .75rem; padding: .55rem .65rem; }
+.kb-zeile, .kb-aktion, .kb-suche, .kb-variablen { background: var(--leiste); border-radius: .75rem; padding: .55rem .65rem; }
 .kb-zeile { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .kb-schalter { width: 2rem; height: 1.2rem; border-radius: 1rem; background: var(--linie); position: relative; flex: none; }
 .kb-schalter::after { content: ''; position: absolute; top: .1rem; left: .1rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; }
@@ -344,19 +293,11 @@ th { color: var(--leise); font-weight: 600; border-top: 0; }
 	.kb-schalter.an::after { animation: none; left: .9rem; }
 }
 
-/* Anleitung zum Selbstbauen, eingeklappt unter dem fertigen Kurzbefehl */
-details.selbst > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
-.karte details.selbst { margin-top: .6rem; border-top: 1px solid var(--linie); }
-.karte details.selbst > summary { padding: .7rem 0 .2rem; }
-.karte h3 { margin: 1rem 0 .3rem; }
-details.selbst > summary::before { content: '▸'; }
-details.selbst[open] > summary::before { content: '▾'; }
-
 /* Admin und Status */
 .kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .6rem 0; }
-.kacheln .karte { margin: 0; padding: .8rem; display: flex; flex-direction: column; }
+.kacheln .karte { border: 0; display: flex; flex-direction: column; }
 .kacheln .gross { font-size: 1.6rem; line-height: 1.1; }
-.kacheln .leise { font-size: .78rem; }
+.kacheln .leise { font-size: .85rem; }
 .eintrag { padding: .6rem 0; border-top: 1px solid var(--linie); }
 .eintrag:first-child { border-top: 0; padding-top: 0; }
 .eintrag:last-child { padding-bottom: 0; }
@@ -367,40 +308,38 @@ details.selbst[open] > summary::before { content: '▾'; }
 .pruefung { display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: start; }
 .pruefung strong, .pruefung .leise, .pruefung .fehlertext { display: block; }
 .pruefung .ms { font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fehlertext { color: var(--unw); font-size: .9rem; }
+.fehlertext { color: var(--stoerung); font-size: .95rem; }
 .punkt { flex: none; width: .75rem; height: .75rem; margin-top: .35rem; border-radius: 50%; background: var(--leise); }
-.punkt.an { background: var(--live); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--live) 22%, transparent); }
-.punkt.aus { background: var(--unw); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--unw) 22%, transparent); }
-.hinweis .punkt { margin-top: 0; }
+.punkt.an { background: var(--text); }
+.punkt.aus { background: none; border: 2px solid var(--stoerung); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Strich am unteren Rand des angetippten Links, solange die nächste Ansicht lädt */
-a.karte, .tab, .plus, .rund, .hinweis { position: relative; }
+a.karte, .tab, .rund { position: relative; }
 .wartet { position: absolute; left: 18%; right: 18%; bottom: 4px; height: 3px; border-radius: 3px; overflow: hidden; opacity: 0; transition: opacity .15s; pointer-events: none; }
 .wartet[data-an] { opacity: 1; transition-delay: .1s; }
 .wartet::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: currentColor; animation: wartet 1s ease-in-out infinite; }
-a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px; }
+a.karte .wartet { left: 0; right: 0; bottom: 0; }
 @keyframes wartet { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .wartet::after { animation: none; width: 100%; opacity: .6; } }
 
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
 .kopf.gross .logo { width: 2.1rem; height: 2.1rem; margin-right: .6rem; }
-.logo.gross { width: 7rem; height: 7rem; margin: 0; filter: drop-shadow(0 .6rem 1.2rem rgb(0 0 0 / .18)); }
+.logo.gross { width: 7rem; height: 7rem; margin: 0; }
 .laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; }
-.laden p:first-of-type { font-weight: 700; font-size: 1.25rem; margin-top: 1rem; }
+.laden p:first-of-type { font-weight: 700; font-size: 1.7rem; margin-top: 1rem; }
 .logo.bewegt .logo-weg { stroke-dasharray: 1; animation: logo-weg 1.6s cubic-bezier(.6, 0, .2, 1) infinite; }
 .logo.bewegt .logo-licht { animation: logo-licht 1.6s ease-out infinite; }
 .logo.bewegt .logo-hof { transform-box: fill-box; transform-origin: center; animation: logo-hof 1.6s ease-out infinite; }
 @keyframes logo-weg { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
 @keyframes logo-licht { 0%, 45% { opacity: .15; } 60%, 100% { opacity: 1; } }
 @keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .logo.bewegt *, .plakette.live::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }
 
 /* Zwischenhalte eines Zugs, aufklappbar */
 /* Die ganze Zeile ist der Knopf, ohne das Aussehen der übrigen Knöpfe. */
-.strecke .aufklapper { width: 100%; justify-content: flex-start; min-height: 44px; padding: .35rem 0; border: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--akzent); font-weight: 400; text-align: left; }
-.strecke .aufklapper:active { transform: none; opacity: .6; }
+.strecke .aufklapper { width: 100%; justify-content: flex-start; min-height: 44px; padding: .35rem 0; border: 0; background: none; color: var(--text); font-weight: 400; text-align: left; }
 .strecke .aufklapper svg { width: 20px; height: 20px; flex: none; transition: transform .15s; }
 .strecke .aufklapper[aria-expanded="true"] svg { transform: rotate(90deg); }
 .strecke .aufklapper[aria-expanded="true"] { margin-bottom: .2rem; }
@@ -411,7 +350,7 @@ a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px
 .strecke li:first-child::before, .strecke li:last-child::before { width: 10px; height: 10px; left: -6px; }
 .strecke li.vorbei { color: var(--leise); }
 .strecke li.vorbei::before { background: var(--linie); }
-.strecke li.entfaellt { color: var(--unw); text-decoration: line-through; }
+.strecke li.entfaellt { color: var(--stoerung); text-decoration: line-through; }
 .strecke .uhr .leise { font-size: .8rem; }
 
 /* Anhängen: Einstiege unter dem Plan, Bahnhofsvorschläge, Ergebnisse */
@@ -421,43 +360,38 @@ a.karte .wartet { color: var(--akzent); left: 1.1rem; right: 1.1rem; bottom: 6px
 div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
 .karte > .wahl:first-child { border-top: 0; }
 .haltfeld { display: grid; gap: .35rem; }
-.vorschlaege { list-style: none; margin: 0; padding: .3rem; border-radius: 16px; background: var(--flaeche); box-shadow: var(--schatten); }
-.vorschlaege button { width: 100%; justify-content: flex-start; min-height: 44px; padding: .5rem .8rem; border: 0; border-radius: 12px; background: transparent; color: var(--text); box-shadow: none; font-weight: 500; }
-.vorschlaege button:hover, .vorschlaege button:focus-visible { background: color-mix(in srgb, var(--akzent) 11%, transparent); }
+.vorschlaege { list-style: none; margin: 0; padding: .3rem; border: 1.5px solid var(--text); border-radius: 8px; background: var(--grund); }
+.vorschlaege button { width: 100%; justify-content: flex-start; min-height: 44px; padding: .5rem .8rem; border: 0; background: transparent; color: var(--text); font-weight: 400; text-align: left; }
+.vorschlaege button:hover, .vorschlaege button:focus-visible { background: var(--leiste); }
 .suche .wahl { border-top: 0; }
 .ergebnis { display: grid; gap: .3rem; }
 .ergebnis .zeile { align-items: center; }
 
 /* Herkunft einer Zeit: Bahn, Transitous, geschätzt, Fahrplan. */
-.quelle { font-size: .7rem; font-weight: 600; letter-spacing: .02em; margin-left: .4rem; padding: .05rem .35rem; border-radius: 6px; background: color-mix(in srgb, var(--leise) 14%, transparent); color: var(--leise); white-space: nowrap; vertical-align: .08em; }
-.quelle.db { background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent); }
-.quelle.geschaetzt { font-style: italic; }
+.quelle { font-size: .8rem; font-weight: 400; margin-left: .35rem; color: var(--leise); white-space: nowrap; }
 
 /* Nach unten ziehen zum Aktualisieren */
 .ziehen {
 	position: fixed; z-index: 200; left: 50%; top: calc(env(safe-area-inset-top) + 6px);
 	width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-	background: var(--flaeche); color: var(--leise); box-shadow: 0 4px 14px rgb(0 0 0 / .14);
+	background: var(--leiste); color: var(--leise); border: 1px solid var(--linie);
 	transition: opacity .15s; pointer-events: none;
 }
-.ziehen.bereit, .ziehen.laedt { color: var(--akzent); }
+.ziehen.bereit, .ziehen.laedt { color: var(--text); }
 .ziehen.laedt svg { animation: ziehen-dreh .8s linear infinite; }
 @keyframes ziehen-dreh { to { transform: rotate(360deg); } }
 .ziehen-meldung {
 	position: fixed; z-index: 200; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 72px);
-	padding: .45rem .9rem; border-radius: 999px; font-size: .9rem; font-weight: 600; white-space: nowrap;
-	background: var(--flaeche); color: var(--text); box-shadow: 0 4px 14px rgb(0 0 0 / .14);
+	padding: .45rem .9rem; border-radius: 8px; font-weight: 600; white-space: nowrap;
+	background: var(--text); color: var(--grund);
 	animation: ziehen-ein .2s ease-out;
 }
 @keyframes ziehen-ein { from { opacity: 0; transform: translate(-50%, -8px); } }
 @media (prefers-reduced-motion: reduce) { .ziehen.laedt svg, .ziehen-meldung { animation: none; } }
 
 /* Gebuchte Verbindung neben dem aktuellen Plan */
-details.gebucht > summary { cursor: pointer; padding: .2rem 0; min-height: 44px; display: flex; align-items: center; }
-details.gebucht > summary .versatz, .klappe summary .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
-details.gebucht[open] > summary { margin-bottom: .5rem; }
 .nicht-im-plan { opacity: .78; }
-.vermerk { font-size: .8rem; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .04em; margin-top: .6rem; }
+.vermerk { font-weight: 600; color: var(--leise); margin-top: .6rem; }
 .gebucht form { margin-top: .9rem; }
 /* Rückblick: Die gebuchte Fahrt. Planzeiten leise, tatsächliche deutlich, die Bruchstelle rot, Umstiege als kleine Zeilen. */
 .gf-zug { padding: .35rem 0; container-type: inline-size; }
@@ -478,7 +412,7 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .gf-plan { color: var(--leise); font-size: .9rem; }
 .gf-ist { font-weight: 600; }
 .gf-leise { color: var(--leise); font-size: .85rem; margin-top: .25rem; overflow-wrap: anywhere; }
-.gf-bruch { color: var(--unw); background: var(--unw-grund); font-weight: 700; font-size: .95rem; border-radius: 12px; padding: .4rem .75rem; margin: .5rem 0; }
+.gf-bruch { color: var(--stoerung); font-weight: 700; margin: .5rem 0; }
 .gf-umstieg { flex-wrap: wrap; gap: .15rem .75rem; }
 .gf-umstieg > span { min-width: 0; overflow-wrap: anywhere; }
 .gf-min { font-variant-numeric: tabular-nums; }
@@ -498,11 +432,10 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .gf-wert > span:first-child > * { white-space: nowrap; }
 .gf-zusatz { color: var(--leise); font-size: .85rem; }
 .gf-zusatz .quelle { margin-left: 0; }
-.gf-wert .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .gf-ergebnis p { margin: .3rem 0 0; }
 .gf-ergebnis p:first-child { margin-top: 0; }
 .gf-differenz { font-weight: 700; }
-.vorschlag { margin: .6rem 0; padding: .55rem .75rem; border: 1.5px dashed var(--linie); border-radius: 12px; font-size: .9rem; }
+.vorschlag { margin: .6rem 0; padding: .55rem .75rem; border: 1.5px solid var(--text); border-radius: 8px; }
 
 /* Verspätungskurve im Rückblick. Reihenfarben geprüft (Blau/Orange, CVD ΔE ≥ 26) auf heller und dunkler Fläche. */
 :root { --reihe-ziel: #257de0; --reihe-zug: #f47230; }
@@ -535,7 +468,7 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 .kurve-zeiger line { stroke: var(--text); stroke-opacity: .35; stroke-width: 1; }
 .kurve-fang { cursor: crosshair; outline: none; }
 .kurve-fang:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
-.kurve-tip { position: absolute; top: 18px; pointer-events: none; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; box-shadow: var(--schatten); padding: .45rem .6rem; font-size: .8rem; line-height: 1.35; max-width: 15rem; }
+.kurve-tip { position: absolute; top: 18px; pointer-events: none; background: var(--leiste); border: 1px solid var(--linie); border-radius: 8px; padding: .45rem .6rem; font-size: .8rem; line-height: 1.35; max-width: 15rem; }
 .kurve-tip-zeit { color: var(--leise); font-variant-numeric: tabular-nums; margin-bottom: .15rem; }
 .kurve-tip-zeile { display: flex; align-items: baseline; gap: .35rem; flex-wrap: wrap; white-space: nowrap; }
 .kurve-tip-zeile + .kurve-tip-zeile { margin-top: .2rem; }
@@ -570,19 +503,17 @@ details.gebucht[open] > summary { margin-bottom: .5rem; }
 a.haltzeile { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; color: inherit; text-decoration: none; }
 a.haltzeile svg { width: 16px; height: 16px; flex: none; color: var(--leise); }
 .strecke a.haltzeile { grid-column: 1 / -1; display: grid; grid-template-columns: 9.5rem 1fr auto; }
-.pfeil { font-weight: 700; margin-left: .3rem; }
-.pfeil.steigt { color: var(--unw); }
-.pfeil.sinkt { color: var(--sicher); }
+.pfeil { margin-left: .25rem; }
+.pfeil svg { width: .95rem; height: .95rem; vertical-align: -.1rem; }
 
 /* Seite eines Halts */
 .halt-stand .haltzeile { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
-.halt-stand .versatz { padding: .1rem .55rem; border-radius: 999px; font-weight: 700; font-size: .9rem; }
 .halt-vergleich { margin-top: .4rem; font-variant-numeric: tabular-nums; }
 table.abfragen td { font-variant-numeric: tabular-nums; }
 table.abfragen tr.fahrplan td { color: var(--leise); }
-.halt-nachbarn { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1rem 0; }
-.halt-nachbarn a { margin: 0; padding: .75rem .8rem; min-height: 44px; display: flex; align-items: center; gap: .5rem; }
-.halt-nachbarn a.vor { justify-content: space-between; text-align: right; }
+.halt-nachbarn { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1rem 0; border-block: 1px solid var(--linie); }
+.halt-nachbarn a.karte { margin: 0; padding: .75rem 0; min-height: 44px; border: 0; display: flex; align-items: center; gap: .5rem; }
+.halt-nachbarn a.vor { justify-content: flex-end; text-align: right; }
 .halt-nachbarn a svg { flex: none; width: 18px; color: var(--leise); }
 .halt-nachbarn strong { display: block; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; }
 .halt-nachbarn .leise { display: block; font-size: .78rem; }
@@ -591,8 +522,8 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .blatt {
 	position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; border: 0;
 	width: 100%; max-width: 36rem; height: 85dvh; max-height: 85dvh;
-	border-radius: var(--rund) var(--rund) 0 0; background: var(--grund); color: var(--text);
-	box-shadow: inset 0 1px 0 var(--glas-licht), 0 -8px 30px rgb(20 30 40 / .18); overflow: hidden;
+	border-radius: 12px 12px 0 0; background: var(--grund); color: var(--text);
+	box-shadow: 0 -8px 30px rgb(0 0 0 / .2); overflow: hidden;
 	transition: transform .25s cubic-bezier(.2, .8, .2, 1);
 }
 .blatt[open] { display: flex; flex-direction: column; }
@@ -602,7 +533,7 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .blatt-griff { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: color-mix(in srgb, var(--leise) 45%, transparent); }
 .blatt-zu { position: absolute; top: 1.3rem; right: .8rem; cursor: pointer; }
 .blatt-inhalt { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 1rem calc(1.2rem + env(safe-area-inset-bottom)); }
-.blatt-inhalt h1 { display: flex; align-items: center; min-height: 44px; margin: 0 3.4rem .3rem .3rem; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.blatt-inhalt h1 { display: flex; align-items: center; min-height: 44px; margin: 0 3.4rem .3rem 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) {
 	.blatt[open] { animation: blatt-ein .3s cubic-bezier(.2, .8, .2, 1); }
 	.blatt[open]::backdrop { animation: blatt-dunkel .3s ease-out; }
@@ -618,16 +549,13 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .fahrt-strich { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--leise); opacity: .55; }
 .fahrt-strich.vorbei { background: var(--sicher); opacity: 1; }
 .fahrt-strich.ende { top: -4px; height: 12px; }
-.fahrt-punkt { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--live);
-	box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 6px color-mix(in srgb, var(--live) 28%, transparent); }
+.fahrt-punkt { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--grund); border: 3px solid var(--text); }
 .fahrt-text { font-size: .85rem; color: var(--leise); }
 .fahrt-text strong { color: var(--text); font-weight: 600; }
-@media (prefers-reduced-motion: no-preference) { .fahrt-punkt { animation: signal 2.4s ease-in-out infinite; } }
-@keyframes signal { 50% { box-shadow: 0 0 0 2px var(--flaeche), 0 0 0 9px color-mix(in srgb, var(--live) 6%, transparent); } }
 
 /* Entschädigung im Rückblick */
 .entschaedigung > * + * { margin-top: .35rem; }
-.entschaedigung .formular { margin: .6rem 0 .5rem; padding: .6rem .7rem; border-radius: 10px; background: color-mix(in srgb, var(--leise) 10%, transparent); font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.entschaedigung .formular { margin: .6rem 0 .5rem; padding: .6rem .7rem; border-radius: 8px; background: var(--leiste); font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .kurve-runde { fill: var(--reihe-ziel); }
 .kurve-runde.geschaetzt { fill: var(--flaeche); stroke: var(--reihe-ziel); stroke-width: 1.5; }
 .kurve-runde.aktiv { stroke: var(--flaeche); stroke-width: 2; }
@@ -640,50 +568,35 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 .klappe .klappe-zeichen { transform: rotate(90deg); }
 .klappe[open] .klappe-zeichen { transform: rotate(270deg); }
 .klappe .gross { font-size: inherit; }
-.gesperrt .gross { color: var(--leise); font-weight: 500; }
+.gesperrt .gross { color: var(--leise); font-weight: 400; }
 .klappe .weg { margin: .15rem 0 .2rem; }
 .klappe form { margin-top: .9rem; }
 @media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }
 
 /* Zwei Werte nebeneinander, etwa eigene Rechnung und Prognose der Bahn */
 dl.werte { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .7rem 0 .4rem; }
-dl.werte > div { padding: .5rem .65rem; border-radius: 12px; background: color-mix(in srgb, var(--leise) 8%, transparent); }
-dl.werte dt { font-size: .78rem; color: var(--leise); }
-dl.werte dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-
-/* Liste von Links als Gruppe, wie in den iOS-Einstellungen */
-.liste { background: var(--flaeche); border-radius: var(--rund); box-shadow: var(--schatten); margin: .65rem 0; overflow: hidden; }
-.liste > a { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 56px; padding: .7rem 1rem .7rem 1.1rem; color: var(--text); text-decoration: none; }
-.liste > a + a { border-top: 1px solid var(--linie); }
-.liste > a:active { background: color-mix(in srgb, var(--akzent) 8%, transparent); }
-.liste > a strong { display: block; font-weight: 600; }
-.liste > a .leise { display: block; font-size: .85rem; }
-.liste > a > svg:last-child { margin-left: auto; flex: none; width: 18px; color: var(--leise); }
+dl.werte > div { padding-left: .65rem; border-left: 2px solid var(--linie); }
+dl.werte dt { font-size: .85rem; color: var(--leise); }
+dl.werte dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Ich bin woanders: leiser Knopf unten auf der Reise, im Blatt zwei Formulare, die Auswahl und die Verbindungen */
 .woanders-knopf { margin: .4rem 0 0; }
-.woanders-knopf .textknopf { justify-content: center; align-items: center; margin-top: 0; text-decoration: none; font-weight: 600; }
+.woanders-knopf .textknopf { margin-top: 0; }
 .woanders-form { display: grid; gap: .9rem; }
 .woanders-form input[type=text], .woanders-form input:not([type]) { min-height: 48px; }
 .woanders-wahl { display: grid; gap: .6rem; margin: .65rem 0; }
-.woanders-wahl button { flex-direction: column; align-items: flex-start; gap: .1rem; border-radius: 16px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.woanders-wahl button .leise { font-weight: 500; font-size: .85rem; }
+.woanders-wahl button { flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.woanders-wahl button .leise { font-weight: 400; }
 .woanders-verbindung { display: grid; gap: .25rem; }
 .woanders-verbindung .zeile { align-items: center; }
-.woanders-verbindung .versatz { padding: 0 .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; }
 .woanders-verbindung.gesperrt strong { color: var(--leise); font-weight: 600; }
 .woanders-verbindung button { margin-top: .6rem; }
-.karte > .textknopf { margin-top: .2rem; justify-content: flex-start; align-items: center; padding-inline: 0; text-decoration: none; }
+.karte > .textknopf { margin-top: .2rem; }
 a.textknopf[aria-disabled] { opacity: .6; cursor: default; }
 
 /* Neu berechnen: Stand links, Knopf rechts */
-.neu-rechnen { margin: .65rem .3rem; }
+.neu-rechnen { margin: .65rem 0; }
 .neu-rechnen .zeile { align-items: center; }
-
-/* Weitere Verbindungen, eingeklappt */
-details.weitere > summary { color: var(--akzent); font-weight: 600; padding: .6rem .3rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
-details.weitere > summary::before { content: '▸'; }
-details.weitere[open] > summary::before { content: '▾'; }
 
 /* „So funktioniert’s“: Erklärung als Story über den ganzen Bildschirm (app/so-gehts). Oben Fortschritt und Knöpfe,
    in der Mitte die Bühne mit Szene und Untertitel; die Bühne scrollt, wenn große Schrift sie höher macht. */
@@ -845,7 +758,7 @@ body:has(.sg) footer { display: none; }
 .sg-h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 1.2rem .3rem .55rem; font-weight: 600; }
 
 /* 3 Verspätung: Push oben, darunter die Karte in der Farbe der Ampel (Flächen überblenden) und die Kurve. */
-.sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border-radius: 1.4rem; animation: sg-von-oben .5s var(--sg-feder) var(--ein) both; }
+.sg-push { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: start; margin-bottom: .9rem; padding: .75rem .85rem; border: 1px solid var(--linie); border-radius: 1.4rem; background: var(--leiste); animation: sg-von-oben .5s var(--sg-feder) var(--ein) both; }
 .sg-push .logo { width: min(2.2rem, 11vw); height: min(2.2rem, 11vw); margin: .1rem 0 0; }
 .sg-push-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .5rem; font-size: .78rem; color: var(--leise); hyphens: manual; }
 .sg-push strong { display: block; line-height: 1.3; }

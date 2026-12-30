@@ -25,8 +25,8 @@ export default async function Kurzbefehl() {
 						<p className="leise">Der Kurzbefehl öffnet Safari. Safari braucht eine eigene Anmeldung, auch wenn du in der App vom Home-Bildschirm schon angemeldet bist.</p>
 					</div>
 					<h2>Oder selbst bauen</h2>
-					<details className="selbst">
-						<summary>Anleitung in sieben Schritten zeigen</summary>
+					<details>
+						<summary className="zeile-auf"><span>Anleitung in sieben Schritten zeigen</span></summary>
 						<Anleitung adresse={adresse} />
 					</details>
 				</>

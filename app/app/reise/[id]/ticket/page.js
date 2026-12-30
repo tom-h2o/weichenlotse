@@ -25,10 +25,10 @@ export default async function Ticket({params}) {
 	const art = !fernzug && neu && dticket ? 'nahverkehr' : letzte ?? reise.ticket.art;
 	return (
 		<>
-			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
+			<Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}</p>
-			{reise.gelesenVon === 'claude' && <p className="karte warnung">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
-			{reise.abschnitte.some((a) => !a.tripId) && <p className="karte warnung">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
+			{reise.gelesenVon === 'claude' && <p className="hinweis-kasten">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
+			{reise.abschnitte.some((a) => !a.tripId) && <p className="hinweis-kasten">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
 			<Formular action={ticketAktion.bind(null, id)}>
 				<h2>Ticketart</h2>
 				<div className="karte">
@@ -48,7 +48,7 @@ export default async function Ticket({params}) {
 								<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
 								<span>
 									<strong>{a.zug}</strong><Angehaengt zug={a} dticket={dticket} ticketseite /><br />
-									<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}{dannFuss(a)}</span>
+									<span className="leise">{uhr(a.planAb)} {a.von.name} – {uhr(a.planAn)} {a.nach.name}{dannFuss(a)}</span>
 								</span>
 							</div>
 						) : (
@@ -56,7 +56,7 @@ export default async function Ticket({params}) {
 								<input type="checkbox" name="zug" value={i} defaultChecked={a.aufTicket} />
 								<span>
 									<strong>{a.zug}</strong> <span className="leise">{artText(a)}</span><br />
-									<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
+									<span className="leise">{uhr(a.planAb)} {a.von.name} – {uhr(a.planAn)} {a.nach.name}</span>
 								</span>
 							</label>
 						))}

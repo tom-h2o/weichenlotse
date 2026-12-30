@@ -15,7 +15,7 @@ import {fuerDichBeendet} from '../../../../lib/gebucht.js';
 import {anzeigeWechsel, wechselZeilen, anzeigeTitel, gebuchtAnsicht, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
 import {vermerkText} from '../../../../lib/vermerke.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
-import {Kopf, Leiste} from '../../../rahmen.js';
+import {Kopf, KreuzSymbol, Leiste} from '../../../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,14 +37,14 @@ function Entschaedigung({e}) {
 				{e.nurDticket ? !e.dticket.length && <div className="leise">Kein Fall fürs Deutschlandticket: Auf dem Weg war ein Fernzug.</div> : t.verspMin == null
 					? <div className="leise">Die Ankunft am Ticketziel {t.ziel} ließ sich nicht bestimmen.</div>
 					: t.prozent > 0
-						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
+						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel}: <strong>{t.prozent} % des Fahrpreises</strong></div>
 						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
 				{!e.nurDticket && t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.{t.prozent > 0 && ' Unter 4 € zahlt die Bahn nichts aus.'}</div>}
 				{!e.nurDticket && t.hinweis && <div className="leise">{t.hinweis}</div>}
 				{e.dticket.map((d, k) => (
 					<div key={k} className="dticket-fall">
 						Deutschlandticket, {d.zuege.join(', ')} bis {d.ziel}: {d.anspruch
-							? <><strong className="spaet">{plus(d.verspMin)}</strong> → <strong>{euro(DTICKET.jeFall)}</strong></>
+							? <><strong className="spaet">{plus(d.verspMin)}</strong>, <strong>{euro(DTICKET.jeFall)}</strong></>
 							: <span className="leise">kein Anspruch{d.verspMin != null ? ` (${plus(d.verspMin)}, ab 60 min)` : ''}</span>}
 					</div>
 				))}
@@ -82,7 +82,7 @@ function GZug({z}) {
 			</dl>
 			{z.danach && <div className="gf-leise">{z.danach}</div>}
 			{z.notiz && <div className="gf-leise">{z.notiz}</div>}
-			{z.bruch && z.bruchArt === 'ausfall' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}
+			{z.bruch && z.bruchArt === 'ausfall' && <div className="gf-bruch"><KreuzSymbol />{z.bruch}</div>}
 			{z.gewechselt && <div className="gf-leise">{z.gewechselt}</div>}
 		</div>
 	);
@@ -107,7 +107,7 @@ function GebuchteFahrt({a}) {
 			<div className="karte gebuchte-fahrt">
 				{a.zuege.map((z, i) => (
 					<div key={i}>
-						{z.bruch && z.bruchArt === 'umstieg' && <div className="gf-bruch"><span aria-hidden="true">✕ </span>{z.bruch}</div>}
+						{z.bruch && z.bruchArt === 'umstieg' && <div className="gf-bruch"><KreuzSymbol />{z.bruch}</div>}
 						<GZug z={z} />
 						{z.umstieg && <GUmstieg u={z.umstieg} />}
 					</div>
@@ -160,7 +160,7 @@ export default async function Rueckblick({params}) {
 	const gebucht = gebuchtAnsicht({eintrag: reise.zustand.gebuchtFahrt ?? null, reise, ankunft, protokoll, letzteLage: letzte?.lage ?? null});
 	return (
 		<>
-			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
+			<Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, geplant {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}{!fuerDichBeendet(reise) && <> · <Link href={`/reise/${id}`}>zur laufenden Reise</Link></>}</p>
 
 			<div className="karte">
@@ -183,7 +183,7 @@ export default async function Rueckblick({params}) {
 						<Kurve kurve={kurve} />
 						{kurve.halte.length > 0 && (
 							<details className="kurve-tabelle">
-								<summary>Halte als Tabelle</summary>
+								<summary className="zeile-auf"><span>Halte als Tabelle</span></summary>
 								<table>
 									<thead><tr><th>Zeit</th><th>Halt</th><th>Verspätung</th></tr></thead>
 									<tbody>
@@ -229,8 +229,8 @@ export default async function Rueckblick({params}) {
 				)}
 			</div>
 
-			<details className="karte angezeigt">
-				<summary>{anzeigeTitel(wechsel.length)}</summary>
+			<details className="angezeigt">
+				<summary className="zeile-auf"><span>{anzeigeTitel(wechsel.length)}</span></summary>
 				{!wechsel.length && <span className="leise">Noch keine Runde gerechnet.</span>}
 				{wechsel.length > 0 && (
 					<ol>

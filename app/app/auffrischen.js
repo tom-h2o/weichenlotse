@@ -33,7 +33,7 @@ export default function Auffrischen({sekunden = 60}) {
 	}, [router, sekunden]);
 	if (stand === 'ok') return null;
 	return (
-		<div className="karte warnung" role="status">
+		<div className="hinweis-kasten" role="status">
 			<p>{TEXT[stand]}</p>
 			{stand === 'abgemeldet' && <p><NeuAnmelden /></p>}
 		</div>

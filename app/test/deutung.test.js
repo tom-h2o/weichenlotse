@@ -975,8 +975,8 @@ test('woandersKeinZug: Eingabe gekürzt wie beim Rückfrage-Feld', () => {
 
 test('woandersWahlZeile: Zug, Richtung, Einstieg und Abfahrt (Echtzeit vor Plan)', () => {
 	const k = {zug: 'RE 4', richtung: 'Friedrichshafen', ab: z(34), planAb: z(30)};
-	assert.equal(woandersWahlZeile(k, 'Stuttgart'), `RE 4 → Friedrichshafen · ab Stuttgart ${uhr(z(34))}`);
-	assert.equal(woandersWahlZeile({...k, ab: null}, {name: 'Stuttgart'}), `RE 4 → Friedrichshafen · ab Stuttgart ${uhr(z(30))}`);
+	assert.equal(woandersWahlZeile(k, 'Stuttgart'), `RE 4, Richtung Friedrichshafen · ab Stuttgart ${uhr(z(34))}`);
+	assert.equal(woandersWahlZeile({...k, ab: null}, {name: 'Stuttgart'}), `RE 4, Richtung Friedrichshafen · ab Stuttgart ${uhr(z(30))}`);
 	assert.equal(woandersWahlZeile({...k, richtung: null}, null), `RE 4 · ab ${uhr(z(34))}`);
 });
 

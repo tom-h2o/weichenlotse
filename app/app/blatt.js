@@ -127,7 +127,7 @@ export default function Blatt({titelId, auffrischen = true, children}) {
 			onClick={(e) => { if (e.target === e.currentTarget && !gezogen.current) schliessen(); gezogen.current = false; }}>
 			<div className="blatt-leiste">
 				<span className="blatt-griff" aria-hidden="true" />
-				<button type="button" className="rund glas blatt-zu" aria-label="Schließen" onClick={() => schliessen()}><SchliessenSymbol /></button>
+				<button type="button" className="rund blatt-zu" aria-label="Schließen" onClick={() => schliessen()}><SchliessenSymbol /></button>
 			</div>
 			<div className="blatt-inhalt" ref={inhalt}>{children}</div>
 		</dialog>

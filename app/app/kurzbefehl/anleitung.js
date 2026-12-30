@@ -1,6 +1,7 @@
 'use client';
 // Anleitung als Bildfolge: nachgebaute Bildschirme der Kurzbefehle-App, der pulsierende Ring zeigt, wohin man tippt.
 import {useEffect, useState} from 'react';
+import {HakenSymbol, KreuzSymbol} from '../rahmen.js';
 
 const SEKUNDEN = 6;
 
@@ -38,7 +39,7 @@ function schritte(adresse) {
 				<div className="kb-leiste"><span>Empfängt</span><span>Fertig</span></div>
 				<Zeile>Bilder</Zeile>
 				<Zeile>Dateien</Zeile>
-				<Zeile tipp>Text <b className="kb-haken">✓</b></Zeile>
+				<Zeile tipp>Text <b className="kb-haken"><HakenSymbol /></b></Zeile>
 				<Zeile>URLs</Zeile>
 			</>,
 		},
@@ -74,7 +75,7 @@ function schritte(adresse) {
 			titel: 'Benutzen',
 			text: <>Im <strong>DB Navigator</strong> die Verbindung öffnen, <strong>Teilen</strong> tippen und in der Liste <strong>Weichenlotse</strong> wählen. Safari öffnet sich mit dem Text, dort „Reise anlegen“ tippen.</>,
 			bild: <>
-				<div className="kb-leiste"><span>Teilen</span><span>✕</span></div>
+				<div className="kb-leiste"><span>Teilen</span><span><KreuzSymbol /></span></div>
 				<div className="kb-apps"><i /><i /><i /><i /></div>
 				<Zeile>Kopieren</Zeile>
 				<Zeile tipp>Weichenlotse</Zeile>

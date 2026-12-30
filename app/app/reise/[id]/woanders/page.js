@@ -21,7 +21,7 @@ export default async function Woanders({params, searchParams}) {
 		<>
 			<Kopf titel={woandersTexte.titel} zurueck={{href: `/reise/${id}`, label: 'Zurück zur Reise'}} />
 			<WoandersInhalt id={id} suche={await searchParams} />
-			<Leiste aktiv="reisen" leise />
+			<Leiste aktiv="reisen" />
 		</>
 	);
 }

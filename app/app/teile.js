@@ -8,21 +8,21 @@ export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT
 export function Abweichung({min}) {
 	if (min == null) return null;
 	if (min === 0) return <span>pünktlich</span>;
-	return <span className={min > 0 ? 'spaet' : 'frueh'}>{min > 0 ? `+${min}` : min} min</span>;
+	return <span className="versatz">{min > 0 ? '+' : '−'}{Math.abs(min)} min</span>;
 }
 
-// Abweichung als Plakette neben einer großen Uhrzeit: +8 min, −3 min, pünktlich.
+// Abweichung neben einer großen Uhrzeit: +8 min, −3 min, pünktlich.
 export function Versatz({min}) {
 	if (min == null) return null;
-	return <span className={`versatz ${min > 0 ? 'spaet' : min < 0 ? 'frueh' : 'puenktlich'}`}>{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
+	return <span className="versatz">{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
 }
 
-// "12:30" oder, wenn es vom Plan abweicht, "12:41" und daneben die Planzeit durchgestrichen.
+// "12:30" oder, wenn es vom Plan abweicht, "12:41" kräftig und daneben leise die Planzeit durchgestrichen.
 export function Zeit({plan, ist}) {
 	if (!ist || uhr(ist) === uhr(plan)) return <>{uhr(plan)}</>;
 	return (
 		<span className="zeit-paar">
-			<span className={new Date(ist) > new Date(plan) ? 'spaet' : 'frueh'}>{uhr(ist)}</span>
+			<strong>{uhr(ist)}</strong>
 			<s className="planzeit"><span className="sr-only">statt </span>{uhr(plan)}</s>
 		</span>
 	);
