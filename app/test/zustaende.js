@@ -57,7 +57,7 @@ const RE8 = fahrt('RE 8', 'r8', false, 'B', 120, 'C', 290);
 
 const ABSCHNITTE_DREI = [['RE 10', false, 'A', 0, 'B', 60], ['ICE 5', true, 'B', 80, 'C', 200], ['ICE 7', true, 'C', 215, 'D', 300], ['RB 8', false, 'D', 312, 'E', 350]]
 	.map(([zug, fern, von, ab, nach, an], i) => ({zug, fern, aufTicket: true, tripId: `v${i}`, von: H(von), nach: H(nach), planAb: z(ab), planAn: z(an)}));
-const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), ankunft: z(350), abschnitte: mitRichtung(ABSCHNITTE_DREI), planUrsprung: mitRichtung(ABSCHNITTE_DREI),
+export const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), ankunft: z(350), abschnitte: mitRichtung(ABSCHNITTE_DREI), planUrsprung: mitRichtung(ABSCHNITTE_DREI),
 	startHalt: H('A'), zielHalt: H('E'), ticket: {art: 'sparpreis', start: null, ziel: null, planAn: z(350)}, zustand: {}});
 export const laeufeDrei = (ice7 = 0) => [[['A', -2], ['B', 60]], [['B', 78], ['C', 200]], [['C', 213], ['D', 300]], [['D', 310], ['E', 350]]]
 	.map((h, i) => lauf(ABSCHNITTE_DREI[i].zug, h, i === 2 ? ice7 : 0));

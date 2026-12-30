@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {z} from './fixtures.js';
-import {ZUSTAENDE, zustand} from './zustaende.js';
+import {ZUSTAENDE, zustand, DREI, rechnen, grundDrei, laeufeDrei, suche, fahrt} from './zustaende.js';
 import {GEFAHRENE, gefahrene} from './gefahrene.js';
 import {ankunftZeilen, empfehlung, zusammen} from '../lib/deutung.js';
 import {istAngenommen} from '../lib/rueckfrage.js';
@@ -50,6 +50,17 @@ test('Gleis: Schild, Weiche und Züge je Zustand', () => {
 	}
 	assert.equal(eine('ausfall_start').laufend[0].sprich, 'RE 5 fällt aus');
 	assert.equal(eine('nicht_erreichbar').laufend[0].sprich, 'Umstieg in Stuttgart Hbf: 8 Minuten zu spät, voraussichtlich nicht erreichbar');
+});
+
+test('Gleis: Reißt es erst später, stehen vor der Weiche nur die Umstiege, die man noch nutzt', () => {
+	const spaeter = (von, ab, minute) => {
+		const x = rechnen(DREI, {reise: {...grundDrei(), ticket: {art: 'flexpreis'}}, laeufe: laeufeDrei(20), minute, suchen: [suche(von, minute, fahrt('RE 99', 'v9', false, von, ab, 'E', 400))]});
+		const {gleis: g} = startseite([{...x.reise, id: 'x', status: 'bereit'}], {x: {zeit: iso(x.jetzt), lage: x.lage}}, x.jetzt).laufend[0];
+		return [g.schild.ort, g.weiche, g.vor, g.danach, g.nach, g.zug];
+	};
+	assert.deepEqual(spaeter('C', 230, 60), ['Leipzig Hbf', 'vor', 1, 'RE 99', 0, 'ICE 5'], 'in Berlin umsteigen, das liegt noch vor einem');
+	assert.deepEqual(spaeter('B', 90, 60), ['Leipzig Hbf', 'vor', 0, 'RE 99', 0, null], 'gleich hier in Hamburg');
+	assert.deepEqual(spaeter('A', 10, -20), ['Leipzig Hbf', 'vor', 0, 'RE 99', 0, null], 'gar nicht erst einsteigen');
 });
 
 test('Satz und Ankunft: dieselben Worte wie auf der Reiseseite', () => {
@@ -129,6 +140,7 @@ test('Gefahren: Ankunft gegen den Plan, angenommen und unbekannt', () => {
 	assert.deepEqual([gefahren[0].tag, gefahren[0].href, gefahren.length], ['gestern', '/reise/gehalten/rueckblick', GEFAHRENE.length]);
 	assert.deepEqual(['gehalten', 'gehalten_spaet', 'riss_gewechselt', 'frueher_abgewichen', 'angenommen', 'ohne_ankunft'].map(an),
 		['an 16:00, pünktlich', 'an 16:24, 24 min später', 'an 16:09, 9 min später', 'an 15:30, 30 min früher', 'vermutlich an 16:30, 30 min später', 'Ankunft unbekannt']);
+	assert.equal(gefahren[0].ueber, null, 'Hier zählt, wann man ankam');
 	for (const {name, reise, protokoll} of GEFAHRENE) {
 		assert.equal(istAngenommen(reise.zustand), Boolean(protokoll.find((p) => p.art === 'angekommen')?.daten.angenommen), name);
 	}

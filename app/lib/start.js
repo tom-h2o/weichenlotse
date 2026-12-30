@@ -43,15 +43,17 @@ function gleisVon(lage, {ursprung, jetzt}) {
 	const wartetDort = i != null && (i === a - 1 || (i === a && plan[a].status === 'fertig'));
 	const wo = wartetDort ? i : a;
 	const fruehestensDort = stelle && (stelle.art === 'ab' || (stelle.art === 'umstieg' && stelle.i < wo));
-	const ziel = anderswo ? stelle.i : i;
+	const weiche = !stelle ? null : anderswo || amUmstieg === i ? 'hinter' : 'vor';
+	// Geht es schon früher anders weiter, zählen nur die Umstiege bis zur Weiche: Die danach nutzt man nicht mehr.
+	const bis = !anderswo && weiche !== 'vor' ? i : stelle.art === 'umstieg' ? stelle.i + 1 : stelle.i;
 	const weiter = stelle ? stelle.weiter?.zuege ?? [] : null;
 	const gleis = {
 		vorbei: zahl(0, wo),
 		zug: fruehestensDort ? null : plan[wo].zug,
 		hier: wartetDort || (anderswo && stelle.art === 'ab') ? null : plan[wo].status === 'kommt' ? 0 : fortschritt(plan[wo].halte, jetzt)?.anteil ?? 0,
-		vor: schild ? zahl(wo, ziel) : 0,
+		vor: schild ? zahl(wo, bis) : 0,
 		schild,
-		weiche: !stelle ? null : anderswo || amUmstieg === i ? 'hinter' : 'vor',
+		weiche,
 		danach: weiter ? weiter[0] ?? null : i == null ? null : plan[i + 1].zug,
 		nach: weiter ? Math.max(0, weiter.length - 1) : i == null ? 0 : zahl(i + 1),
 	};
@@ -98,7 +100,7 @@ function gefahren(r, jetzt) {
 	const {ankunft} = r.zustand ?? {};
 	const min = minuten(ankunft, r.ankunft);
 	const abstand = min === 0 ? 'pünktlich' : `${Math.abs(min)} min ${min > 0 ? 'später' : 'früher'}`;
-	return {...zeile(r, jetzt), href: `/reise/${r.id}/rueckblick`,
+	return {...zeile(r, jetzt), href: `/reise/${r.id}/rueckblick`, ueber: null,
 		an: ankunft ? `${istAngenommen(r.zustand) ? 'vermutlich an' : 'an'} ${uhr(ankunft)}, ${abstand}` : 'Ankunft unbekannt'};
 }
 
