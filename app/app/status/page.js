@@ -16,7 +16,7 @@ export default async function Status() {
 	return (
 		<>
 			<Kopf titel="Status" zurueck={{href: '/admin', label: 'Zurück zu Admin'}} />
-			<div className={`karte ankunft ${probleme ? 'unwahrscheinlich' : 'sicher'}`}>
+			<div className="karte">
 				<div className="gross">{probleme ? `${probleme === 1 ? '1 Problem' : `${probleme} Probleme`}` : 'Alles in Ordnung'}</div>
 				<div className="leise">Geprüft um {uhr(new Date())}</div>
 			</div>

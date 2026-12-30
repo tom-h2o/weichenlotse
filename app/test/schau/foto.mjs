@@ -69,12 +69,27 @@ async function aufnehmen([name, pfad]) {
 		const abgeschnitten = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollWidth > p.clientWidth && /auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX) && p !== document.body && !p.classList.contains('schale')) return true; return false; };
 		const schuld = [...document.querySelectorAll('body *')].filter((e) => {
 			const r = e.getBoundingClientRect();
-			return r.width > 1 && r.height > 1 && (r.right > rand + 1 || r.left < -1) && !e.closest('nextjs-portal, .sr-only') && !abgeschnitten(e);
+			return r.width > 1 && r.height > 1 && (r.right > rand + 1 || r.left < -1) && !e.closest('nextjs-portal, .sr-only, details:not([open]) > :not(summary)') && !abgeschnitten(e);
 		}).slice(0, 3).map((e) => `<${e.tagName.toLowerCase()} class="${e.getAttribute('class') ?? ''}"> „${e.textContent.trim().slice(0, 30)}“ ${Math.round(e.getBoundingClientRect().right - rand)} px`);
 		if (document.documentElement.scrollWidth > rand + 1 && !schuld.length) schuld.push(`Seite ${document.documentElement.scrollWidth} statt ${rand} px`);
 		return schuld;
 	});
 	for (const x of zuBreit) fehler.push(`${name}: über den Rand: ${x}`);
+	// Ein Wort, das mitten im Wort umbricht, braucht einen Trennstrich. Nur Fließtext darf bei größter Schrift ohne (siehe stil.css).
+	const zerrissen = await seite.evaluate(() => {
+		const raus = [];
+		const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		for (let t = texte.nextNode(); t; t = texte.nextNode()) {
+			const e = t.parentElement;
+			if (e.closest('p, li, td, footer, .schalter-zeile, .ticket, .antworten, .verbindung-text > .leise, script, style, .sr-only, .code, .kb-url, details:not([open]) > :not(summary)') || getComputedStyle(e).hyphens === 'auto') continue;
+			for (const m of t.data.matchAll(/[\p{L}\p{N}:]+/gu)) {
+				const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+				if (new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size > 1) raus.push(`${m[0]} in <${e.tagName.toLowerCase()} class="${e.className}"> in .${e.parentElement.className}`);
+			}
+		}
+		return [...new Set(raus)].slice(0, 5);
+	});
+	for (const x of zerrissen) fehler.push(`${name}: zerrissen ohne Trennstrich: ${x}`);
 	if (!w['nur-pruefen']) {
 		const zusatz = [w.dunkel && 'dunkel', w.breite, w.schrift && `s${w.schrift}`, w.offen && 'offen'].filter(Boolean).map((x) => `-${x}`).join('');
 		await seite.screenshot({path: join(ordner, `${name}${zusatz}.png`), fullPage: !w.schirm});

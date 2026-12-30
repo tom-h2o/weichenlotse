@@ -14,9 +14,9 @@ import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {strecke, streckeGeplant, verbindung} from '../../../lib/strecke.js';
 import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF} from '../../../lib/deutung.js';
-import {Versatz, Umstieg} from '../../teile.js';
+import {Versatz} from '../../teile.js';
 import {Ankunft, Satz} from '../../ansage.js';
-import {Strecke, Verbindung, Zugzeile} from '../../strecke.js';
+import {Strecke, Umstieg, Verbindung, Zugzeile} from '../../strecke.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
 import NeuBerechnen from './neuberechnen.js';
@@ -68,7 +68,7 @@ function Gebucht({g, id, jetzt, etikett, anbieten}) {
 			</summary>
 			{g.zuege.map((p, i) => (
 				<div key={i} className={p.imPlan ? '' : 'nicht-im-plan'}>
-					{!p.imPlan && <div className="vermerk">{p.bis ? `nur noch bis ${p.bis} im Plan` : 'nicht mehr im Plan'}</div>}
+					{!p.imPlan && <p className="stark">{p.bis ? `nur noch bis ${p.bis} im Plan` : 'nicht mehr im Plan'}</p>}
 					<Zugzeile p={p} jetzt={jetzt} etikett={etikett} zeiten fuss />
 					{p.umstieg && <Umstieg u={p.umstieg} />}
 				</div>

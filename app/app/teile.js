@@ -1,20 +1,17 @@
 // Kleine Bausteine, die mehrere Bildschirme teilen.
 import {uhr} from '../lib/zeit.js';
-import {stufeVon, STUFE_PILLE, QUELLEN, pufferText} from '../lib/deutung.js';
-
-const AMPEL_TEXT = {sicher: 'sicher', knapp: 'knapp', unwahrscheinlich: 'unwahrscheinlich', unbekannt: 'unklar'};
-export const Ampel = ({farbe}) => <span className={`ampel ${farbe}`}>{AMPEL_TEXT[farbe] ?? farbe}</span>;
+import {QUELLEN} from '../lib/deutung.js';
 
 export function Abweichung({min}) {
 	if (min == null) return null;
 	if (min === 0) return <span>pünktlich</span>;
-	return <span className="versatz">{min > 0 ? '+' : '−'}{Math.abs(min)} min</span>;
+	return <span className="stark">{min > 0 ? '+' : '−'}{Math.abs(min)} min</span>;
 }
 
 // Abweichung neben einer großen Uhrzeit: +8 min, −3 min, pünktlich.
 export function Versatz({min}) {
 	if (min == null) return null;
-	return <span className="versatz">{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
+	return <span className="stark">{min === 0 ? 'pünktlich' : `${min > 0 ? '+' : '−'}${Math.abs(min)} min`}</span>;
 }
 
 // "12:30" oder, wenn es vom Plan abweicht, "12:41" kräftig und daneben leise die Planzeit durchgestrichen.
@@ -25,27 +22,6 @@ export function Zeit({plan, ist}) {
 			<strong>{uhr(ist)}</strong>
 			<s className="planzeit"><span className="sr-only">statt </span>{uhr(plan)}</s>
 		</span>
-	);
-}
-
-export const STUFE_KURZ = STUFE_PILLE;
-
-// Umstieg zwischen zwei Zügen: Puffer und Stufe in einer Zeile, der Bahnhof darunter.
-// zeile: im aktuellen Plan die Deutung aus umstiegZeile; ohne sie (gebuchte Verbindung) die Vorhersage.
-export function Umstieg({u, zeile = null}) {
-	const stufe = stufeVon(u);
-	const {text, wort, farbe, notiz} = zeile ?? {
-		text: u.verpasst ? 'Anschluss ist abgefahren' : u.ausfall ? 'Anschluss fällt aus' : pufferText(u),
-		wort: STUFE_KURZ[stufe] ?? stufe,
-		farbe: u.ampel,
-		notiz: [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean).join(' · '),
-	};
-	return (
-		<div className="umstieg">
-			<span className="umstieg-text"><strong>Umstieg</strong> · {text}<span className="leise">{u.bahnhof.name}</span>
-				{notiz && <span className="leise">{notiz}</span>}</span>
-			<span className={`ampel ${farbe}`}>{wort}</span>
-		</div>
 	);
 }
 

@@ -69,7 +69,7 @@ export default async function HaltInhalt({id, i: iText, j: jText, alle, imBlatt 
 
 			<div className={`karte halt-stand${h.ausfall ? ' entfaellt' : ''}`}>
 				{h.ausfall
-					? <div className="gross spaet">Halt entfällt</div>
+					? <div className="gross stoerung">Halt entfällt</div>
 					: <div className="haltzeile">
 						<span className="gross">{uhr(h.zeit)}</span>
 						<Versatz min={versp} />
@@ -99,18 +99,20 @@ export default async function HaltInhalt({id, i: iText, j: jText, alle, imBlatt 
 				{!v.runden && <span className="leise">Noch keine Runde mit diesem Zug.</span>}
 				{v.runden > 0 && (
 					<>
-						<table className="abfragen">
-							<thead><tr><th>Runde</th><th>erwartet</th><th>Quelle</th></tr></thead>
-							<tbody>
-								{zeilen.map((z, k) => (
-									<tr key={k} className={z.quelle === 'fahrplan' ? 'fahrplan' : ''}>
-										<td>{uhr(z.zeit)}</td>
-										<td>{z.ausfall ? 'entfällt' : <>{uhr(z.erwartet)} <span className="leise">{vz(z.wert)}</span></>}</td>
-										<td><Quelle q={z.quelle} /></td>
-									</tr>
-								))}
-							</tbody>
-						</table>
+						<div className="tabelle">
+							<table className="abfragen">
+								<thead><tr><th>Runde</th><th>erwartet</th><th>Quelle</th></tr></thead>
+								<tbody>
+									{zeilen.map((z, k) => (
+										<tr key={k} className={z.quelle === 'fahrplan' ? 'fahrplan' : ''}>
+											<td data-kopf="Runde">{uhr(z.zeit)}</td>
+											<td data-kopf="erwartet">{z.ausfall ? 'entfällt' : <>{uhr(z.erwartet)} <span className="leise">{vz(z.wert)}</span></>}</td>
+											<td data-kopf="Quelle"><Quelle q={z.quelle} /></td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
 						<p className="leise">
 							{v.runden} {v.runden === 1 ? 'Runde' : 'Runden'}, {v.aenderungen} {v.aenderungen === 1 ? 'Änderung' : 'Änderungen'}
 							{v.vorbei ? ', bis der Zug durch war' : ''}

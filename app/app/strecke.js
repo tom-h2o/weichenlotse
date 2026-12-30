@@ -2,7 +2,7 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, zusammen} from '../lib/deutung.js';
+import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
 import {Abweichung, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
@@ -144,6 +144,17 @@ function Stand({bild}) {
 	);
 }
 
+// Ein Umstieg außerhalb der Strecke, in der gebuchten Verbindung: derselbe blaue Block, ohne Gleis.
+export function Umstieg({u}) {
+	const bild = vorhersageBild(u);
+	return (
+		<div className="umstieg blau">
+			<p>Umstieg in <strong>{u.bahnhof.name}</strong>{bild.notiz && <span className="leise">{bild.notiz}</span>}</p>
+			<Stand bild={bild} />
+		</div>
+	);
+}
+
 // Ein Gleisschild mit der Zeit darunter; es öffnet den Halt als Blatt.
 function Gleisschild({wort, seite, link}) {
 	const href = haltAdresse(link, seite.halt);
@@ -169,12 +180,12 @@ export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null, anker
 					<span className="verbindung-an"><span className="sr-only">Ankunft </span><strong>{an}</strong> <span className="leise">{versatz}</span></span>
 					{/* Unter den erlaubten nennt die Überschrift den Ausstieg, hier die Zeile. */}
 					{gesperrt && ausstieg && <span className="ganz leise">{ausstieg}</span>}
-					{hinweis && <span className={`ganz ${hinweis.stark ? 'knapp-text' : 'leise'}`}>{hinweis.text}</span>}
+					{hinweis && <span className={`ganz ${hinweis.stark ? 'stark' : 'leise'}`}>{hinweis.text}</span>}
 				</span>
 			</summary>
 			<div className="verbindung-mehr">
-				<p className="eigen">{eigen}</p>
-				{o.dankVerspaetungMin != null && <p className="knapp-text">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</p>}
+				<p className="stark">{eigen}</p>
+				{o.dankVerspaetungMin != null && <p className="stark">Nur dank {o.dankVerspaetungMin} min Verspätung erreichbar, laut Fahrplan schon weg</p>}
 				<p className="leise">{details}</p>
 				{o.abschnitte.map((a, i) => (
 					<div className="zugzeile" key={i}>

@@ -153,7 +153,7 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
 	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke']);
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke', '.tabelle']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');
@@ -188,4 +188,26 @@ test('Bausteine kennen weder Datenbank noch Sitzung', () => {
 		const importe = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
 		assert.deepEqual(importe.filter((i) => /speicher|pforte|zugang|aktionen|runde|next\/(headers|navigation)/.test(i)), [], datei);
 	}
+});
+
+test('Stylesheet: jede Klasse kommt in der App vor', () => {
+	const app = new URL('../app/', import.meta.url);
+	const js = readdirSync(app, {recursive: true}).filter((d) => d.endsWith('.js')).map((d) => readFileSync(new URL(encodeURI(d), app), 'utf8')).join('\n');
+	// Aus Teilen zusammengesetzt: strecke.js `spur${n}`, so-gehts/szenen.js `sg-${art}`.
+	const zusammengesetzt = /^(spur\d|sg-(zahl|folge|innen))$/;
+	const klassen = new Set(regeln.flatMap((r) => [...r.selektor.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1])));
+	// In einer Zeichenkette: Ein Wort im Text oder ein Name im Code zählt nicht.
+	const inAnfuehrung = (k) => new RegExp(`['"\`][^'"\`\\n]*(?<![\\w-])${k}(?![\\w-])[^'"\`\\n]*['"\`]`).test(js);
+	assert.deepEqual([...klassen].filter((k) => !zusammengesetzt.test(k) && !inAnfuehrung(k)), []);
+});
+
+test('Alte Farbnamen sind weg', () => {
+	assert.doesNotMatch(css, /--(flaeche|akzent|sicher|knapp|unw|live|glas|schatten|rund|plus-schein)\b/);
+});
+
+test('Was nicht im Plan steht, bleibt lesbar: leise statt durchsichtig', () => {
+	const r = regeln.filter((x) => x.selektor.includes('.nicht-im-plan'));
+	assert.ok(r.length);
+	assert.deepEqual(r.filter((x) => /opacity/.test(x.inhalt)).map((x) => x.selektor), []);
+	assert.ok(r.some((x) => /color: var\(--leise\)/.test(x.inhalt)));
 });

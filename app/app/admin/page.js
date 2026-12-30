@@ -38,7 +38,7 @@ export default async function Admin() {
 				{!live.length && <p className="leise">Gerade wird keine Reise beobachtet.</p>}
 				{live.map((r) => (
 					<div className="eintrag" key={r.id}>
-						<div className="zeile"><strong>{r.name}{offen(personen.find((p) => p.person === r.person)) && <span className="plakette">App offen</span>}</strong><span className="leise">{r.letzte ? `Stand ${uhr(r.letzte)}` : 'noch keine Runde'}</span></div>
+						<div className="zeile"><span><strong>{r.name}</strong>{offen(personen.find((p) => p.person === r.person)) && <span className="leise"> App offen</span>}</span><span className="leise">{r.letzte ? `Stand ${uhr(r.letzte)}` : 'noch keine Runde'}</span></div>
 						<div>{r.start} – {r.ziel}</div>
 						<div className="leise">
 							{r.angekommen ? `mit ${r.zug} angekommen` : r.unterwegs ? `in ${r.zug}` : `${r.zug ?? 'Abfahrt'}${r.ausfall ? ' fällt aus' : ' noch nicht abgefahren'}`}
@@ -57,12 +57,14 @@ export default async function Admin() {
 
 			<h2>Abrufe je Tag</h2>
 			<div className="karte">
-				<table>
-					<thead><tr><th>Tag</th><th>Suchen</th><th>Zugläufe</th><th>DB-Tafeln</th></tr></thead>
-					<tbody>
-						{abrufe.map((a) => <tr key={a.tag}><td>{tag(`${a.tag}T12:00:00Z`)}</td><td>{zahl(a.suchen)}</td><td>{zahl(a.laeufe)}</td><td>{zahl(a.tafeln)}</td></tr>)}
-					</tbody>
-				</table>
+				<div className="tabelle">
+					<table>
+						<thead><tr><th>Tag</th><th>Suchen</th><th>Zugläufe</th><th>DB-Tafeln</th></tr></thead>
+						<tbody>
+							{abrufe.map((a) => <tr key={a.tag}><td data-kopf="Tag">{tag(`${a.tag}T12:00:00Z`)}</td><td data-kopf="Suchen">{zahl(a.suchen)}</td><td data-kopf="Zugläufe">{zahl(a.laeufe)}</td><td data-kopf="DB-Tafeln">{zahl(a.tafeln)}</td></tr>)}
+						</tbody>
+					</table>
+				</div>
 				<p className="leise">Suchen und Zugläufe gehen an Transitous, nur Suchen zählen zum Tageskontingent von {TAGESBUDGET}. Zugläufe und DB-Tafeln werden seit dem 22.12.2026 gezählt.</p>
 			</div>
 
@@ -95,10 +97,10 @@ export default async function Admin() {
 				{!reisen.length && <p className="leise">Noch keine Reise.</p>}
 				{reisen.map((r) => (
 					<div className="eintrag" key={r.id}>
-						<div className="zeile"><strong>{r.start} – {r.ziel}</strong><span className="plakette">{STATUS[r.status] ?? r.status}</span></div>
+						<div className="zeile"><strong>{r.start} – {r.ziel}</strong><span className="leise">{STATUS[r.status] ?? r.status}</span></div>
 						<div className="leise">
 							{r.name} · {tag(r.abfahrt)} {uhr(r.abfahrt)} · {mal(r.runden, 'Runde', 'Runden')}
-							{r.luecken > 0 && <> · <span className="spaet">{mal(r.luecken, 'Lücke', 'Lücken')} im Takt</span></>}
+							{r.luecken > 0 && <> · <span className="stoerung">{mal(r.luecken, 'Lücke', 'Lücken')} im Takt</span></>}
 							{r.letzte && ` · zuletzt ${uhr(r.letzte)}`}
 							{r.gelesenVon === 'claude' && ' · von Claude gelesen'}
 						</div>

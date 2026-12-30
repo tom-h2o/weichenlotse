@@ -59,7 +59,7 @@ export function Benachrichtigungen() {
 	if (stand === 'gesperrt') return <p className="leise">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts: erst Mitteilungen, dann Weichenlotse.</p>;
 	return (
 		<>
-			{stand === 'an' && <p className="frueh">Auf diesem Gerät eingeschaltet.</p>}
+			{stand === 'an' && <p className="stark">Auf diesem Gerät eingeschaltet.</p>}
 			{meldung && <p className="leise" role="status">{meldung}</p>}
 			<p className="knoepfe">
 				{stand === 'aus' && <button type="button" disabled={laeuft} onClick={einschalten}>Benachrichtigungen einschalten</button>}

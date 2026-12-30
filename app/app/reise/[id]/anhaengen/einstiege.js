@@ -23,5 +23,5 @@ export function Einstiege({reise}) {
 
 // Etiketten an einem angehängten Zug.
 export function Angehaengt({zug, dticket, ticketseite = false}) {
-	return etiketten(zug, {dticket, ticketseite}).map((t) => <span key={t}>{' '}<span className="plakette">{t}</span></span>);
+	return etiketten(zug, {dticket, ticketseite}).map((t) => <span key={t}>{' '}<span className="leise">{t}</span></span>);
 }

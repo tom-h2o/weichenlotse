@@ -87,13 +87,13 @@ function Verbindung({id, v, i, halt, e, lage, ziel}) {
 			<input type="hidden" name="kennung" value={verbindungKennung(v)} />
 			<div className="zeile">
 				<span><strong>{z.an}</strong> <Versatz min={z.versatzMin} /></span>
-				{z.pille && <span className={`ampel ${z.pille.farbe}`}>{z.pille.text}</span>}
+				{z.wort && <span className="leise">{z.wort}</span>}
 			</div>
 			<div className="weg">
 				{v.abschnitte.map((a, k) => <span key={k}>{k > 0 && ', dann '}<Zeit plan={a.planAb} ist={a.ab} /> <strong>{a.zug}</strong></span>)}{z.fuss}
 			</div>
 			<div className="leise">{z.umstiege}</div>
-			{z.grund && <div className={e.ersetzt ? 'knapp-text' : 'leise'}>{z.grund}</div>}
+			{z.grund && <div className={e.ersetzt ? 'stark' : 'leise'}>{z.grund}</div>}
 			<Knopf className={z.knopf.zweit ? 'breit zweit' : 'breit'} warten={woandersSeite.wirdUebernommen}>{z.knopf.text}</Knopf>
 		</Formular>
 	);

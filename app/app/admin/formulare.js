@@ -12,7 +12,7 @@ export function LinkFormular({link}) {
 			<p><label htmlFor="link">iCloud-Link</label></p>
 			<p><input id="link" name="link" type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" defaultValue={link ?? ''} placeholder="https://www.icloud.com/shortcuts/…" /></p>
 			{stand?.fehler && <p className="karte fehler">{stand.fehler}</p>}
-			{stand?.ok && <p className="frueh" role="status">{stand.ok}</p>}
+			{stand?.ok && <p className="stark" role="status">{stand.ok}</p>}
 			<p><Knopf>Speichern</Knopf></p>
 			<p className="leise">Leeres Feld speichern entfernt den Link.</p>
 		</Formular>

@@ -2,10 +2,15 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, uebernehmen} from '../lib/lage.js';
 import {uhr, ortszeit} from '../lib/zeit.js';
-import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
-	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
-	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel,
-	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
+import {
+	stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN,
+	ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile,
+	GESPERRT_TITEL, nachErlaubnis, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL,
+	HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile, WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile,
+	woandersVerlauf, woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel, spuren, umstiegBild,
+	weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile,
+	alternativenRest, vorhersageBild
+} from '../lib/deutung.js';
 import {fortschritt} from '../lib/halt.js';
 import {woerter} from '../lib/verkehr.js';
 import {ZUSTAENDE, zustand} from './zustaende.js';
@@ -32,10 +37,6 @@ const sucheQ22 = () => {
 	s[1].verbindungen.push({abschnitte: [leg('IC 7', 't7', true, 'C', 150, 'E', 170)]});
 	return s;
 };
-
-test('STUFE_TEXT', () => {
-	assert.deepEqual(STUFE_TEXT, {sicher: 'Anschluss sicher', knapp: 'Anschluss knapp', gefaehrdet: 'Anschluss gefährdet', nicht_erreichbar: 'Anschluss voraussichtlich nicht erreichbar'});
-});
 
 test('kopf: alle sicher', () => {
 	assert.deepEqual(kopf(lageMit(reise(), laeufe(0))), {text: 'Anschluss sicher', farbe: 'sicher'});
@@ -178,7 +179,6 @@ test('ankunftsKarte: gefährdet', () => {
 	assert.equal(k.rechts.zeit, l.ankunft.erwartet);
 	assert.equal(k.planB, `Falls es nicht klappt: RE 4 um ${uhr(z(165))}, an ${uhr(z(210))} (+30)`);
 	assert.equal(k.kopf.text, 'Anschluss in Bahnhof C gefährdet (eigene Rechnung)');
-	assert.deepEqual(k.pille, kopfKurz(l));
 });
 
 test('ankunftsKarte: Plan B ohne ersten Zug zeigt nur die Ankunft', () => {
@@ -187,40 +187,11 @@ test('ankunftsKarte: Plan B ohne ersten Zug zeigt nur die Ankunft', () => {
 	assert.equal(ankunftsKarte({...l, ankunft: {...l.ankunft, planB}}).planB, `Falls es nicht klappt: frühestens ${uhr(z(210))} (+30)`);
 });
 
-test('kopfKurz: Stufenwort in der Plakette, Ort und Herkunft darunter', () => {
-	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(12))), {wort: 'Anschluss gefährdet', zusatz: 'in Bahnhof C · eigene Rechnung', farbe: 'unwahrscheinlich'});
-	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(0))), {wort: 'Anschluss sicher', zusatz: null, farbe: 'sicher'});
-	assert.deepEqual(kopfKurz(lageMit(reiseZwei(), laeufeZwei())), {wort: 'Anschlüsse sicher', zusatz: null, farbe: 'sicher'});
-	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(6))), {wort: 'Anschluss knapp', zusatz: 'in Bahnhof C · eigene Rechnung', farbe: 'knapp'});
-});
-
-test('kopfKurz: Bruch ohne Umstieg', () => {
-	const spaet = new Date(z(140)).getTime();
-	const s = [{halt: H('C'), zeit: z(139), verbindungen: []}];
-	assert.deepEqual(kopfKurz(lageMit(reise(), laeufe(25), s, spaet)), {wort: 'Anschluss verpasst', zusatz: 'in Bahnhof C', farbe: 'unwahrscheinlich'});
-
-	const fall = laeufe(0);
-	fall[0] = {...fall[0], ausfall: true};
-	assert.deepEqual(kopfKurz(lageMit(reise(), fall)), {wort: 'ICE 1 fällt aus', zusatz: null, farbe: 'unwahrscheinlich'});
-
-	const fehlt = laeufe(0);
-	fehlt[0].halte[2] = {...fehlt[0].halte[2], ausfall: true, fehlt: true};
-	assert.deepEqual(kopfKurz(lageMit(reise(), fehlt)), {wort: 'ICE 1 hält nicht', zusatz: 'in Bahnhof C · laut Bahn', farbe: 'unwahrscheinlich'});
-});
-
-test('kopfKurz: Direktfahrt ohne Plakette', () => {
+test('kopf: Direktfahrt ohne Kopfwort', () => {
 	const r = reise();
 	r.abschnitte = [r.abschnitte[0]];
 	r.zielHalt = H('C'); r.ankunft = z(120);
-	assert.equal(kopfKurz(lageMit(r, [laeufe(14)[0]], [])).wort, null);
-});
-
-test('kopfKurz: langer Bahnhofsname', () => {
-	const l = lageMit(reise(), laeufe(16));
-	l.plan[0].umstieg.bahnhof = {...l.plan[0].umstieg.bahnhof, name: 'Frankfurt (Main) Hbf'};
-	const k = kopfKurz(l);
-	assert.equal(k.wort, 'Anschluss voraussichtlich nicht erreichbar');
-	assert.equal(k.zusatz, 'in Frankfurt (Main) Hbf · eigene Rechnung');
+	assert.equal(kopf(lageMit(r, [laeufe(14)[0]], [])).text, null);
 });
 
 test('standZeile: immer der Stand, alt erst über der Schwelle, Fehler ohne Rohtext', () => {
@@ -675,48 +646,22 @@ test('handlung: keine', () => {
 const verpassteLage = () => lageMit(reise(), laeufe(25), [{halt: H('C'), zeit: z(139), verbindungen: [{abschnitte: [leg('RE 4', 't4', false, 'C', 165, 'E', 210)]}]}], weg(140));
 const mitAnschlussStatus = (l, status) => ({...l, plan: l.plan.map((p, i) => i === 1 ? {...p, status} : p)});
 
-test('umstiegZeile: verpasst', () => {
-	const v = verpassteLage();
-	assert.deepEqual(umstiegZeile(v, 0), {text: '−10 min', wort: 'verpasst', farbe: 'unbekannt', notiz: null});
-});
-
-test('umstiegZeile: geschafft, offen, vorbei, Vorhersage', () => {
-	const r = {...reise(), zustand: {antworten: {[`RE 2@${z(135)}`]: 'ja'}}};
-	const ja = umstiegZeile(lageMit(r, laeufe(12)), 0);
-	assert.deepEqual(ja, {text: '3 min', wort: 'geschafft', farbe: 'unbekannt', notiz: 'laut deiner Antwort'});
-
-	const l = mitAnschlussStatus(lageMit(reise(), laeufe(12)), 'läuft');
-	assert.deepEqual(umstiegZeile({...l, frage: {art: 'umstieg', zug: 'RE 2'}}, 0), {text: '3 min', wort: 'offen', farbe: 'unbekannt', notiz: 'Rückfrage oben'});
-	assert.equal(umstiegZeile({...l, frage: {art: 'weiter', zug: 'RE 2'}}, 0).wort, 'vorbei');
-
-	const sicher = mitAnschlussStatus(lageMit(reise(), laeufe(0)), 'läuft');
-	assert.deepEqual(umstiegZeile(sicher, 0), {text: '15 min', wort: 'vorbei', farbe: 'unbekannt', notiz: null});
-
-	assert.deepEqual(umstiegZeile(lageMit(reise(), laeufe(12)), 0), {text: '3 min', wort: 'gefährdet', farbe: 'unwahrscheinlich', notiz: '(eigene Rechnung)'});
-});
-
-test('umstiegZeile: Anschlusszug fällt aus', () => {
-	const fall = laeufe(0);
-	fall[1] = {...fall[1], ausfall: true};
-	assert.deepEqual(umstiegZeile(lageMit(reise(), fall), 0), {text: 'Anschluss fällt aus', wort: 'nicht erreichbar', farbe: 'unwahrscheinlich', notiz: '(eigene Rechnung)'});
-});
-
-test('umstiegZeile: Anschluss fällt erst am Ausstieg aus, nach seiner Abfahrt: nicht „vorbei“', () => {
+test('umstiegBild: Anschluss fällt erst am Ausstieg aus, nach seiner Abfahrt: nicht „vorbei“', () => {
 	const fall = laeufe(0);
 	fall[1] = {...fall[1], halte: [fall[1].halte[0], {...fall[1].halte[1], ausfall: true}]};
 	const l = lageMit(reise(), fall, suchen(), weg(140));
 	assert.equal(l.plan[1].status, 'läuft');
 	assert.equal(l.plan[0].umstieg.ausfall, true);
-	assert.deepEqual(umstiegZeile(l, 0), {text: 'Anschluss fällt aus', wort: 'nicht erreichbar', farbe: 'unwahrscheinlich', notiz: '(eigene Rechnung)'});
+	assert.equal(umstiegBild(l, 0).wort, 'fällt aus');
 });
 
-test('umstiegZeile: an der Bruchstelle eines ausgefallenen eigenen Zugs keine Vorhersage', () => {
+test('umstiegBild: an der Bruchstelle eines ausgefallenen eigenen Zugs keine Vorhersage', () => {
 	const fall = laeufe(0);
 	fall[0] = {...fall[0], ausfall: true};
 	for (const zustand of [{}, {unterwegs: ['t1']}]) {
 		const l = lageMit({...reise(), zustand}, fall);
 		assert.equal(planAnzeige(l).bruch, 0);
-		assert.deepEqual(umstiegZeile(l, 0), {text: '15 min', wort: 'unklar', farbe: 'unbekannt', notiz: null});
+		assert.equal(umstiegBild(l, 0).wort, 'unklar');
 	}
 });
 
@@ -914,7 +859,6 @@ test('nachErlaubnis: erlaubte behalten die Ordnung, nicht erlaubte nach Ankunft'
 test('alternativeZeilen: nicht erlaubt', () => {
 	const l = lageMit(reise(), laeufe(0));
 	const x = alternativeZeilen(nachErlaubnis(l.alternativen).gesperrt[0], l);
-	assert.deepEqual(x.pillen, [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: 'sicher', farbe: 'unbekannt'}]);
 	assert.equal(x.grund, 'Mit diesem Ticket nicht erlaubt: Zugbindung gilt');
 	assert.deepEqual(x.knopf, {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true});
 	assert.equal(x.ausstieg, `Aussteigen in Bahnhof B, an ${uhr(z(60))}`);
@@ -924,7 +868,6 @@ test('alternativeZeilen: erlaubt', () => {
 	const l = lageMit(reise(), laeufe(0));
 	const o = l.weitere.find((x) => x.abschnitte[0].zug === 'RE 4');
 	const x = alternativeZeilen(o, l);
-	assert.deepEqual(x.pillen, [{text: STUFE_PILLE[stufeVon(o)], farbe: o.ampel}]);
 	assert.equal(x.grund, null);
 	assert.deepEqual(x.knopf, {text: 'Die nehme ich', zweit: false});
 	assert.equal(x.ausstieg, null);
@@ -1009,13 +952,13 @@ test('woandersVerbindungZeilen: Ankunft, Abweichung zum Plan, Umstiege, erlaubt 
 	]};
 	const lage = {ankunft: {plan: z(90)}};
 	assert.deepEqual(woandersVerbindungZeilen(v, {erlaubt: true, vermerk: null}, lage, 'Lindau'), {
-		an: `an Lindau ${uhr(z(104))}`, versatzMin: 14, umstiege: '1 Umstieg', grund: null, pille: null,
+		an: `an Lindau ${uhr(z(104))}`, versatzMin: 14, umstiege: '1 Umstieg', grund: null, wort: null,
 		knopf: {text: 'Die nehme ich', zweit: false},
 	});
 	const gesperrt = woandersVerbindungZeilen({abschnitte: [{...v.abschnitte[0], an: null}]}, {erlaubt: false, vermerk: 'Zugbindung gilt'}, null, 'Ulm');
 	assert.deepEqual(gesperrt, {
 		an: `an Ulm ${uhr(z(60))}`, versatzMin: null, umstiege: 'ohne Umstieg', grund: 'Mit diesem Ticket nicht erlaubt: Zugbindung gilt',
-		pille: {text: 'nicht erlaubt', farbe: 'unbekannt'}, knopf: {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
+		wort: 'nicht erlaubt', knopf: {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
 	});
 	assert.equal(woandersVerbindungZeilen({abschnitte: [...v.abschnitte, v.abschnitte[1]]}, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').umstiege, '2 Umstiege');
 	assert.equal(woandersVerbindungZeilen(v, {erlaubt: true, vermerk: 'nur Nahverkehr'}, lage, 'X').grund, 'nur Nahverkehr');
@@ -1290,6 +1233,16 @@ test('umstiegBild: jede Zeile der Tabelle', () => {
 	assert.match(umstiegBild(lageVon('bus'), 0).notiz, /^dazu 4 min zu Fuß/);
 	const trend = umstiegBild(mitUmstieg(lageVon('bus'), 0, {trend: true}), 0);
 	assert.equal(trend.notiz, 'dazu 4 min zu Fuß · gerechnet mit wachsender Verspätung');
+});
+
+test('vorhersageBild: der Umstieg der gebuchten Verbindung, ohne Lage', () => {
+	const u = lageVon('knapp').plan[0].umstieg;
+	const bild = (mehr) => { const {minuten, wort, zeichen} = vorhersageBild({...u, ...mehr}); return [minuten, wort, zeichen]; };
+	assert.deepEqual(vorhersageBild(u), umstiegBild(lageVon('knapp'), 0));
+	assert.deepEqual(bild({verpasst: true, pufferMin: -10}), ['10 min', 'zu spät', 'kreuz']);
+	assert.deepEqual(bild({ausfall: true}), [null, 'fällt aus', 'kreuz']);
+	assert.deepEqual(bild({stufe: undefined, ampel: 'unwahrscheinlich'}), ['5 min', 'gefährdet', 'rot']);
+	assert.deepEqual(bild({stufe: 'unbekannt', ampel: 'unbekannt'}), [null, 'unklar', null]);
 });
 
 test('umstiegBild: „zu spät“ nur für eine Minuszahl, und Minus nie neben einem guten Ausgang', () => {

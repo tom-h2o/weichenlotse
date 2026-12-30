@@ -9,7 +9,7 @@ import {rueckblick} from '../lib/gefahren.js';
 import {startseite} from '../lib/start.js';
 import {strecke} from '../lib/strecke.js';
 import {uhr} from '../lib/zeit.js';
-import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, kopfKurz, quelleAmHalt, zwischenhalteText,
+import {kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, empfehlung, stufeVon, ticketZustand, ohneBeantworteteFrage, anzeigeWechsel, versatz, handlung, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, nachErlaubnis, quelleAmHalt, zwischenhalteText,
 	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {z} from './fixtures.js';
 
@@ -29,14 +29,13 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 	for (const [name, roh] of Object.entries(alte)) {
 		const l = ohneBeantworteteFrage(roh, {});
 		const k = kopf(l), karte = ankunftsKarte(l), rat = empfehlung(l), bindung = zugbindungZeilen(l), h = handlung(l), ansicht = ticketAnsicht(l);
-		const kurz = kopfKurz(l);
-		const plan = planAnzeige(l), um = umstiegZeile(l, 0);
+		const plan = planAnzeige(l);
 		assert.equal(ansicht.zielErreicht, false, name);
 		assert.equal(typeof karte.geplantZeigen, 'boolean', name);
 		assert.equal(typeof karte.puenktlich, 'boolean', name);
 		const letzter = l.plan.at(-1);
 		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
-		const texte = [k.text, kurz.wort, kurz.zusatz, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, um.text, um.wort, um.farbe, um.notiz, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
+		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
 		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
 		// Gleis, Umstieg und Ausweg.
 		const bild = umstiegBild(l, 0), stelle = weiterStelle(l), wege = auswege(l), rest = alternativenRest(l), an = ankunftZeilen(l);
@@ -78,7 +77,7 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 				assert.ok(['sicher', 'knapp', 'gefaehrdet', 'nicht_erreichbar'].includes(stufeVon(o)), name);
 				const zeilen = alternativeZeilen(o, l);
 				assert.match(versatz(zeilen.versatzMin), /^[+−±]/);
-				const neu = [...zeilen.pillen.map((p) => `${p.text} ${p.farbe}`), zeilen.grund, zeilen.knopf.text, zeilen.ausstieg].filter(Boolean).join(' ');
+				const neu = [zeilen.grund, zeilen.knopf.text, zeilen.ausstieg].filter(Boolean).join(' ');
 				assert.doesNotMatch(`${zeilen.an} ${zeilen.details} ${zeilen.eigen} ${neu}`, /undefined|NaN|geplatzt/, name);
 			}
 		}

@@ -10,12 +10,6 @@ import {abweichungVomGebuchten, gleicheFahrt, FREI_NACH_VERPASSEN, REICHWEITE, S
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
 import {ohneZugbindung, ZUGBINDUNG_AB_MIN} from './ticket.js';
 
-export const STUFE_TEXT = {
-	sicher: 'Anschluss sicher',
-	knapp: 'Anschluss knapp',
-	gefaehrdet: 'Anschluss gefährdet',
-	nicht_erreichbar: 'Anschluss voraussichtlich nicht erreichbar',
-};
 const STUFE_KURZ = {knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'voraussichtlich nicht erreichbar'};
 const STUFEN_RANG = {sicher: 0, knapp: 1, gefaehrdet: 2, nicht_erreichbar: 3};
 const FARBE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'unwahrscheinlich', nicht_erreichbar: 'unwahrscheinlich'};
@@ -24,8 +18,8 @@ const FARBE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'unwahrscheinlich',
 // außer der Anschluss ist verpasst oder fällt aus.
 export const stufeVon = (u) => u.stufe ?? (u.ampel === 'unwahrscheinlich' ? (u.verpasst || u.ausfall ? 'nicht_erreichbar' : 'gefaehrdet') : u.ampel);
 
-// Das Stufenwort in der Plakette eines Umstiegs oder einer Alternative.
-export const STUFE_PILLE = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
+// Das Stufenwort eines Umstiegs oder einer Alternative.
+const STUFE_WORT = {sicher: 'sicher', knapp: 'knapp', gefaehrdet: 'gefährdet', nicht_erreichbar: 'nicht erreichbar', unbekannt: 'unklar'};
 
 // Die Minuten eines Umstiegs, mit dem Fußweg zur Haltestelle: „13 min, dazu 4 min zu Fuß“.
 export const pufferText = (u) => `${u.pufferMin < 0 ? `−${-u.pufferMin}` : u.pufferMin} min${dazuFuss(u.fussMin)}`;
@@ -39,7 +33,7 @@ function bruchVon(lage) {
 	return k < 0 ? null : k;
 }
 
-// Der Fall eines Umstiegs, für Zeile und Bild in derselben Reihenfolge: Die erste zutreffende Zeile gilt.
+// Der Fall eines Umstiegs: Die erste zutreffende Zeile gilt.
 // Erst der Ausgang eines vergangenen Umstiegs, zuletzt die Vorhersage (stufe).
 function umstiegFall(lage, i) {
 	const u = lage.plan[i].umstieg;
@@ -57,24 +51,16 @@ const AUSGANG_NOTIZ = {geschafft: 'laut deiner Antwort', offen: 'Rückfrage oben
 // Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst.
 const vorhersageNotizen = (u) => [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
 
-// Die Umstiegszeile im aktuellen Plan: für einen vergangenen Umstieg der Ausgang, grau, sonst die Vorhersage.
-export function umstiegZeile(lage, i) {
-	const u = lage.plan[i].umstieg;
-	const fall = umstiegFall(lage, i);
-	const puffer = pufferText(u);
-	if (fall !== 'stufe' && fall !== 'ausfall') return {text: puffer, wort: fall, farbe: 'unbekannt', notiz: AUSGANG_NOTIZ[fall] ?? null};
-	const stufe = stufeVon(u);
-	return {text: fall === 'ausfall' ? 'Anschluss fällt aus' : puffer, wort: STUFE_PILLE[stufe] ?? stufe, farbe: u.ampel, notiz: vorhersageNotizen(u).join(' · ') || null};
-}
-
 // Das Zeichen neben dem Wort: eine einzige leuchtende Lampe, ein Kreuz oder ein Haken. Unbekannt: keins.
 const ZEICHEN = {sicher: 'gruen', knapp: 'gelb', gefaehrdet: 'rot', nicht_erreichbar: 'kreuz'};
 
 // Der Umstieg im Bild: Minuten ohne Vorzeichen, ein Wort, ein Zeichen, und alles in einem Satz für VoiceOver (sprich).
 // „zu spät“ steht nur für eine Minuszahl.
-export function umstiegBild(lage, i) {
-	const u = lage.plan[i].umstieg;
-	const fall = umstiegFall(lage, i);
+export const umstiegBild = (lage, i) => bildVon(lage.plan[i].umstieg, umstiegFall(lage, i));
+// Dasselbe ohne Lage, für die gebuchte Verbindung: Dort gibt es nur die Vorhersage.
+export const vorhersageBild = (u) => bildVon(u, u.verpasst ? 'verpasst' : u.ausfall ? 'ausfall' : 'stufe');
+
+function bildVon(u, fall) {
 	const zuSpaet = u.pufferMin < 0;
 	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort} = {}) => {
 		const n = zeigen && u.pufferMin != null ? Math.abs(u.pufferMin) : null;
@@ -88,7 +74,7 @@ export function umstiegBild(lage, i) {
 	// Saß man trotz Minus im Zug, waren die Minuten falsch: Dann steht nur der Ausgang da.
 	if (fall !== 'stufe') return bild(fall, fall === 'geschafft' ? 'haken' : null, {notiz: AUSGANG_NOTIZ[fall] ?? null, minuten: !zuSpaet});
 	const notiz = [u.fussMin > 0 && `dazu ${u.fussMin} min zu Fuß`, ...vorhersageNotizen(u)].filter(Boolean).join(' · ') || null;
-	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_PILLE[stufe], ZEICHEN[stufe], {notiz});
+	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz});
 }
 
 // Auf welcher Spur jeder Zug des Plans fährt: 0, was gebucht ist (auch wenn man früher aussteigt), 1, was davon abweicht.
@@ -271,7 +257,7 @@ export function woandersVerbindungZeilen(v, e, lage, ziel) {
 		umstiege: `${umstiege === 0 ? 'ohne Umstieg' : umstiege === 1 ? '1 Umstieg' : `${umstiege} Umstiege`}${zurHaltestelle}`,
 		...(letzter.fussDanachMin > 0 ? {fuss: bisHalt(letzter)} : {}),
 		grund: e.erlaubt ? e.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${e.vermerk}`,
-		pille: e.erlaubt ? null : {text: 'nicht erlaubt', farbe: 'unbekannt'},
+		wort: e.erlaubt ? null : 'nicht erlaubt',
 		knopf: e.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
 	};
 }
@@ -323,7 +309,7 @@ function anlassDerAnkunft(lage) {
 		if (hier?.ausfall && !hier.haltFehlt) return {art: 'ausfall', zug: hier.zug};
 		if (lage.verpasst) return {art: 'verpasst', bahnhof: lage.verpasst.bahnhof};
 		const fehlt = plan.slice(aktuell).find((p) => p.haltFehlt);
-		if (fehlt) return {art: 'halt_fehlt', zug: fehlt.zug, bahnhof: fehlt.nach.name, satz: haeltNicht(fehlt, fehlt.nach.name), lautBahn: !istStadt(fehlt)};
+		if (fehlt) return {art: 'halt_fehlt', satz: haeltNicht(fehlt, fehlt.nach.name)};
 		// Fällt ein kommender Anschlusszug aus, ist das der Grund, nicht die Stufe des Umstiegs.
 		const k = plan.findIndex((p, i) => i >= aktuell && i < plan.length - 1 && p.umstieg?.ausfall);
 		if (k >= 0) return {art: 'ausfall', zug: plan[k + 1].zug};
@@ -333,7 +319,7 @@ function anlassDerAnkunft(lage) {
 	const bekannte = kommende.map((u) => ({u, stufe: stufeVon(u)})).filter((x) => x.stufe in STUFEN_RANG);
 	if (!bekannte.length) return null;
 	const schlechtester = bekannte.reduce((a, b) => STUFEN_RANG[b.stufe] > STUFEN_RANG[a.stufe] ? b : a);
-	if (schlechtester.stufe === 'sicher') return {art: 'sicher', text: bekannte.length === 1 ? STUFE_TEXT.sicher : 'Anschlüsse sicher'};
+	if (schlechtester.stufe === 'sicher') return {art: 'sicher', text: bekannte.length === 1 ? 'Anschluss sicher' : 'Anschlüsse sicher'};
 	return {art: 'stufe', stufe: schlechtester.stufe, bahnhof: schlechtester.u.bahnhof.name, eigene: schlechtester.u.lautBahn === false};
 }
 
@@ -349,18 +335,6 @@ export function kopf(lage) {
 		: x.art === 'halt_fehlt' ? x.satz
 		: `Anschluss in ${x.bahnhof} ${STUFE_KURZ[x.stufe]}${x.eigene ? ' (eigene Rechnung)' : ''}`;
 	return {text, farbe: farbeDesAnlasses(x)};
-}
-
-// Dasselbe für die Ankunftskarte: in der Plakette nur das Wort, Ort und Herkunft in der Zeile darunter (zusatz).
-export function kopfKurz(lage) {
-	const x = anlassDerAnkunft(lage);
-	const [wort, zusatz = null] = !x ? [null]
-		: x.art === 'sicher' ? [x.text]
-		: x.art === 'ausfall' ? [`${x.zug} fällt aus`]
-		: x.art === 'verpasst' ? ['Anschluss verpasst', `in ${x.bahnhof}`]
-		: x.art === 'halt_fehlt' ? [`${x.zug} hält nicht`, `in ${x.bahnhof}${x.lautBahn ? ' · laut Bahn' : ''}`]
-		: [STUFE_TEXT[x.stufe], `in ${x.bahnhof}${x.eigene ? ' · eigene Rechnung' : ''}`];
-	return {wort, zusatz, farbe: farbeDesAnlasses(x)};
 }
 
 // Ab diesem Alter der Lage ist ihr Stand hervorgehoben.
@@ -437,7 +411,6 @@ export function ankunftsKarte(lage) {
 			: null;
 	return {
 		kopf: kopf(lage),
-		pille: kopfKurz(lage),
 		geplantZeigen,
 		puenktlich,
 		planZeile,
@@ -571,11 +544,9 @@ export const nachErlaubnis = (liste) => ({
 	gesperrt: liste.filter((o) => !o.erlaubt).sort((a, b) => ms(a.ankunft) - ms(b.ankunft)),
 });
 
-// Was eine Alternative über sich sagt: Plaketten, Grund, Ankunft am Ziel, Versatz gegen den Plan, Detailzeile,
+// Was eine Alternative über sich sagt: Grund, Ankunft am Ziel, Versatz gegen den Plan, Detailzeile,
 // eigene Zeit am Ausstieg und der Knopf. Nicht erlaubte nennen ihren Ausstieg selbst, sie stehen in keiner Gruppe.
 export function alternativeZeilen(o, lage) {
-	const stufe = stufeVon(o);
-	const stufenWort = STUFE_PILLE[stufe] ?? stufe;
 	const details = [
 		`${o.pufferMin} min Puffer${dazuFuss(o.pufferFussMin)}`,
 		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
@@ -585,8 +556,6 @@ export function alternativeZeilen(o, lage) {
 		o.stand && minuten(lage.zeit, o.stand) >= ALT_GEFUNDEN_MIN && `gefunden um ${uhr(o.stand)}`,
 	].filter(Boolean).join(' · ');
 	return {
-		pillen: o.erlaubt ? [{text: stufenWort, farbe: o.ampel}]
-			: [{text: 'nicht erlaubt', farbe: 'unbekannt'}, {text: stufenWort, farbe: 'unbekannt'}],
 		grund: o.erlaubt ? o.vermerk || null : `Mit diesem Ticket nicht erlaubt: ${o.vermerk}`,
 		knopf: o.erlaubt ? {text: 'Die nehme ich', zweit: false} : {text: 'Trotzdem nehmen (Ticket gilt nicht)', zweit: true},
 		ausstieg: o.erlaubt ? null : [`Aussteigen in ${o.ausstieg.name}`, ausstiegZeit(o)].filter(Boolean).join(', '),
@@ -600,7 +569,7 @@ export function alternativeZeilen(o, lage) {
 		// Die anderen Bahnhöfe, an denen man in denselben Zug umsteigen kann.
 		auch: (o.erlaubt ? o.auch ?? [] : []).map((x) => ({
 			id: x.id,
-			text: `Auch in ${x.ausstieg.name} möglich: ${[ausstiegZeit(x), `${x.pufferMin} min Puffer`].filter(Boolean).join(', ')}${x.stufe === 'sicher' ? '' : ` (${STUFE_PILLE[x.stufe] ?? x.stufe})`}`,
+			text: `Auch in ${x.ausstieg.name} möglich: ${[ausstiegZeit(x), `${x.pufferMin} min Puffer`].filter(Boolean).join(', ')}${x.stufe === 'sicher' ? '' : ` (${STUFE_WORT[x.stufe] ?? x.stufe})`}`,
 			knopf: `${ms(x.eigenAn) < ms(o.eigenAn) ? 'Schon' : 'Erst'} in ${x.ausstieg.name} umsteigen`,
 		})),
 	};
@@ -614,7 +583,7 @@ export function verbindungZeile(o, lage, {vorgeschlagen = false} = {}) {
 	const bald = Boolean(w?.nachVerpassenFrei);
 	const [erster, ...danach] = o.abschnitte;
 	const stufe = stufeVon(o), gleis = erster.halte?.[0]?.gleis;
-	const wort = o.erlaubt || bald ? STUFE_PILLE[stufe] ?? stufe : 'nicht erlaubt';
+	const wort = o.erlaubt || bald ? STUFE_WORT[stufe] ?? stufe : 'nicht erlaubt';
 	return {
 		hell: vorgeschlagen && !w?.ersetzt,
 		zeichen: o.erlaubt || bald ? ZEICHEN[stufe] ?? null : null,

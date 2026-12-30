@@ -60,7 +60,7 @@ function Ergebnis({v, reise, seite, halt, aendern, gewaehlt}) {
 			{aendern && <input type="hidden" name="aendern" value="1" />}
 			<div className="zeile">
 				<span><span className="gross">{uhr(erster.planAb)} – {uhr(planAnkunft(letzter))}</span></span>
-				{gewaehlt ? <span className="plakette live">gewählt</span> : <button className="klein">{aendern ? 'Nehmen' : 'Anhängen'}</button>}
+				{gewaehlt ? <strong>gewählt</strong> : <button className="klein">{aendern ? 'Nehmen' : 'Anhängen'}</button>}
 			</div>
 			<div>{fahrtenZeile(v.abschnitte)}{v.abschnitte.some((a) => a.fern) && <span className="leise"> · mit Fernzug</span>}</div>
 			<div className="leise">
