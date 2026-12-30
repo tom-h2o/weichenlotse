@@ -1,5 +1,6 @@
 // Bilder der erfundenen Reisen und die Prüfung, dass nichts über den Rand läuft. Braucht den Server aus server.mjs.
-// node test/schau/foto.mjs <ordner> [--dunkel] [--nur sicher,knapp|seiten] [--breite 320] [--schrift 53] [--nur-pruefen] [--schirm] [--fein]
+// node test/schau/foto.mjs <ordner> [--dunkel] [--nur sicher,knapp] [--breite 320] [--schrift 53] [--nur-pruefen] [--schirm] [--fein]
+// --nur: Namen aus zustaende.js, gefahrene.js und unten, oder die Gruppen zustaende, gefahren, start, szenen, seiten.
 // --schirm: nur, was ohne Scrollen zu sehen ist; --fein: doppelte Auflösung, für Bilder, die jemand ansieht.
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync} from 'node:fs';
@@ -13,30 +14,53 @@ const {values: w, positionals: [ordner]} = parseArgs({allowPositionals: true, op
 if (!ordner) { console.error('Zielordner fehlt'); process.exit(2); }
 mkdirSync(ordner, {recursive: true});
 const {chromium} = createRequire(import.meta.url)('playwright');
+const {GEFAHRENE} = await import('../gefahrene.js');
 const ids = JSON.parse(readFileSync(w.server ?? process.env.SCHAU_LOG, 'utf8').match(/BEREIT (.*)/)[1]);
 const reise = (name, rest = '') => `/reise/${ids[name]}${rest}`;
 const SEITEN = {
-	start: '/', neu: '/neu', einstellungen: '/zugang', kurzbefehl: '/kurzbefehl', 'so-gehts': '/so-gehts', status: '/status', admin: '/admin',
+	neu: '/neu', einstellungen: '/zugang', kurzbefehl: '/kurzbefehl', 'so-gehts': '/so-gehts', status: '/status', admin: '/admin',
 	ticket: reise('knapp', '/ticket'), anhaengen: reise('knapp', '/anhaengen?seite=danach'), halt: reise('knapp', '/halt/0/1'),
 	woanders: reise('knapp', '/woanders'), verlauf: reise('knapp', '/rueckblick'),
 };
-const alle = w.nur === 'seiten' ? SEITEN : Object.fromEntries(Object.keys(ids).map((n) => [n, reise(n)]));
-const nur = w.nur && w.nur !== 'seiten' ? w.nur.split(',') : null;
-const auftraege = Object.entries({...alle, ...(nur ? SEITEN : {})}).filter(([n]) => !nur || nur.includes(n));
+// Auf jeder Startseite stehen nur diese Reisen. Der Server weist sie zu, darum entstehen diese Bilder zuletzt und einzeln.
+const START = {
+	start: ['knapp', 'gleich', 'vor_beobachtung', 'vor_beobachtung_problem', 'entwurf', 'riss_gewechselt', 'gehalten_spaet', 'angenommen', 'ohne_ankunft'],
+	start_riss: ['nicht_erreichbar', 'vorher', 'ausfall_start'], start_lang: ['spaeterer_riss', 'halt_fehlt', 'drei_umstiege'],
+	start_warten: ['abfahrt', 'wartet', 'rueckfrage'], start_alt: ['alter_stand', 'keine_weiterfahrt'], start_leer: [],
+};
+const gefahren = GEFAHRENE.map((g) => g.name);
+const pfade = (namen, rest) => Object.fromEntries(namen.map((n) => [n, reise(n, rest)]));
+const GRUPPEN = {
+	zustaende: pfade(Object.keys(ids).filter((n) => !gefahren.includes(n) && n !== 'entwurf')), gefahren: pfade(gefahren, '/rueckblick'), seiten: SEITEN,
+	start: Object.fromEntries(Object.keys(START).map((n) => [n, '/'])),
+	// Das Endbild jeder Szene von „So funktioniert’s“, wie bei „Bewegung reduzieren“.
+	szenen: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`szene${n}`, '/so-gehts'])),
+};
+const ALLE = Object.assign({}, ...Object.values(GRUPPEN));
+const gewollt = (w.nur ?? Object.keys(GRUPPEN).join()).split(',').flatMap((n) => (n in GRUPPEN ? Object.keys(GRUPPEN[n]) : [n]));
+const unbekannt = gewollt.filter((n) => !ALLE[n]);
+if (unbekannt.length) { console.error(`Unbekannt: ${unbekannt.join(', ')}`); process.exit(2); }
+const [startseiten, auftraege] = [true, false].map((s) => gewollt.filter((n) => (n in START) === s).map((n) => [n, ALLE[n]]));
 const breite = Number(w.breite ?? 390);
 
 const browser = await chromium.launch();
 const kontext = await browser.newContext({viewport: {width: breite, height: 844}, deviceScaleFactor: w.fein ? 2 : 1, isMobile: true, hasTouch: true,
 	colorScheme: w.dunkel ? 'dark' : 'light', locale: 'de-DE', timezoneId: 'Europe/Berlin'});
 const fehler = [];
+const SERVER = `http://localhost:${process.env.PORT ?? 3100}`;
 async function aufnehmen([name, pfad]) {
 	const seite = await kontext.newPage();
+	const szene = Number(name.match(/^szene(\d)$/)?.[1] ?? 0);
+	if (szene) await seite.emulateMedia({reducedMotion: 'reduce'});
 	seite.on('pageerror', (e) => fehler.push(`${name}: Fehler im Browser: ${e.message.split('\n')[0]}`));
-	const antwort = await seite.goto(`http://localhost:${process.env.PORT ?? 3100}${pfad}`, {waitUntil: 'load', timeout: 60000});
+	const antwort = await seite.goto(`${SERVER}${pfad}`, {waitUntil: 'load', timeout: 60000});
 	if (!antwort.ok()) fehler.push(`${name}: Antwort ${antwort.status()}`);
+	// Der Ladebildschirm steht, bis die Seite fertig gerechnet ist.
+	await seite.waitForFunction(() => !document.querySelector('.laden'), null, {timeout: 20000});
 	await seite.evaluate(() => document.fonts.ready);
 	await seite.addStyleTag({content: `nextjs-portal{display:none!important}${w.schrift ? `html{font-size:${w.schrift}px!important}` : ''}
 		${w.schirm ? '' : 'html,body{height:auto!important;overflow:visible!important}body{position:relative}.leiste{position:absolute!important}.schale{position:static!important;height:auto!important;overflow:visible!important}'}`});
+	for (let i = 1; i < szene; i++) await seite.locator('.sg-zone.rechts').dispatchEvent('click');
 	await seite.waitForTimeout(150);
 	const zuBreit = await seite.evaluate(() => {
 		const rand = document.documentElement.clientWidth;
@@ -55,7 +79,13 @@ async function aufnehmen([name, pfad]) {
 	}
 	await seite.close();
 }
-await Promise.all(Array.from({length: 4}, async () => { while (auftraege.length) { const a = auftraege.shift(); await aufnehmen(a).catch((e) => fehler.push(`${a[0]}: ${e.message.split('\n')[0]}`)); } }));
+const sicher = (a) => aufnehmen(a).catch((e) => fehler.push(`${a[0]}: ${e.message.split('\n')[0]}`));
+await Promise.all(Array.from({length: 4}, async () => { while (auftraege.length) await sicher(auftraege.shift()); }));
+for (const a of startseiten) {
+	await fetch(`${SERVER}/__schau/start?namen=${START[a[0]].join()}`);
+	await sicher(a);
+}
+if (startseiten.length) await fetch(`${SERVER}/__schau/start`);
 await browser.close();
 for (const f of fehler) console.log(f);
 console.log(fehler.length ? `${fehler.length} Befunde` : 'ohne Befund');

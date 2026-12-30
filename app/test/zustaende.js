@@ -4,11 +4,11 @@ import {z, H, halt, leg, reise as reiseS, laeufe as laeufeS, suchen as suchenS, 
 import {berechne, uebernehmen, gebuchtLage} from '../lib/lage.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
 
-const S = {A: 'Köln Hbf', B: 'Frankfurt(Main) Flughafen Fernbf', C: 'Stuttgart Hbf', E: 'Tübingen Hbf', P: 'Plochingen', R: 'Reutlingen Hbf', K: 'Arnulf-Klett-Platz', M: 'Charlottenplatz', L: 'Schubartstr.'};
-const N = {A: 'Göttingen', B: 'Hannover Hbf', M: 'Wolfsburg Hbf', C: 'Berlin Hbf'};
+export const S = {A: 'Köln Hbf', B: 'Frankfurt(Main) Flughafen Fernbf', C: 'Stuttgart Hbf', E: 'Tübingen Hbf', P: 'Plochingen', R: 'Reutlingen Hbf', K: 'Arnulf-Klett-Platz', M: 'Charlottenplatz', L: 'Schubartstr.'};
+export const N = {A: 'Göttingen', B: 'Hannover Hbf', M: 'Wolfsburg Hbf', C: 'Berlin Hbf'};
 const ZUBRINGER = {Z: 'Bad Cannstatt', A: 'Stuttgart Hbf', C: 'München Hbf'};
-const DREI = {A: 'Kiel Hbf', B: 'Hamburg Hbf', K: 'Hamburg-Altona', C: 'Berlin Hbf', D: 'Leipzig Hbf', E: 'Halle(Saale)Hbf'};
-const benennen = (wert, namen) => JSON.parse(JSON.stringify(wert).replace(/Bahnhof ([A-Z])\b/g, (_, k) => namen[k]));
+export const DREI = {A: 'Kiel Hbf', B: 'Hamburg Hbf', K: 'Hamburg-Altona', C: 'Berlin Hbf', D: 'Leipzig Hbf', E: 'Halle(Saale)Hbf'};
+export const benennen = (wert, namen) => JSON.parse(JSON.stringify(wert).replace(/Bahnhof ([A-Z])\b/g, (_, k) => namen[k]));
 
 // Jeder Zug hat an jedem Bahnhof ein festes Gleis; Haltestellen (K, L, M am Bus) haben keins.
 const gleis = (zug, id) => zug.startsWith('Bus') ? null : zug === 'ICE 1' && id.endsWith(':B') ? 'Fern 7'
@@ -16,27 +16,27 @@ const gleis = (zug, id) => zug.startsWith('Bus') ? null : zug === 'ICE 1' && id.
 const mitGleisen = (laeufe, abschnitte) => laeufe.map((l, i) => l && {...l, halte: l.halte.map((h) => ({...h, gleis: gleis(abschnitte[i].zug, h.id)}))});
 // Gefundene Verbindungen kennen wie echte ihre Halte, mit Echtzeit; durch: Zwischenhalte [Buchstabe, Minute].
 const suchHalt = (id, name, an, ab, zug) => ({id, name, planAn: an, an, planAb: ab, ab, gleis: gleis(zug, id), ausfall: false, echtzeit: true});
-const fahrt = (zug, id, fern, von, ab, nach, an, durch = []) => {
+export const fahrt = (zug, id, fern, von, ab, nach, an, durch = []) => {
 	const a = leg(zug, id, fern, von, ab, nach, an);
 	return {...a, echtzeit: true, richtung: H(nach).name, halte: [suchHalt(a.vonId, a.von, null, a.planAb, zug),
 		...durch.map(([k, m]) => suchHalt(H(k).id, H(k).name, z(m), z(m + 1), zug)), suchHalt(a.nachId, a.nach, a.planAn, null, zug)]};
 };
-const suche = (k, minute, ...verbindungen) => ({halt: H(k), zeit: z(minute), verbindungen: verbindungen.map((v) => ({abschnitte: [].concat(v)}))});
+export const suche = (k, minute, ...verbindungen) => ({halt: H(k), zeit: z(minute), verbindungen: verbindungen.map((v) => ({abschnitte: [].concat(v)}))});
 
 // ---------- S: ICE 1 Köln – Stuttgart, RE 2 Stuttgart – Tübingen ----------
 
 const RE2 = fahrt('RE 2', 't2', false, 'C', 135, 'E', 180, [['P', 148], ['R', 168]]);
-const RE4 = fahrt('RE 4', 't4', false, 'C', 165, 'E', 210, [['P', 178], ['R', 198]]);
-const RE6 = fahrt('RE 6', 't6', false, 'C', 195, 'E', 240, [['P', 208], ['R', 228]]);
-const ICE9 = fahrt('ICE 9', 't9', true, 'B', 75, 'E', 150);
+export const RE4 = fahrt('RE 4', 't4', false, 'C', 165, 'E', 210, [['P', 178], ['R', 198]]);
+export const RE6 = fahrt('RE 6', 't6', false, 'C', 195, 'E', 240, [['P', 208], ['R', 228]]);
+export const ICE9 = fahrt('ICE 9', 't9', true, 'B', 75, 'E', 150);
 const sucheS = [suche('B', 30, ICE9), suche('C', 30, RE2, RE4, RE6)];
 // Fahrten mit Zwischenhalten, damit es etwas aufzuklappen gibt.
-const lauf = (zug, halte, versp = 0) => ({halte: halte.map(([k, m]) => halt(k, m, versp)), ausfall: false, echtzeit: true});
+export const lauf = (zug, halte, versp = 0) => ({halte: halte.map(([k, m]) => halt(k, m, versp)), ausfall: false, echtzeit: true});
 // Die Richtung steht wie im geteilten Text am Abschnitt der Reise: Der ICE 1 ab Köln fährt weiter bis München.
 const mitRichtung = (abschnitte) => abschnitte.map((a) => ({...a, richtung: a.zug === 'ICE 1' && a.von.id === H('A').id ? 'München Hbf' : a.nach.name}));
-const laeufeVon = (versp) => [laeufeS(versp)[0], lauf('RE 2', [['C', 133], ['P', 146], ['R', 166], ['E', 180]])];
+export const laeufeVon = (versp) => [laeufeS(versp)[0], lauf('RE 2', [['C', 133], ['P', 146], ['R', 166], ['E', 180]])];
 const vollstaendig = (r, ziel) => ({...r, abschnitte: mitRichtung(r.abschnitte), start: r.startHalt.name, ziel, abfahrt: r.abschnitte[0].planAb, planUrsprung: mitRichtung(r.planUrsprung ?? r.abschnitte)});
-const grundS = (mehr = {}, art = 'sparpreis') => ({...vollstaendig(reiseS(true, art), 'Bahnhof E'), ...mehr});
+export const grundS = (mehr = {}, art = 'sparpreis') => ({...vollstaendig(reiseS(true, art), 'Bahnhof E'), ...mehr});
 
 // ---------- N: RE 5 Göttingen – Hannover, ICE 1 Hannover – Berlin ----------
 
@@ -44,13 +44,13 @@ const RE5 = {zug: 'RE 5', fern: false, aufTicket: true, tripId: 'r5', von: H('A'
 const ICE1 = {zug: 'ICE 1', fern: true, aufTicket: true, tripId: 'i1', von: H('B'), nach: H('C'), planAb: z(100), planAn: z(180)};
 const grundN = (mehr = {}) => ({start: 'Bahnhof A', ziel: 'Bahnhof C', abfahrt: z(40), ankunft: z(180), abschnitte: mitRichtung([RE5, ICE1]), planUrsprung: mitRichtung([RE5, ICE1]),
 	startHalt: H('A'), zielHalt: H('C'), ticket: {art: 'sparpreis', start: null, ziel: null, planAn: z(180)}, zustand: {}, ...mehr});
-const laeufeN = (versp = 0, ausfall = false) => [
+export const laeufeN = (versp = 0, ausfall = false) => [
 	{...lauf('RE 5', [['A', 38], ['B', 90]]), halte: [halt('A', 38), halt('B', 90, versp)], ausfall},
 	lauf('ICE 1', [['B', 98], ['M', 140], ['C', 180]]),
 ];
-const ueberRE7 = [fahrt('RE 7', 'r7', false, 'A', 35, 'B', 85), fahrt('ICE 1', 'i1', true, 'B', 100, 'C', 180, [['M', 142]])];
+export const ueberRE7 = [fahrt('RE 7', 'r7', false, 'A', 35, 'B', 85), fahrt('ICE 1', 'i1', true, 'B', 100, 'C', 180, [['M', 142]])];
 const nurRE9 = fahrt('RE 9', 'r9', false, 'A', 45, 'C', 260);
-const ICE3 = fahrt('ICE 3', 'i3', true, 'B', 160, 'C', 240);
+export const ICE3 = fahrt('ICE 3', 'i3', true, 'B', 160, 'C', 240);
 const RE8 = fahrt('RE 8', 'r8', false, 'B', 120, 'C', 290);
 
 // ---------- Drei Umstiege ----------
@@ -59,20 +59,20 @@ const ABSCHNITTE_DREI = [['RE 10', false, 'A', 0, 'B', 60], ['ICE 5', true, 'B',
 	.map(([zug, fern, von, ab, nach, an], i) => ({zug, fern, aufTicket: true, tripId: `v${i}`, von: H(von), nach: H(nach), planAb: z(ab), planAn: z(an)}));
 const grundDrei = () => ({start: 'Bahnhof A', ziel: 'Bahnhof E', abfahrt: z(0), ankunft: z(350), abschnitte: mitRichtung(ABSCHNITTE_DREI), planUrsprung: mitRichtung(ABSCHNITTE_DREI),
 	startHalt: H('A'), zielHalt: H('E'), ticket: {art: 'sparpreis', start: null, ziel: null, planAn: z(350)}, zustand: {}});
-const laeufeDrei = (ice7 = 0) => [[['A', -2], ['B', 60]], [['B', 78], ['C', 200]], [['C', 213], ['D', 300]], [['D', 310], ['E', 350]]]
+export const laeufeDrei = (ice7 = 0) => [[['A', -2], ['B', 60]], [['B', 78], ['C', 200]], [['C', 213], ['D', 300]], [['D', 310], ['E', 350]]]
 	.map((h, i) => lauf(ABSCHNITTE_DREI[i].zug, h, i === 2 ? ice7 : 0));
 
 // In Hamburg angekommen, 3 min zum ICE 5, und der kommt in Berlin so spät an, dass auch dort 3 min bleiben.
 const laeufeZwei = [lauf('RE 10', [['A', -2], ['B', 60]], 17), {...lauf('ICE 5', []), halte: [halt('B', 78), halt('C', 200, 12)]}, ...laeufeDrei().slice(2)];
 // Nach der Ankunft in Hamburg steht man in Altona: Der RE 77 fährt dort ab, einen Umstieg dorthin gibt es nicht.
 const RE77 = {zug: 'RE 77', fern: false, aufTicket: false, gewaehlt: true, korrektur: true, tripId: 'v77', von: H('K'), nach: H('C'), planAb: z(100), planAn: z(205), richtung: 'Bahnhof C'};
-const abAltona = () => ({...grundDrei(), abschnitte: [grundDrei().abschnitte[0], RE77, ...grundDrei().abschnitte.slice(2)]});
+export const abAltona = () => ({...grundDrei(), abschnitte: [grundDrei().abschnitte[0], RE77, ...grundDrei().abschnitte.slice(2)]});
 
 // ---------- Zusammensetzen ----------
 
-const um = (minute) => Date.parse(z(minute));
+export const um = (minute) => Date.parse(z(minute));
 
-function rechnen(namen, {reise, laeufe, suchen = [], minute = 30, ohneGleise = false}) {
+export function rechnen(namen, {reise, laeufe, suchen = [], minute = 30, ohneGleise = false}) {
 	const r = benennen(reise, namen);
 	return {reise: r, jetzt: um(minute), lage: berechne({reise: r, laeufe: benennen(ohneGleise ? laeufe : mitGleisen(laeufe, reise.abschnitte), namen),
 		suchen: benennen(suchen, namen), bahn: {}, verlauf: [], jetzt: um(minute)})};
@@ -80,21 +80,21 @@ function rechnen(namen, {reise, laeufe, suchen = [], minute = 30, ohneGleise = f
 
 // Wie „Die nehme ich“: Der Rest des Plans wird ersetzt, danach rechnet die App mit den neuen Zügen und verfolgt die
 // gebuchten weiter. zuege: die gewählte Verbindung; laeufe: die Läufe des neuen Plans.
-const mitGebuchter = (namen, neu, gebuchte) => {
+export const mitGebuchter = (namen, neu, gebuchte) => {
 	neu.lage.gebucht = gebuchtLage(neu.reise, benennen(mitGleisen(gebuchte, neu.reise.planUrsprung), namen), neu.lage.plan, neu.jetzt);
 	return neu;
 };
-function waehlen(namen, vorher, zuege, {laeufe, gebuchte, suchen = [], minute = 30}) {
+export function waehlen(namen, vorher, zuege, {laeufe, gebuchte, suchen = [], minute = 30}) {
 	const option = [...vorher.lage.alternativen, ...vorher.lage.weitere].find((o) => o.abschnitte.map((a) => a.zug).join() === zuege);
 	const reise = {...vorher.reise, abschnitte: uebernehmen(vorher.reise, vorher.lage, option)};
 	return mitGebuchter(namen, rechnen(namen, {reise, laeufe, suchen, minute}), gebuchte);
 }
 
-const s = (mehr) => rechnen(S, {reise: grundS(), suchen: sucheS, ...mehr});
-const n = (mehr) => rechnen(N, {reise: grundN(), ...mehr});
-const frageRE2 = frageSchluessel('RE 2', z(135));
+export const s = (mehr) => rechnen(S, {reise: grundS(), suchen: sucheS, ...mehr});
+export const n = (mehr) => rechnen(N, {reise: grundN(), ...mehr});
+export const frageRE2 = frageSchluessel('RE 2', z(135));
 
-const ausfallAnschluss = laeufeVon(0);
+export const ausfallAnschluss = laeufeVon(0);
 ausfallAnschluss[1] = {...ausfallAnschluss[1], ausfall: true};
 const haltFehlt = laeufeVon(0);
 haltFehlt[0] = {...haltFehlt[0], halte: haltFehlt[0].halte.map((h, i) => i === 2 ? {...h, ausfall: true, fehlt: true} : h)};
@@ -102,7 +102,7 @@ const flexBus = reiseBus();
 // Der Fußweg am Ende gehört zur geplanten Ankunft.
 const FUSS_AM_ENDE = 9;
 const mitFussDanach = flexBus.abschnitte.map((a, i) => i === 1 ? {...a, fussDanachMin: FUSS_AM_ENDE} : a);
-const RE4_LAUF = lauf('RE 4', [['C', 163], ['P', 176], ['R', 196], ['E', 210]]);
+export const RE4_LAUF = lauf('RE 4', [['C', 163], ['P', 176], ['R', 196], ['E', 210]]);
 const gerissen = s({laeufe: laeufeVon(23)});
 
 // Vor der Beobachtung kennt die App nur den Plan, mit den Gleisen aus dem geteilten Text.

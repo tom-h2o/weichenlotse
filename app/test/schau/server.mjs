@@ -45,25 +45,52 @@ globalThis.fetch = async (adresse, optionen) => {
 
 // ---------- Die Reisen, verschoben auf die aktuelle Minute ----------
 
-const {ZUSTAENDE, verschieben} = await import('../zustaende.js');
+const {ZUSTAENDE, zustand, verschieben} = await import('../zustaende.js');
+const {GEFAHRENE} = await import('../gefahrene.js');
 const s = await import('../../lib/speicher.js');
 const leise = console.log;
 console.log = () => {};
 const start = Math.floor(Date.now() / MIN) * MIN;
 const ids = {};
+const sql = (text, werte) => globalThis.__pglite.query(text, werte);
 await s.erklaerungMerken('dev-1');
-for (const [i, {name, reise: roh, lage: rohLage, jetzt}] of ZUSTAENDE.entries()) {
-	// Jede Reise bekommt eigene Bahnhöfe und Fahrten: Dieselbe Nummer hat in jedem Zustand eine andere Verspätung.
-	const eigen = (wert) => wert && JSON.parse(JSON.stringify(verschieben(wert, start - jetzt)).replaceAll('x_de:01:', `x_de:${i + 10}:`).replace(/"tripId":"/g, `$&${name}~`));
-	const {start: von, ziel, abfahrt, ankunft, zustand, status, ...daten} = eigen(roh);
+// Jede Reise bekommt eigene Bahnhöfe und Fahrten: Dieselbe Nummer hat in jedem Zustand eine andere Verspätung.
+const eigen = (name, ms) => (wert) => wert && JSON.parse(JSON.stringify(verschieben(wert, ms)).replaceAll('x_de:01:', `x_de:${name}:`).replace(/"tripId":"/g, `$&${name}~`));
+async function anlegen(name, roh, status) {
+	const {start: von, ziel, abfahrt, ankunft, zustand: z, status: _, ...daten} = roh;
 	const id = ids[name] = await s.reiseAnlegen({person: 'dev-1', gelesenVon: 'parser', rohText: '', start: von, ziel, abfahrt, ankunft, daten});
-	await s.reiseAendern(id, {status: 'bereit', zustand});
-	const lage = eigen(rohLage);
+	if (status !== 'entwurf') await s.reiseAendern(id, {status, zustand: z});
+	return id;
+}
+// Neben den Zuständen: noch ohne Ticket; die Beobachtung hat begonnen, die erste Runde kommt gleich; ein alter Stand.
+const WEITERE = [
+	{...zustand('vor_beobachtung'), name: 'entwurf', status: 'entwurf'},
+	{...zustand('abfahrt'), name: 'gleich', lage: null},
+	{...zustand('knapp'), name: 'alter_stand', alt: 12},
+];
+for (const {name, reise, lage: rohLage, jetzt, status = 'bereit', alt} of [...ZUSTAENDE, ...WEITERE]) {
+	const mein = eigen(name, start - jetzt);
+	const id = await anlegen(name, mein(reise), status);
+	const lage = mein(rohLage);
 	if (!lage) continue;
 	merken(lage);
 	await s.lageSpeichern(id, 0, lage, null);
 	// Eine Stunde voraus: Die Seite hält die Lage für frisch und rechnet keine neue.
-	await globalThis.__pglite.query('update lagen set zeit = $2 where reise = $1', [id, new Date(start + 60 * MIN).toISOString()]);
+	await sql('update lagen set zeit = $2 where reise = $1', [id, new Date(start + (alt ? -alt : 60) * MIN).toISOString()]);
+}
+// Gefahrene Reisen: am letzten Abend angekommen, mit allen Runden für die Kurve und dem Protokoll.
+const TAG = 24 * 60 * MIN;
+for (const {name, reise, protokoll, runden, jetzt} of GEFAHRENE) {
+	const mein = eigen(name, -Math.ceil((jetzt - start) / TAG + .3) * TAG);
+	const id = await anlegen(name, mein(reise), 'beendet');
+	for (const lage of runden.map(mein)) {
+		await s.lageSpeichern(id, 0, lage, null);
+		await sql('update lagen set zeit = $2 where id = (select max(id) from lagen where reise = $1)', [id, lage.zeit]);
+	}
+	for (const {zeit, art, daten} of mein(protokoll)) {
+		await s.vermerken(id, art, daten);
+		await sql('update protokoll set zeit = $2 where id = (select max(id) from protokoll where reise = $1)', [id, zeit]);
+	}
 }
 // Rechnet die App nach einem Tipp doch eine neue Lage, löst sie die vorbereitete ab. Sonst bliebe die mit der späteren
 // Uhrzeit stehen, und kein Knopf zeigte Wirkung.
@@ -77,4 +104,12 @@ const {default: next} = await import(createRequire(import.meta.url).resolve('nex
 const app = next({dev: true, dir: APP, port: PORT, hostname: 'localhost'});
 await app.prepare();
 const bedienen = app.getRequestHandler();
-createServer((q, r) => bedienen(q, r)).listen(PORT, () => console.log('BEREIT', JSON.stringify(ids)));
+// /__schau/start?namen=a,b: Auf der Startseite stehen nur diese Reisen, die übrigen gehören so lange jemand anderem. Die
+// App zeigt höchstens 30. Ohne namen gehören alle wieder der Testperson, mit leeren namen keine.
+async function besitz(q, r) {
+	const namen = new URL(q.url, 'http://localhost').searchParams.get('namen');
+	const dabei = namen == null ? Object.values(ids) : namen.split(',').filter(Boolean).map((n) => ids[n]);
+	await sql(`update reisen set person = case when id = any($1) then 'dev-1' else 'dev-2' end`, [dabei]);
+	r.end('ok');
+}
+createServer((q, r) => (q.url.startsWith('/__schau/start') ? besitz(q, r) : bedienen(q, r))).listen(PORT, () => console.log('BEREIT', JSON.stringify(ids)));
