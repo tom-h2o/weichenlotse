@@ -39,6 +39,7 @@ Neu ist die Reise ein Gleis. Es läuft gerade, solange du nach Plan fährst. Ums
 2. **Immer nur eine Lampe** leuchtet, und das Wort steht direkt daneben.
 3. **Ein Spurwechsel bedeutet nur eines:** Hier weichst du vom gebuchten Plan ab. Geplante Umstiege wechseln die Spur nicht.
 4. Die zweite Fassung der Entwürfe wird ausgearbeitet.
+5. Dieser Entwurf ist freigegeben (30.12.2026), mit einem Zwischenstopp nach der Reiseseite.
 
 ## Ansätze
 
@@ -312,6 +313,7 @@ Muss aussehen wie die App (Entwurf vom 23.12.). Geschichte, Daten, Texte, Steuer
 
 1. **Kleid:** Farben, Schrift, Knöpfe, Zeilen, Leisten, Formulare auf allen Seiten.
 2. **Reiseseite:** Ampel, Strecke, Umstieg, Weiche, Alternativen.
+   **Danach Zwischenstopp:** Thomas bekommt Bilder aller Zustände, vor allem vom gerissenen Anschluss (auch „Danach gebucht“ und „besser schon vorher anders fahren“, die es noch in keinem Bild gibt). Erst wenn ihm das gefällt, geht es weiter.
 3. **Startseite.**
 4. **Rückblick.**
 5. **„So funktioniert’s“.**
@@ -328,7 +330,7 @@ Alles entsteht auf einem Zweig und geht zusammen live. Sonst sähe die App zwisc
 
 ## Beim Ausarbeiten festgelegt
 
-Das steht nicht in den Bildern oder weicht von ihnen ab und ist nicht mit Thomas besprochen. Er kann jeden Punkt ändern.
+Das steht nicht in den Bildern oder weicht von ihnen ab. Thomas hat es mit dem Entwurf freigegeben und kann jeden Punkt beim Zwischenstopp noch ändern.
 
 1. Reißt der Plan nur voraussichtlich, liegt die Weiche schon, wie im Bild „Anschluss reißt“. Die gebuchten Züge danach stehen in „Danach gebucht“.
 2. Der rote Prellbock steht nur, wenn die gebuchte Fahrt nicht mehr geht. Nach einer freiwilligen Wahl läuft das alte Gleis blass aus.
