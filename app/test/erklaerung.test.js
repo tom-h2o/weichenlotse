@@ -151,7 +151,7 @@ test('Rückblick: gebuchte Fahrt bricht in Ulm, weiter RE 4 16:10→17:24, tats�
 	]);
 	assert.equal(g.zuege[0].gewechselt, 'hier bist du gewechselt: IC 2263 ab Stuttgart Hbf');
 	assert.equal(g.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 12 min geplant · −5 min tatsächlich');
-	assert.deepEqual(g.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:10 → Friedrichshafen Stadt 17:24']);
+	assert.deepEqual(g.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:10 – Friedrichshafen Stadt 17:24']);
 	assert.deepEqual(g.ergebnis.zeilen.map((z) => z.text), [
 		'Mit der gebuchten Fahrt: 17:24 (+60 min)', 'Tatsächlich angekommen: 16:24 (±0 min)', 'Durch das Umplanen 60 min früher',
 	]);

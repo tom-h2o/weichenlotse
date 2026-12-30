@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {nachAusstieg} from '../lib/lage.js';
+import {rueckblick} from '../lib/gefahren.js';
 import {startseite} from '../lib/start.js';
 import {strecke} from '../lib/strecke.js';
 import {uhr} from '../lib/zeit.js';
@@ -57,6 +58,14 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const daheim = startseite([reise], {[name]: {zeit: l.zeit, lage: roh}}, Date.parse(l.zeit));
 		assert.equal(daheim.laufend.length, 1, name);
 		assert.doesNotMatch(JSON.stringify(daheim), /undefined|NaN|geplatzt|Invalid/, name);
+		// Der Rückblick, ohne und mit Ankunft.
+		for (const ankunft of [null, letzter.an ?? letzter.planAn]) {
+			const r = rueckblick({reise: {...reise, status: 'beendet', zustand: {ankunft}}, protokoll: [], letzteLage: roh});
+			assert.equal(r.zeilen.length > 0, Boolean(ankunft), name);
+			assert.ok(r.satz, name);
+			const eigene = r.zeilen.map(({p, ...eigen}) => eigen);
+			assert.doesNotMatch(JSON.stringify([r.satz, r.ankunft, r.gebuchtWort, eigene]), /undefined|NaN|geplatzt|Invalid/, name);
+		}
 		// Zwischenhalte: alte Halte kennen weder Quelle noch Richtung.
 		for (const p of l.plan) {
 			const halte = p.halte ?? [];

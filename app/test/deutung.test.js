@@ -1059,8 +1059,8 @@ const reiseOhneWechsel = (mehr = {}) => ({abschnitte: plan105, planUrsprung: pla
 test('gebuchtAnsicht: pünktlich ohne Wechsel – Züge, Umstieg, „hat gehalten“, kein Vergleich, kein Weiterkommen', () => {
 	const a = gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: []});
 	assert.deepEqual(a.zuege.map(({zug, strecke, geplant, tatsaechlich, bruch, gewechselt}) => ({zug, strecke, geplant, tatsaechlich, bruch, gewechselt})), [
-		{zug: 'ICE 105', strecke: 'Stuttgart Hbf → Ulm Hbf', geplant: '14:02 – 14:58', tatsaechlich: '14:02 – 14:58', bruch: null, gewechselt: null},
-		{zug: 'RE 4', strecke: 'Ulm Hbf → Friedrichshafen Stadt', geplant: '15:04 – 16:18', tatsaechlich: '15:04 – 16:18', bruch: null, gewechselt: null},
+		{zug: 'ICE 105', strecke: 'Stuttgart Hbf – Ulm Hbf', geplant: '14:02 – 14:58', tatsaechlich: '14:02 – 14:58', bruch: null, gewechselt: null},
+		{zug: 'RE 4', strecke: 'Ulm Hbf – Friedrichshafen Stadt', geplant: '15:04 – 16:18', tatsaechlich: '15:04 – 16:18', bruch: null, gewechselt: null},
 	]);
 	assert.equal(a.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 6 min geplant · 6 min tatsächlich');
 	assert.equal(a.zuege[1].umstieg, null);
@@ -1083,7 +1083,7 @@ test('gebuchtAnsicht: Beispiel aus dem Entwurf – Bruch, Weiterkommen, Wechsel,
 	]);
 	assert.equal(a.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 6 min geplant · −3 min tatsächlich');
 	assert.equal(a.weiter.titel, 'So wärst du weitergekommen');
-	assert.deepEqual(a.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:04 → Friedrichshafen Stadt 17:19']);
+	assert.deepEqual(a.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:04 – Friedrichshafen Stadt 17:19']);
 	assert.deepEqual(texte(a), ['Mit der gebuchten Fahrt: 17:19 (+61 min)', 'Tatsächlich angekommen: 16:40 (+22 min)', 'Durch das Umplanen 39 min früher']);
 	assert.equal(a.hinweis, null);
 });
@@ -1237,7 +1237,7 @@ test('gebuchtAnsicht: derselbe Zug wie im gefahrenen Plan hat dieselben Zeiten u
 	});
 	const gefahren = {...RE4B, ab: L(16, 9), an: sek(L(17, 18), 50), quelleAb: 'db', quelleAn: 'transitous', gefunden: true};
 	const a = gebuchtAnsicht({eintrag: e, reise: reiseBeispiel({abschnitte: [plan105[0], RE4B]}), ankunft: gefahren.an, protokoll: [], letzteLage: {plan: [gefahren]}});
-	assert.equal(a.weiter.zeilen[0].strecke, 'Ulm Hbf → Friedrichshafen Stadt');
+	assert.equal(a.weiter.zeilen[0].strecke, 'Ulm Hbf – Friedrichshafen Stadt');
 	assert.equal(a.weiter.zeilen[0].tatsaechlich, '16:09 – 17:18');
 	assert.deepEqual(texte(a), ['Mit der gebuchten Fahrt: 17:18 (+60 min)', 'Tatsächlich angekommen: 17:18 (+60 min)', 'Gleich schnell wie die gebuchte Fahrt']);
 	assert.equal(a.zuege[0].umstieg.tatsaechlich, '0 min');
@@ -1247,7 +1247,7 @@ test('gebuchtAnsicht: derselbe Zug wie im gefahrenen Plan hat dieselben Zeiten u
 test('gebuchtAnsicht: ein anderer Weg weiter bekommt die Namen des Plans', () => {
 	const w = weiterRE4();
 	const a = gebuchtAnsicht({eintrag: beispiel({weiter: {...w, abschnitte: [{...w.abschnitte[0], von: {id: 'de-DELFI_de:08421:1008', name: 'Hauptbahnhof'}}]}}), reise: reiseBeispiel(), ankunft: L(16, 40), protokoll: []});
-	assert.equal(a.weiter.zeilen[0].strecke, 'Ulm Hbf → Friedrichshafen Stadt');
+	assert.equal(a.weiter.zeilen[0].strecke, 'Ulm Hbf – Friedrichshafen Stadt');
 });
 
 // ---------- Stellwerk: Gleis, Umstieg, Ausweg ----------

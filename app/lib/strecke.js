@@ -9,11 +9,11 @@ import {fortschritt} from './halt.js';
 import {spuren, umstiegBild, stufeVon, weiterStelle, planAnzeige, auswege, stelleLeer, verbindungZeile, alternativeZeilen, sonstZeile, sonstZiel, ankunftZeilen, laufwegText} from './deutung.js';
 
 // Der Link zum Halt-Blatt: Zug i, Halt j. Kennt die App den Laufweg nicht, gibt es das Blatt nicht.
-const ersterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: 0} : null;
-const letzterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: p.halte.length - 1} : null;
+export const ersterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: 0} : null;
+export const letzterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: p.halte.length - 1} : null;
 
 // Der Fußweg am Ende, mit der Haltestelle, wenn die Reise an einem anderen Ort endet.
-const fussAmEnde = (letzter, ort) => (letzter.nach?.name === ort ? dannFuss(letzter).replace(/^, /, '') : bisHalt(letzter).trim()) || null;
+export const fussAmEnde = (letzter, ort) => (letzter.nach?.name === ort ? dannFuss(letzter).replace(/^, /, '') : bisHalt(letzter).trim()) || null;
 
 // Eine Verbindung mit allem, was ihre Zeile zeigt und was beim Aufklappen erscheint.
 export const verbindung = (o, lage, vorgeschlagen = false) => ({o, zeile: verbindungZeile(o, lage, {vorgeschlagen}), einzelheiten: alternativeZeilen(o, lage)});
@@ -28,7 +28,7 @@ function tafel(p, gleis) {
 }
 
 // Beide Seiten eines Umstiegs, erwartete Zeiten. schilder false: Kein Gleis ist bekannt, dann stehen nur die Zeiten da.
-function umstiegSeiten(dieser, naechster, i, an, ab, bild) {
+export function umstiegSeiten(dieser, naechster, i, an, ab, bild) {
 	const gleisAn = dieser.gleisAn ?? null, gleisAb = naechster.gleisAb ?? null;
 	const ort = naechster.von.name === dieser.nach.name ? null : naechster.von.name;
 	return {

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {entschaedigung} from '../lib/entschaedigung.js';
+import {entschaedigung, entschaedigungZeile} from '../lib/entschaedigung.js';
 
 const z = (min) => new Date(Date.UTC(2026, 11, 19, 20, 0) + min * 60000).toISOString();
 const H = (name) => ({name, id: null});
@@ -75,4 +75,13 @@ test('Ticketziel nicht mehr auf dem Weg, Zug hält dort nicht', () => {
 test('Bestehender Fall ohne Hinweis', () => {
 	const plan = [zug('ICE 885', 'Hamburg Hbf', 'Köln Hbf', 0, 240, 0)];
 	assert.equal(entschaedigung({reise: reise(), plan, ankunft: z(240)}).ticket.hinweis, null);
+});
+
+test('entschaedigungZeile: offen nur mit Anspruch', () => {
+	const e = (mehr) => ({ticket: {prozent: 0, verspMin: 24}, dticket: [], nurDticket: false, ...mehr});
+	assert.deepEqual(entschaedigungZeile(e({ticket: {prozent: 25, verspMin: 63}})), {offen: true, wort: null});
+	assert.deepEqual(entschaedigungZeile(e({dticket: [{anspruch: true, verspMin: 70}]})), {offen: true, wort: null});
+	assert.deepEqual(entschaedigungZeile(e({})), {offen: false, wort: 'kein Anspruch'});
+	assert.deepEqual(entschaedigungZeile(e({ticket: {prozent: 0, verspMin: null}})), {offen: false, wort: null});
+	assert.deepEqual(entschaedigungZeile(e({ticket: {prozent: 0, verspMin: null}, nurDticket: true})), {offen: false, wort: 'kein Anspruch'});
 });

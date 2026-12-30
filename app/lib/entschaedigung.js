@@ -112,3 +112,10 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 		},
 	};
 }
+
+// Die Zeile „Entschädigung“ im Rückblick: offen, wenn es etwas zu holen gibt. Ist die Verspätung unbekannt, steht auch
+// kein „kein Anspruch“ da.
+export function entschaedigungZeile({ticket, dticket, nurDticket}) {
+	const offen = ticket.prozent > 0 || dticket.some((d) => d.anspruch);
+	return {offen, wort: offen || (ticket.verspMin == null && !nurDticket) ? null : 'kein Anspruch'};
+}

@@ -880,11 +880,11 @@ export const GEBUCHT_UNBESTIMMT = 'Wann du mit der gebuchten Fahrt angekommen w�
 export const GEBUCHT_ALT = 'Für diese Reise wurde die gebuchte Fahrt noch nicht mitverfolgt.';
 // Die kleinen Wörter des Abschnitts, für die Seite.
 export const GEBUCHT_WORTE = {geplant: 'geplant', tatsaechlich: 'tatsächlich', umstieg: 'Umstieg', lautFahrplan: 'laut Fahrplan', prognose: 'Prognose', angenommen: '(angenommen)'};
-const MIT_GEBUCHT = 'Mit der gebuchten Fahrt';
+export const MIT_GEBUCHT = 'Mit der gebuchten Fahrt';
 const LAUT_FAHRPLAN = GEBUCHT_WORTE.lautFahrplan;
 const PROGNOSE = GEBUCHT_WORTE.prognose;
 
-const minText = (m) => `${m < 0 ? '−' : ''}${Math.abs(m)} min`;
+export const minText = (m) => `${m < 0 ? '−' : ''}${Math.abs(m)} min`;
 const plusText = (m) => m > 0 ? `+${m} min` : m < 0 ? `−${-m} min` : '±0 min';
 const echteQuelle = (q) => Boolean(q) && q !== 'fahrplan';
 
@@ -893,7 +893,7 @@ const echteQuelle = (q) => Boolean(q) && q !== 'fahrplan';
 export const andereOptionen = (verfolgt) => (verfolgt ?? []).filter((e) => e.name !== 'bisheriger Plan');
 
 // War die vermerkte Ankunft nur angenommen (Rückfrage ohne Antwort)?
-const ankunftAngenommen = (protokoll) => Boolean((protokoll ?? []).find((p) => p.art === 'angekommen')?.daten?.angenommen);
+export const ankunftAngenommen = (protokoll) => Boolean((protokoll ?? []).find((p) => p.art === 'angekommen')?.daten?.angenommen);
 
 // Ein Umstieg zwischen zwei gebuchten Zügen: geplante und tatsächliche Minuten. Stammen beide Seiten nur aus dem
 // Fahrplan, gibt es keine tatsächlichen Minuten zu nennen. Steht er noch nicht fest, ist es eine Prognose.
@@ -923,7 +923,7 @@ function zugAnsicht(z, sicher) {
 	const an = nie ? null : !ende ? zeitAnsicht(z.an, z.planAn, z.quelleAn)
 		: z.ersatz?.an ? {zeit: uhr(z.ersatz.an), min: null, lautFahrplan: z.quelleAn === 'fahrplan'} : null;
 	return {
-		zug: z.zug, strecke: `${z.von.name} → ${z.nach.name}`,
+		zug: z.zug, strecke: `${z.von.name} – ${z.nach.name}`,
 		geplant: `${uhr(z.planAb)} – ${uhr(z.planAn)}`,
 		tatsaechlich: !ab ? null : an ? `${ab.zeit} – ${an.zeit}` : `ab ${ab.zeit}`,
 		ist: {ab, an},
@@ -939,6 +939,15 @@ function zugAnsicht(z, sicher) {
 	};
 }
 
+// Die Züge, zu denen die letzte noch gültige Antwort „Anderer Zug“ war.
+export function andersGeantwortet(protokoll) {
+	const letzte = new Map();
+	for (const p of protokoll ?? []) {
+		if ((p.art === 'antwort' || p.art === 'antwort-zurueck') && p.daten?.schluessel) letzte.set(p.daten.schluessel, p);
+	}
+	return [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.zug);
+}
+
 // Wo man von der gebuchten Fahrt abgewichen ist: an dem gebuchten Zug, an dessen Stelle etwas anderes kam. d: erster
 // abweichender Abschnitt (abweichungVomGebuchten). Ohne geänderten Plan zählt eine noch gültige Antwort „Anderer Zug“
 // auf die Rückfrage nach einem gebuchten Zug. {index, text} oder null.
@@ -952,11 +961,7 @@ function wechselStelle(reise, ursprung, d, protokoll) {
 			: gekuerzt ? `hier bist du gewechselt: ausgestiegen in ${abschnitte[d].nach.name}` : 'hier bist du gewechselt'};
 	}
 	if (d >= 0) return null;
-	const letzte = new Map();
-	for (const p of protokoll ?? []) {
-		if ((p.art === 'antwort' || p.art === 'antwort-zurueck') && p.daten?.schluessel) letzte.set(p.daten.schluessel, p);
-	}
-	const anders = [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.zug);
+	const anders = andersGeantwortet(protokoll);
 	const index = ursprung.findIndex((a) => anders.includes(a.zug));
 	return index < 0 ? null : {index, text: `hier bist du gewechselt: ${woerter(ursprung[index].zug).inAnderen}`};
 }
@@ -1062,7 +1067,7 @@ export function gebuchtAnsicht({eintrag, reise, ankunft = null, protokoll = [], 
 		// Die Züge wie die gebuchten, dazu der Weg in einer Zeile.
 		zeilen: wv.abschnitte.map((a) => ({
 			...zugAnsicht(a, a.fest && a.abFest),
-			text: `${a.zug} ${a.von.name} ${uhr(a.ab)} → ${a.nach.name} ${uhr(a.an)}`,
+			text: `${a.zug} ${a.von.name} ${uhr(a.ab)} – ${a.nach.name} ${uhr(a.an)}`,
 		})),
 		umstiege: wv.abschnitte.slice(0, -1).map((a, i) => wv.umstiege?.[i] ? umstiegAnsicht(wv.umstiege[i], a, wv.abschnitte[i + 1]) : null),
 	};
