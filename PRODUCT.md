@@ -72,11 +72,12 @@ Push-Meldungen gibt es, sie sind aber Mittel zum Zweck und nicht das Unterscheid
   - Plan B, frühestens, Weiterfahrt, Alternativen
   - Zugbindung, Ticketziel, Entschädigung
   - Rückfrage, Rückblick, Kurzbefehl, Takt
-- **Spezifikationen** liegen unter `docs/superpowers/specs/`. Die aktuellste zur Anzeige ist `2026-12-21-anzeige-logik-design.md`.
+- **Spezifikationen** liegen unter `docs/superpowers/specs/`. Die aktuellste zur Anzeige ist `2026-12-30-stellwerk-design.md`; was die App rechnet und in welcher Reihenfolge sie es sagt, steht weiter in `2026-12-21-anzeige-logik-design.md`.
 
 ## Brand Commitments
 
 - **Name:** Weichenlotse.
+- **Aussehen:** Die Reise ist ein Gleis. Umstiege sind blaue Blöcke mit Minuten, Wort und einem einzigen Zeichen (Ampel mit einer Lampe oder Kreuz). Eine Weiche gibt es nur dort, wo die Fahrt von der gebuchten abweicht.
 - **Sprache:** Deutsch, mit „du“.
 - **Ton:**
   - Kurze Sätze und keine Ausrufezeichen.

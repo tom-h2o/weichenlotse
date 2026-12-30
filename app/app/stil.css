@@ -204,7 +204,7 @@ i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
 .start-leer { padding: 2rem 0; }
 .start-leer h2 { margin: 1.4rem 0 .3rem; font-size: 1.6rem; font-weight: 700; color: inherit; }
 .start-leer .knopf { margin-top: .8rem; }
-.logo-gleis { display: block; height: 11rem; }
+.logo-gleis { display: block; height: min(11rem, 45vh); }
 .logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 40; }
 .logo-gleis .alt { stroke: var(--weg); }
 .logo-gleis circle { fill: var(--lampe-gruen); }

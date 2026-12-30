@@ -81,7 +81,7 @@ async function aufnehmen([name, pfad]) {
 		const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 		for (let t = texte.nextNode(); t; t = texte.nextNode()) {
 			const e = t.parentElement;
-			if (e.closest('p, li, td, footer, .schalter-zeile, .ticket, .antworten, .verbindung-text > .leise, script, style, .sr-only, .code, .kb-url, details:not([open]) > :not(summary)') || getComputedStyle(e).hyphens === 'auto') continue;
+			if (e.closest('p, li, td, footer, .schalter-zeile, .ticket, .antworten, .verbindung-text > .ganz, script, style, .sr-only, .code, .kb-url, details:not([open]) > :not(summary)') || getComputedStyle(e).hyphens === 'auto') continue;
 			for (const m of t.data.matchAll(/[\p{L}\p{N}:]+/gu)) {
 				const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
 				if (new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size > 1) raus.push(`${m[0]} in <${e.tagName.toLowerCase()} class="${e.className}"> in .${e.parentElement.className}`);
@@ -96,7 +96,9 @@ async function aufnehmen([name, pfad]) {
 	}
 	await seite.close();
 }
-const sicher = (a) => aufnehmen(a).catch((e) => fehler.push(`${a[0]}: ${e.message.split('\n')[0]}`));
+// Übersetzt der Entwicklungsserver gerade, lädt er die Seite neu: dann ein zweiter Versuch.
+const sicher = (a) => aufnehmen(a).catch((e) => { if (!/context was destroyed/.test(e.message)) throw e; return aufnehmen(a); })
+	.catch((e) => fehler.push(`${a[0]}: ${e.message.split('\n')[0]}`));
 await Promise.all(Array.from({length: 4}, async () => { while (auftraege.length) await sicher(auftraege.shift()); }));
 for (const a of startseiten) {
 	await fetch(`${SERVER}/__schau/start?namen=${START[a[0]].join()}`);

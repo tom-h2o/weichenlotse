@@ -1,7 +1,7 @@
-// Das Zeichen: eine Weiche, der empfohlene Weg leuchtet bis zum grünen Signal.
+// Das Zeichen: eine Weiche, der empfohlene Weg leuchtet bis zum grünen Signal. Stumm: Der Name steht immer daneben.
 export function Logo({gross = false, bewegt = false}) {
 	return (
-		<svg className={`logo${gross ? ' gross' : ''}${bewegt ? ' bewegt' : ''}`} viewBox="0 0 512 512" role="img" aria-label="Weichenlotse">
+		<svg className={`logo${gross ? ' gross' : ''}${bewegt ? ' bewegt' : ''}`} viewBox="0 0 512 512" aria-hidden="true">
 			<rect width="512" height="512" rx="112" fill="#1d3a5f" />
 			<g transform="translate(-22 0)" fill="none" stroke="#f6f5f1" strokeWidth="46" strokeLinecap="round" strokeLinejoin="round">
 				<path d="M196 436V92" strokeOpacity=".28" />

@@ -7,8 +7,9 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 1. **Reise anlegen:** Den im DB Navigator geteilten Verbindungstext einfügen (`/neu`) oder per Kurzbefehl an `/api/reise` schicken. Ein fester Parser liest ihn.
 2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis, Flexpreis oder „Nur Nahverkehr“ (dann gilt es für alle Züge, und die App sucht nur Regionalzüge und S-Bahnen).
 3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist. Am Vorabend ab 19 Uhr prüft sie die Reise einmal und meldet sich nur bei einem Problem.
-4. **Hauptbildschirm:** erwartete Ankunft mit Ampel, Ticketstatus in drei Zuständen mit Handschalter, aktueller Plan, Alternativen ab den kommenden Halten, „Die nehme ich“.
-5. **Rückblick:** was angezeigt wurde, was gewählt wurde, wann man ankam und wann man mit den anderen Optionen angekommen wäre.
+4. **Startseite:** laufende Reisen mit Ankunft, waagerechtem Gleis und dem Umstieg, auf den es ankommt; darunter geplante und gefahrene.
+5. **Reiseseite:** ein Satz, was zu tun ist, die erwartete Ankunft und die Strecke von oben nach unten. Umstiege sind blaue Blöcke mit Minuten, Wort und Ampel. Reißt der Plan, zweigt dort eine Weiche zu den Auswegen ab, mit „Die nehme ich“. Darunter die Zugbindung mit Handschalter und weitere Alternativen ab den kommenden Halten.
+6. **Rückblick:** dieselbe Strecke, wie sie gefahren wurde. Weichen stehen dort, wo man die gebuchte Fahrt verlassen hat. Aufklappen lassen sich Entschädigung, die gebuchte Fahrt, die Verspätungskurve und was die App wann angezeigt hat.
 
 ## Aufbau
 
@@ -18,7 +19,9 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 - `lib/runde.js`: eine Runde für eine Reise: abfragen, rechnen, ablegen.
 - `lib/vorabend.js`: die Prüfung am Vorabend.
 - `lib/ticket.js`: was das Ticket angeht: Ticketarten, gebuchte Fernzüge, ab wann die Zugbindung fällt.
-- `lib/deutung.js`: aus der Lage werden die Wörter und Zahlen, die Seite und Push zeigen.
+- `lib/deutung.js`: aus der Lage werden die Wörter und Zahlen, die Seite und Push zeigen. Keine Seite deutet selbst.
+- `lib/strecke.js`, `lib/start.js`, `lib/gefahren.js`: Gleis, Umstiege und Weichen als Daten, für Reiseseite, Startseite und Rückblick. `app/strecke.js`, `app/start.js`, `app/ansage.js` und `app/signal.js` zeichnen sie.
+- `lib/erklaerung/`, `app/so-gehts/`: „So funktioniert’s“, eine erfundene Reise in sechs Szenen aus denselben Bausteinen.
 - `lib/gebucht.js`, `lib/kurve.js`, `lib/entschaedigung.js`, `lib/vermerke.js`: der Rückblick.
 - `lib/anhaengen.js`, `lib/meile.js`: Züge vorn oder hinten anhängen, am Ende auch Bus, Straßenbahn und U-Bahn.
 - `lib/rueckfrage.js`, `lib/woanders.js`: „Sitzt du im …?“ und „Ich bin woanders“.
@@ -61,6 +64,18 @@ Die App lokal mit Testnutzer und leerer Datenbank, im Browser unter `localhost`,
 
 ```bash
 PGLITE=speicher PFORTE_TEST_USER='{"id":"dev-1","name":"Test","role":"admin"}' npm run dev
+```
+
+Dieselbe App mit erfundenen Reisen in allen Zuständen, unter `localhost:3100`. Die laufenden stehen in `test/zustaende.js`, die gefahrenen in `test/gefahrene.js`; auch die Tests rechnen mit ihnen. Nichts davon verlässt den Rechner:
+
+```bash
+node test/schau/server.mjs > schau.log
+```
+
+Dazu Bilder aller Seiten und die Prüfung, dass nichts über den Rand läuft (braucht Playwright mit Chromium). `--schrift 53` ist die größte Stufe am iPhone, alle Schalter stehen oben in der Datei:
+
+```bash
+SCHAU_LOG=schau.log node test/schau/foto.mjs bilder --dunkel --schrift 53
 ```
 
 Der Login im echten Browser gegen eine Ersatz-Pforte (braucht Playwright mit Chromium):
