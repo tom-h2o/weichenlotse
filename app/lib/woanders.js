@@ -313,10 +313,10 @@ export function mitFrist(versprechen, ms, sonst = null) {
 // zusammen höchstens fristMs. Antwortet die Quelle nicht, wären es mehr oder ist die Frist um, wirft der Abruf
 // QuelleFehler; die Frist bricht laufende Abrufe ab. q: die Funktionen aus quellen.js und speicher.js; ziel: Zielhalt
 // der Reise. rest: wie viele Abrufe noch gehen. meile: nur auf Reisen mit letzter Meile, {uebergabe, halte}: Dann zählen
-// auch Busse, und eine Suche mit halt beginnt an dessen Koordinaten.
+// auch Busse, und eine Suche mit halt beginnt an dessen Koordinaten. nurNah: Verbindungen ohne Fernzüge.
 export const KORREKTUR_FRIST_MS = 25_000;
 export function korrekturQuelle({messen, suchenZaehlen, suchenFrei = null, abfahrten, zuglauf, haltSuchen, verbindungen}, ziel,
-	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS, meile = null} = {}) {
+	{max = KORREKTUR_ABRUFE_MAX, fristMs = KORREKTUR_FRIST_MS, meile = null, nurNah = false} = {}) {
 	let rest = max;
 	// Lässt sich eine Suche nicht zählen (Datenbank), steht das im Log; die Korrektur geht weiter.
 	const zaehlen = async () => {
@@ -362,9 +362,9 @@ export function korrekturQuelle({messen, suchenZaehlen, suchenFrei = null, abfah
 		// Übergabebahnhof, an den Haltestellen des Plans, in der eigenen Fahrt (kein halt) und aus einem Bus heraus (imBus). sonstAlle: Bleibt so nichts
 		// übrig, zählt jede Verbindung, in der nach dem Bus kein Zug kommt: Besser ein Bus als keine Auskunft.
 		verbindungen: async (vonId, zeit, {halt = null, imBus = false, sonstAlle = false} = {}) => {
-			if (!meile) return holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal), true);
+			if (!meile) return holen((signal) => verbindungen(vonId, ziel.id, zeit, SUCHE_ANZAHL, signal, ...(nurNah ? [{nurNah}] : [])), true);
 			const start = halt ? suchStart(halt, [halt, ...meile.halte]) : vonId;
-			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel}), true))
+			const alle = (await holen((signal) => verbindungen(start, ziel.id, zeit, SUCHE_ANZAHL_BUS, signal, {nurNah, mitBus: true, start: halt, ziel}), true))
 				.filter((v) => v.abschnitte.length && nurAmEnde(v.abschnitte));
 			const gueltig = alle.filter((v) => meileErlaubt(v.abschnitte, {start: halt, uebergabe: meile.uebergabe, aufMeile: imBus || !halt || (meile.haltestellen ?? []).some((h) => gleicherHalt(h, halt))}));
 			return gueltig.length || !sonstAlle ? gueltig : alle;

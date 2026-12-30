@@ -17,7 +17,7 @@ export function DeutschlandticketSchalter({an}) {
 		<button type="button" role="switch" aria-checked={zeigen} aria-busy={laeuft} className="schalter-zeile" onClick={umlegen}>
 			<span>
 				<strong>Ich habe ein Deutschland-Ticket</strong>
-				<span className="leise">Ist er an, sucht die App beim Anhängen zuerst nur Nahverkehr.</span>
+				<span className="leise">Ist er an, sucht die App beim Anhängen zuerst nur Nahverkehr und schlägt bei Reisen ohne Fernzug das Ticket „Nur Nahverkehr“ vor.</span>
 			</span>
 			<span className="schalter" aria-hidden="true" />
 		</button>

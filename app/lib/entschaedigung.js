@@ -4,6 +4,7 @@ import {gleicherHalt} from './quellen.js';
 import {minuten, datum} from './zeit.js';
 import {istStadt} from './verkehr.js';
 import {letzterZug} from './meile.js';
+import {nurNahverkehr} from './ticket.js';
 
 export const STUFEN = [{ab: 120, prozent: 50}, {ab: 60, prozent: 25}];
 const prozent = (m) => m == null ? 0 : STUFEN.find((s) => m >= s.ab)?.prozent ?? 0;
@@ -14,6 +15,8 @@ export const DTICKET = {jeFall: 1.5, ab: 60, auszahlungAb: 4};
 // reise: {start, ziel, abfahrt, ankunft, zielHalt, ticket: {art, start?, ziel?, planAn?}}
 // plan:  der Plan der letzten Runde (die Züge, mit denen man gefahren ist)
 // ankunft: die vermerkte Ankunft am Reiseziel (zustand.ankunft)
+// Ticket „Nur Nahverkehr“ mit Deutschlandticket: ein Fall für die ganze Reise, keine Prozente (nurDticket). Ohne
+// Deutschlandticket ist es ein anderer Fahrschein: Prozente, mit einem Hinweis auf feste Beträge.
 export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	if (!ankunft || !plan?.length) return null;
 	const ticket = reise.ticket ?? {};
@@ -23,8 +26,11 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	// Mit letzter Meile zählt der letzte Zug: Für Stadtbusse gelten die Fahrgastrechte der Bahn nicht.
 	const zug = plan.some(istStadt) ? letzterZug(plan) : null;
 	let ist = ticketBisZiel ? zug?.an ?? ankunft : ende?.an ?? null;
-	let soll = ticket.planAn ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
-	let hinweis = null;
+	const nah = nurNahverkehr(reise);
+	const nurDticket = nah && dticket;
+	// „Nur Nahverkehr“ hat keine eigene Planankunft: Es zählt die gebuchte des letzten Zugs.
+	let soll = ticket.planAn ?? (nah && zug ? letzterZug(reise.planUrsprung)?.planAn : null) ?? (ticketBisZiel ? reise.ankunft : ende?.planAn) ?? null;
+	let hinweis = nah ? 'Das gilt für einzelne Fahrkarten. Für Zeitkarten und Ländertickets gibt es feste Beträge.' : null;
 	// Das Ticketziel liegt nicht mehr auf dem gefahrenen Weg: Zeit an diesem Halt, sonst das Reiseziel.
 	if (!ticketBisZiel && iEnde < 0) {
 		let treffer = null;
@@ -43,11 +49,17 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 		}
 	}
 	const verspMin = minuten(ist, soll);
-	const ticketZuege = plan.filter((p) => !p.angehaengt);
+	const ticketZuege = plan.filter((p) => nah ? !istStadt(p) : !p.angehaengt);
+	const zielName = ticket.ziel?.name ?? (nah && zug ? zug.nach.name : reise.ziel);
 
 	// Angehängte Nahverkehrszüge mit Deutschlandticket: davor und danach je ein eigener Fall.
 	const faelle = [];
-	if (dticket) {
+	if (nurDticket) {
+		// Mit einem Fernzug auf dem Weg gilt das Deutschlandticket nicht für die ganze Fahrt: kein Fall.
+		if (ticketZuege.length && !ticketZuege.some((p) => p.fern)) {
+			faelle.push({zuege: ticketZuege.map((p) => p.zug), ziel: zielName, planAn: soll, istAn: ist, verspMin, anspruch: verspMin != null && verspMin >= DTICKET.ab});
+		}
+	} else if (dticket) {
 		const iErster = plan.findIndex((p) => !p.angehaengt);
 		const iLetzter = plan.length - 1 - [...plan].reverse().findIndex((p) => !p.angehaengt);
 		const stuecke = iErster < 0 ? [plan] : [plan.slice(0, iErster), plan.slice(iLetzter + 1)];
@@ -63,12 +75,13 @@ export function entschaedigung({reise, plan, ankunft, dticket = false}) {
 	}
 
 	return {
-		ticket: {ziel: ticket.ziel?.name ?? reise.ziel, planAn: soll, istAn: ist, verspMin, prozent: prozent(verspMin), art: ticket.art, hinweis},
+		ticket: {ziel: zielName, planAn: soll, istAn: ist, verspMin, prozent: nurDticket ? 0 : prozent(verspMin), art: ticket.art, hinweis},
+		nurDticket,
 		dticket: faelle,
 		formular: {
 			datum: datum(reise.abfahrt),
 			start: ticket.start?.name ?? ticketZuege[0]?.von?.name ?? reise.start,
-			ziel: ticket.ziel?.name ?? reise.ziel,
+			ziel: zielName,
 			zuege: ticketZuege.map((p) => p.zug),
 			planAn: soll, istAn: ist,
 		},

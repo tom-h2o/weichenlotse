@@ -5,6 +5,7 @@ import {gleicherHalt, zugnummern} from './quellen.js';
 import {minuten, mitFuss, stundeOrt, tagOrt} from './zeit.js';
 import {istStadt, stadtFelder, fussZwischen, keinMehr, haeltNicht, satz} from './verkehr.js';
 import {mitBus, uebergabe, zugteil, meileErlaubt, wartetIn, ankunftAmZiel, planAnkunft, letzterZug, betriebstag} from './meile.js';
+import {nurNahverkehr, ohneZugbindung} from './ticket.js';
 import {frageSchluessel, offeneFrage, angenommeneWeiterfahrt} from './rueckfrage.js';
 
 // Feste Startwerte der Ampel: ab 10 Minuten sicher, 4 bis 9 knapp, 0 bis 3 gefährdet, darunter nicht erreichbar.
@@ -208,7 +209,8 @@ export function ticketImPlan(reise, plan, iAktuell) {
 		: iAktuell > iTicketEnde);
 	// Ein vorn angehängter Zug fährt mit eigenem Fahrschein: Reißt der Anschluss an den ersten
 	// Ticketzug oder fällt der Zubringer aus, schützt das Ticket nicht. Die Zugbindung bleibt.
-	const iTicketStart = plan.findIndex((p) => !p.angehaengt);
+	// „Nur Nahverkehr“ gilt auch für den Zubringer: Es gibt keine getrennten Fahrscheine.
+	const iTicketStart = nurNahverkehr(reise) ? 0 : plan.findIndex((p) => !p.angehaengt);
 	const vorTicketstart = Boolean(ticket.start) && iAktuell < iTicketStart;
 	return {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart};
 }
@@ -224,6 +226,7 @@ export function erlaubnis(opt, {freiNachVerpassen, ...rechte}) {
 }
 
 function ticketErlaubt(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vorTicketstart}) {
+	if (ticket.art === 'nahverkehr') return opt.abschnitte.some((a) => a.fern) ? {erlaubt: false, vermerk: 'Fernzug, dein Ticket gilt nur im Nahverkehr'} : {erlaubt: true, vermerk: null};
 	if (ticket.art === 'flexpreis' && !ticket.ziel && !vorTicketstart) return {erlaubt: true, vermerk: null};
 	const ticketBisZiel = !ticket.ziel || gleicherHalt(ticket.ziel, zielHalt);
 	let aufTicketstrecke = !hinterTicketziel;
@@ -506,7 +509,9 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		const restPlan = folge(plan.slice(amStart ? iAktuell : iBasis + 1));
 		// Man sitzt im Bus oder kommt mit einem an: Dann geht es an jeder Haltestelle weiter.
 		const aufMeile = istStadt(aktuell) || istStadt(ankommend);
-		const gueltig = meile ? s.verbindungen.filter((v) => v.abschnitte.length && meileErlaubt(v.abschnitte, {start: s.halt, ...meile, aufMeile})) : s.verbindungen;
+		const moeglich = meile ? s.verbindungen.filter((v) => v.abschnitte.length && meileErlaubt(v.abschnitte, {start: s.halt, ...meile, aufMeile})) : s.verbindungen;
+		// Beim Ticket „Nur Nahverkehr“ zählen Verbindungen mit Fernzug nirgends, auch nicht aus einer Suche von vor dem Wechsel.
+		const gueltig = nurNahverkehr(reise) ? moeglich.filter((v) => !v.abschnitte.some((a) => a.fern)) : moeglich;
 		for (const v of gueltig) {
 			if (!v.abschnitte.length || v.abschnitte.some((a) => a.ausfall || istFlix(a.zug))) continue;
 			// Im eigenen Zug sitzen bleiben ist keine Alternative; das findet die Suche ab dem späteren Halt.
@@ -566,7 +571,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	const letzteKnapp = meile && !bequem.some(heute) ? dort.filter((o) => heute(o) && o.pufferMin >= 0 && o.ersterPufferMin >= abPuffer) : [];
 	const kandidaten = letzteKnapp.length ? letzteKnapp : bequem;
 
-	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis.
+	// Ticketstatus: gilt, prüfen (womöglich aufgehoben, bitte bestätigen), aufgehoben, Flexpreis, nur Nahverkehr.
 	const ticket = reise.ticket;
 	const zielHalt = reise.zielHalt;
 	const {ticketBisZiel, iTicketEnde, hinterTicketziel, iTicketStart, vorTicketstart} = ticketImPlan(reise, plan, iAktuell);
@@ -589,7 +594,7 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 	// Was die Zugbindung laut Daten gerade aufhebt, und der Zug, an dem es liegt.
 	const kennung = (p) => `${p.zug}@${p.planAb}>${p.nach.name}`;
 	let anlass = null;
-	if (ticket.art === 'flexpreis') {
+	if (ohneZugbindung(ticket)) {
 		// Ohne Zugbindung gibt es nichts aufzuheben.
 	} else if (ticketAusfall) {
 		anlass = {anlass: 'ausfall', grund: `${ticketAusfall.zug} fällt aus`, zug: kennung(ticketAusfall)};
@@ -611,8 +616,8 @@ export function berechne({reise, laeufe, suchen, bahn, verlauf, jetzt = Date.now
 		: gemerkt && !gemerktGilt ? {...gemerkt, offen: true} : gemerkt;
 
 	let ticketstand = 'gilt', ticketGrund = null;
-	if (ticket.art === 'flexpreis') {
-		ticketstand = 'flex';
+	if (ohneZugbindung(ticket)) {
+		ticketstand = ticket.art === 'nahverkehr' ? 'nahverkehr' : 'flex';
 	} else if (reise.zustand?.handschalter) {
 		ticketstand = 'aufgehoben'; ticketGrund = 'von Hand eingetragen: laut Bahn aufgehoben';
 	} else if (anlass || gemerktGilt) {

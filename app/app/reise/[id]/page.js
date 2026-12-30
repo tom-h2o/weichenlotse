@@ -1,6 +1,7 @@
 // Der Hauptbildschirm: Ankunft, Ticketstatus, aktueller Plan, Alternativen.
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
+import {ohneZugbindung} from '../../../lib/ticket.js';
 import {verlangt} from '../../../lib/zugang.js';
 import {reiseLaden, letzteLagen, hatDeutschlandticket, haltWerteSeit} from '../../../lib/speicher.js';
 import {haltTendenzen, fortschritt} from '../../../lib/halt.js';
@@ -211,7 +212,7 @@ function TicketInhalt({id, t, zustand, bindung}) {
 					<div className="leise">{bindung.erklaerung}</div>
 				</>
 			)}
-			{t.art !== 'flexpreis' && zustand !== 'pruefen' && <Handschalter id={id} an={!!t.handschalter} />}
+			{!ohneZugbindung(t) && zustand !== 'pruefen' && <Handschalter id={id} an={!!t.handschalter} />}
 		</>
 	);
 }
@@ -228,7 +229,7 @@ function Ticket({id, t, ansicht, bindung}) {
 					<div className="zeile"><strong>{ansicht.zeile}</strong>{zustand === 'aufgehoben' && <span className="ampel sicher">Fernzüge frei</span>}</div>
 					{inhalt}
 				</div>
-			) : ansicht.zielErreicht || zustand === 'flex' ? (
+			) : ansicht.zielErreicht || ohneZugbindung(t) ? (
 				<div className="karte">{ansicht.zeile}</div>
 			) : (
 				<details className="karte ticket">
@@ -296,7 +297,7 @@ export default async function Reise({params, searchParams}) {
 				</div>
 				<Einstiege reise={reise} />
 				<nav className="liste" aria-label="Mehr zur Reise">
-					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
+					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
 				</nav>
 				<ReiseLoeschen id={id} />
 				<Leiste aktiv="reisen" leise />
@@ -429,7 +430,7 @@ export default async function Reise({params, searchParams}) {
 			<NeuBerechnen id={id} stand={uhr(lage.zeit)} />
 			<nav className="liste" aria-label="Mehr zur Reise">
 				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
-				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Züge auf dem Ticket, Spar- oder Flexpreis</span></span><WeiterSymbol /></Link>
+				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
 			</nav>
 			{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
 			<p className="woanders-knopf"><Link className="textknopf" href={`/reise/${id}/woanders`} scroll={false}>{WOANDERS_KNOPF}</Link></p>

@@ -5,6 +5,7 @@
 import {minuten} from './zeit.js';
 import {kopf, stufeVon, woandersVerlauf} from './deutung.js';
 import {BEOBACHTUNG_VORLAUF_MS} from './lage.js';
+import {ohneZugbindung} from './ticket.js';
 
 const ms = (iso) => new Date(iso).getTime();
 
@@ -143,8 +144,8 @@ export function verspaetungsKurve({lagen: alleLagen = [], protokoll = [], zuege 
 	const ticketBisZiel = !ticket?.ziel || !zielName || ticket.ziel === zielName;
 	return {
 		ziel, zug, halte, ereignisse, umstiege, zuege: balken, spruenge: spruengeAus(lagen.filter((l) => l.zeit && l.ankunft)),
-		// Die Zugbindung fällt ab +20 Minuten erwartet am Ticketziel; beim Flexpreis gibt es keine.
-		schwelle: ticket?.art && ticket.art !== 'flexpreis' && ticketBisZiel ? 20 : null,
+		// Die Zugbindung fällt ab +20 Minuten erwartet am Ticketziel; beim Flexpreis und bei „Nur Nahverkehr“ gibt es keine.
+		schwelle: ticket?.art && !ohneZugbindung(ticket) && ticketBisZiel ? 20 : null,
 		von: zeiten.length ? new Date(Math.min(...zeiten)).toISOString() : null,
 		bis: zeiten.length ? new Date(Math.max(...zeiten)).toISOString() : null,
 		leer: !ziel.length && !halte.length,

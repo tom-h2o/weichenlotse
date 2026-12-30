@@ -5,6 +5,7 @@ import {fuerDichBeendet} from './gebucht.js';
 import {istStadt, artAus, stadtFelder, satz} from './verkehr.js';
 import {ankunftAmZiel, planAnkunft, nurAmEnde, uebergabe, zugteil, FUSS_AM_ENDE_BIS_MIN} from './meile.js';
 import {mitFuss} from './zeit.js';
+import {nurNahverkehr} from './ticket.js';
 
 const SEITEN = new Set(['davor', 'danach']);
 const gueltig = (iso) => typeof iso === 'string' && !Number.isNaN(Date.parse(iso));
@@ -83,6 +84,7 @@ export function ticketGrenzen(abschnitte) {
 export function pruefeVerbindung(reise, seite, abschnitte) {
 	if (!SEITEN.has(seite)) return 'Unbekannte Seite.';
 	if (!Array.isArray(abschnitte) || !abschnitte.length) return 'Keine Verbindung gewählt.';
+	if (nurNahverkehr(reise) && abschnitte.some((x) => x?.fern)) return 'Mit „Nur Nahverkehr“ lässt sich kein Fernzug anhängen.';
 	if (abschnitte.some((a) => !a?.tripId || !gueltig(a.planAb) || !gueltig(a.planAn) || !a.von?.name || !a.nach?.name)) {
 		return 'Die Verbindung ist unvollständig.';
 	}
@@ -106,6 +108,8 @@ export function pruefeVerbindung(reise, seite, abschnitte) {
 // gebuchte, auch wenn inzwischen eine Alternative gewählt ist: Gegen sie rechnen Zugbindung und Entschädigung.
 function ticketNach(reise, seite, art, abschnitte) {
 	const t = reise.ticket;
+	// „Nur Nahverkehr“ deckt das angehängte Stück mit.
+	if (nurNahverkehr(reise)) return t;
 	if (art === 'anhaengen') {
 		return seite === 'danach'
 			? {...t, ziel: t.ziel ?? reise.zielHalt, planAn: t.planAn ?? (reise.planUrsprung ?? reise.abschnitte).at(-1).planAn}

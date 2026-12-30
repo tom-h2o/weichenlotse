@@ -6,6 +6,7 @@ import {mitClaudeLesen, hatClaude} from './claude.js';
 import {ticketGrenzen} from './anhaengen.js';
 import {gleicheFahrt} from './lage.js';
 import {istStadt} from './verkehr.js';
+import {NAHVERKEHR_TICKET} from './ticket.js';
 
 // Sucht zu einem Abschnitt die Fahrt bei Transitous. Liefert null, wenn der Fahrplan des Tages noch fehlt.
 // Ein Bus wird unter Bussen gesucht, ein Zug unter Zügen: Beide können dieselbe Nummer haben.
@@ -72,13 +73,15 @@ export const gebuchteZuege = (reise) => reise.planUrsprung?.length ? reise.planU
 
 // Die Ticketzuordnung aus dem Formular: welche Züge auf dem Ticket stehen und welche Ticketart.
 // aufTicket: Stellen in gebuchteZuege(reise). Züge im Plan, die nicht gebucht sind, stehen nie auf dem Ticket.
+// Bei „Nur Nahverkehr“ gibt es nichts anzukreuzen: Das Ticket gilt für alle Züge.
 export function ticketZuordnen(reise, aufTicket, art) {
+	const nah = art === 'nahverkehr';
 	// Angehängte Züge fahren mit eigenem Fahrschein und stehen nie auf dem Ticket.
 	const imPlan = (u) => reise.abschnitte.find((a) => gleicheFahrt(a, u));
-	const planUrsprung = gebuchteZuege(reise).map((u, i) => ({...u, tripId: u.tripId ?? imPlan(u)?.tripId ?? null, aufTicket: !u.angehaengt && aufTicket.includes(i)}));
+	const planUrsprung = gebuchteZuege(reise).map((u, i) => ({...u, tripId: u.tripId ?? imPlan(u)?.tripId ?? null, aufTicket: !u.angehaengt && (nah || aufTicket.includes(i))}));
 	const abschnitte = reise.abschnitte.map((a) => ({...a, aufTicket: planUrsprung.find((u) => gleicheFahrt(a, u))?.aufTicket ?? false}));
 	return {
 		abschnitte, startHalt: reise.startHalt, zielHalt: reise.zielHalt, planUrsprung,
-		ticket: {art: art === 'flexpreis' ? 'flexpreis' : 'sparpreis', ...ticketGrenzen(planUrsprung)},
+		ticket: nah ? NAHVERKEHR_TICKET : {art: art === 'flexpreis' ? 'flexpreis' : 'sparpreis', ...ticketGrenzen(planUrsprung)},
 	};
 }

@@ -11,6 +11,7 @@ import {mitFuss} from './zeit.js';
 import {mitBus, uebergabe, meileErlaubt, suchOrt, ankunftAmZiel} from './meile.js';
 import {reiseAendern, fassungVon, lageSpeichern, letzteLagen, verspaetungenSeit, vermerken, suchenFrei, TAGESBUDGET, abrufeZaehlen, protokollVon, NACHLAUF_STUNDEN} from './speicher.js';
 import {gebuchtFortfuehren, suchPunkt, SUCHEN_HOECHSTENS, weiterWaehlen, weiterFortfuehren, weiterGilt, gebuchtFertig} from './gebucht.js';
+import {nurNahverkehr} from './ticket.js';
 
 export {TAGESBUDGET};
 // So lange wird eine Push-Meldung wiederholt, die auf keinem Gerät ankam.
@@ -100,11 +101,13 @@ export function weiterverfolgen(reise, lage, ohne = null) {
 	].filter((e) => e.tripId).slice(-3);
 }
 
-// Eine Suche von einem Halt zum Ziel der Reise. Mit letzter Meile auch mit Bussen (suchOrt).
+// Eine Suche von einem Halt zum Ziel der Reise. Mit letzter Meile auch mit Bussen (suchOrt). Beim Ticket „Nur
+// Nahverkehr“ ohne Fernzüge: Sie nähmen den Regionalzügen sonst die wenigen Plätze im Ergebnis.
 function suchen(reise, halt, laeufe, ab) {
 	const ziel = reise.zielHalt.id;
-	if (!mitBus(reise)) return messen((signal) => verbindungen(halt.id, ziel, ab, SUCHE_ANZAHL, signal));
-	return messen((signal) => verbindungen(suchOrt(halt, reise, laeufe), ziel, ab, SUCHE_ANZAHL_BUS, signal, {mitBus: true, start: halt, ziel: reise.zielHalt}));
+	const nurNah = nurNahverkehr(reise);
+	if (!mitBus(reise)) return messen((signal) => verbindungen(halt.id, ziel, ab, SUCHE_ANZAHL, signal, {nurNah}));
+	return messen((signal) => verbindungen(suchOrt(halt, reise, laeufe), ziel, ab, SUCHE_ANZAHL_BUS, signal, {nurNah, mitBus: true, start: halt, ziel: reise.zielHalt}));
 }
 
 // Die Antworten auf die Rückfrage für die gebuchte Fahrt: „Anderer Zug …“ steht in zustand.antworten als „nein“. Ob es

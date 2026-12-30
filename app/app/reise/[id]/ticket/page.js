@@ -2,6 +2,7 @@ import {redirect} from 'next/navigation';
 import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket} from '../../../../lib/speicher.js';
 import {Einstiege, Angehaengt} from '../anhaengen/einstiege.js';
+import {ersterFernzug} from '../../../../lib/ticket.js';
 import {gebuchteZuege} from '../../../../lib/anlegen.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {artText, dannFuss} from '../../../../lib/verkehr.js';
@@ -18,6 +19,9 @@ export default async function Ticket({params}) {
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const dticket = await hatDeutschlandticket(person);
+	const fernzug = ersterFernzug(reise);
+	// Vorschlag für eine neue Reise ohne Fernzug: mit Deutschland-Ticket gleich „Nur Nahverkehr“.
+	const art = !fernzug && reise.status === 'entwurf' && dticket ? 'nahverkehr' : reise.ticket.art;
 	return (
 		<>
 			<Kopf titel={`${reise.start} → ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
@@ -25,36 +29,42 @@ export default async function Ticket({params}) {
 			{reise.gelesenVon === 'claude' && <p className="karte warnung">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
 			{reise.abschnitte.some((a) => !a.tripId) && <p className="karte warnung">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
 			<Formular action={ticketAktion.bind(null, id)}>
-				<h2>Welche Züge stehen auf dem Ticket?</h2>
-				<div className="karte">
-					{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
-						<div className="wahl" key={i}>
-							<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
-							<span>
-								<strong>{a.zug}</strong><Angehaengt zug={a} dticket={dticket} ticketseite /><br />
-								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}{dannFuss(a)}</span>
-							</span>
-						</div>
-					) : (
-						<label className="wahl" key={i}>
-							<input type="checkbox" name="zug" value={i} defaultChecked={a.aufTicket} />
-							<span>
-								<strong>{a.zug}</strong> <span className="leise">{artText(a)}</span><br />
-								<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
-							</span>
-						</label>
-					))}
-				</div>
 				<h2>Ticketart</h2>
 				<div className="karte">
-					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={reise.ticket.art !== 'flexpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">mit Zugbindung</span></span></label>
-					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={reise.ticket.art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
+					<label className="wahl"><input type="radio" name="art" value="sparpreis" defaultChecked={art === 'sparpreis'} /><span><strong>Sparpreis</strong><br /><span className="leise">mit Zugbindung</span></span></label>
+					<label className="wahl"><input type="radio" name="art" value="flexpreis" defaultChecked={art === 'flexpreis'} /><span><strong>Flexpreis</strong><br /><span className="leise">ohne Zugbindung</span></span></label>
+					<label className="wahl"><input type="radio" name="art" value="nahverkehr" defaultChecked={art === 'nahverkehr'} disabled={Boolean(fernzug)} /><span><strong>Nur Nahverkehr</strong><br /><span className="leise">{fernzug
+						? `geht hier nicht: ${fernzug.zug} ist ein Fernzug`
+						: 'etwa Deutschland-Ticket: ohne Zugbindung, die App schlägt nie Fernzüge vor'}</span></span></label>
+				</div>
+				{/* Bei „Nur Nahverkehr“ blendet das Stylesheet die Auswahl aus: Das Ticket gilt für alle Züge. */}
+				<div className="ticketzuege">
+					<h2>Welche Züge stehen auf dem Ticket?</h2>
+					<div className="karte">
+						{gebuchteZuege(reise).map((a, i) => a.angehaengt ? (
+							<div className="wahl" key={i}>
+								<input type="checkbox" disabled aria-label="angehängt, nicht auf dem Ticket" />
+								<span>
+									<strong>{a.zug}</strong><Angehaengt zug={a} dticket={dticket} ticketseite /><br />
+									<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}{dannFuss(a)}</span>
+								</span>
+							</div>
+						) : (
+							<label className="wahl" key={i}>
+								<input type="checkbox" name="zug" value={i} defaultChecked={a.aufTicket} />
+								<span>
+									<strong>{a.zug}</strong> <span className="leise">{artText(a)}</span><br />
+									<span className="leise">{uhr(a.planAb)} {a.von.name} → {uhr(a.planAn)} {a.nach.name}</span>
+								</span>
+							</label>
+						))}
+					</div>
 				</div>
 				{/* Bleibt unten stehen, an der Stelle der Leiste: Die verdeckte hier sonst den Knopf. */}
 				<p className="klebt"><button className="breit">Speichern und beobachten</button></p>
 			</Formular>
 			<h2>Fehlt ein Stück?</h2>
-			<p className="leise einzug">Etwa vorn oder hinten mit dem Deutschland-Ticket. Angehängte Züge stehen nicht auf dem Ticket.</p>
+			<p className="leise einzug">Etwa vorn oder hinten mit dem Deutschland-Ticket. Bei Spar- und Flexpreis stehen angehängte Züge nicht auf dem Ticket.</p>
 			<Einstiege reise={reise} />
 			<ReiseLoeschen id={id} />
 		</>

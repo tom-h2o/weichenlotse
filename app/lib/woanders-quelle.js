@@ -3,6 +3,7 @@
 import {messen, abfahrten, zuglauf, haltSuchen, verbindungen} from './quellen.js';
 import {suchenZaehlen, suchenFrei} from './speicher.js';
 import {mitBus, uebergabe, halteVon, haltestellen} from './meile.js';
+import {nurNahverkehr} from './ticket.js';
 import {woandersFehler, woandersKontingent} from './deutung.js';
 import {korrekturQuelle, QuelleFehler, KORREKTUR_SEITE_FRIST_MS} from './woanders.js';
 
@@ -10,6 +11,7 @@ import {korrekturQuelle, QuelleFehler, KORREKTUR_SEITE_FRIST_MS} from './woander
 // Abrufe bleibt (korrekturZeit); ohne die volle Frist.
 export const quelleFuer = (reise, {fristMs} = {}) =>
 	korrekturQuelle({messen, suchenZaehlen, suchenFrei, abfahrten, zuglauf, haltSuchen, verbindungen}, reise.zielHalt, {
+		nurNah: nurNahverkehr(reise),
 		...(fristMs == null ? {} : {fristMs}),
 		...(mitBus(reise) ? {meile: {uebergabe: uebergabe(reise), halte: halteVon(reise), haltestellen: haltestellen(reise)}} : {}),
 	});

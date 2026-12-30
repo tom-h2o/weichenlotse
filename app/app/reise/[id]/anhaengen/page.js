@@ -4,6 +4,7 @@ import {verlangt} from '../../../../lib/zugang.js';
 import {reiseLaden, hatDeutschlandticket, suchenZaehlen, suchenFrei} from '../../../../lib/speicher.js';
 import {messen, verbindungen, halteSuchen, haltSuchen, gleicherHalt} from '../../../../lib/quellen.js';
 import {verbindungAusSuche, danachSuchen, zusammen, pruefeVerbindung, schonAbgefahren, darf, ohneEnde, angehaengtAmEnde} from '../../../../lib/anhaengen.js';
+import {nurNahverkehr} from '../../../../lib/ticket.js';
 import {istFlix} from '../../../../lib/lage.js';
 import {uhr, tag, minuten} from '../../../../lib/zeit.js';
 import {planAnkunft} from '../../../../lib/meile.js';
@@ -86,7 +87,9 @@ export default async function Anhaengen({params, searchParams}) {
 	const n = aendern && erlaubt ? angehaengtAmEnde(reise.abschnitte, seite) : 0;
 	const stueck = seite === 'danach' ? reise.abschnitte.slice(reise.abschnitte.length - n) : reise.abschnitte.slice(0, n);
 	const folge = (zuege) => zuege.map((a) => a.tripId).join('+');
-	const nurNah = p.s ? p.nah === '1' : await hatDeutschlandticket(person);
+	// Mit dem Ticket „Nur Nahverkehr“ gibt es nichts zu wählen.
+	const nahTicket = nurNahverkehr(reise);
+	const nurNah = nahTicket ? true : p.s ? p.nah === '1' : await hatDeutschlandticket(person);
 
 	// Getippt, aber keinen Vorschlag gewählt: der erste Treffer zählt.
 	let halt = p.halt ? {id: String(p.halt), name: String(p.name || p.text || ''), ort: String(p.ort || '')} : null;
@@ -123,7 +126,8 @@ export default async function Anhaengen({params, searchParams}) {
 						{aendern && <input type="hidden" name="aendern" value="1" />}
 						<HaltFeld key={halt?.id ?? 'leer'} name={halt?.name ?? text} halt={halt?.id ?? ''} ort={halt?.ort ?? ''}
 							beschriftung={seite === 'danach' ? 'Neues Ziel' : 'Neuer Start'} platzhalter={seite === 'danach' ? 'Bahnhof oder Haltestelle' : 'Bahnhof'} />
-						{!nurBus && <label className="wahl"><input type="checkbox" name="nah" value="1" defaultChecked={nurNah} /><span>Nur Nahverkehr (Deutschlandticket)</span></label>}
+						{!nurBus && nahTicket && <p className="leise">Gesucht wird nur Nahverkehr, wie bei deinem Ticket.</p>}
+						{!nurBus && !nahTicket && <label className="wahl"><input type="checkbox" name="nah" value="1" defaultChecked={nurNah} /><span>Nur Nahverkehr (Deutschlandticket)</span></label>}
 						{nurBus && <p className="leise">Nach einem Bus, einer Straßenbahn oder U-Bahn geht es nur noch damit weiter, nicht mehr mit dem Zug.</p>}
 						<p><button>Suchen</button></p>
 					</form>

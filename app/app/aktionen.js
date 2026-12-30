@@ -10,6 +10,7 @@ import {
 } from '../lib/speicher.js';
 import * as push from '../lib/push.js';
 import {anlegen, ticketZuordnen, gebuchteZuege} from '../lib/anlegen.js';
+import {nurNahverkehr, ersterFernzug} from '../lib/ticket.js';
 import {uebernehmen, sichtbareLage, BEOBACHTUNG_VORLAUF_MS} from '../lib/lage.js';
 import {pruefeLink} from '../lib/kurzbefehl.js';
 import {runde, datenVon, weiterverfolgen} from '../lib/runde.js';
@@ -39,9 +40,16 @@ export const ticketAktion = mitZugang(async (id, formular) => {
 	const reise = await reiseLaden(id, person);
 	if (!reise) redirect('/');
 	const aufTicket = formular.getAll('zug').map(Number);
+	const art = formular.get('art');
+	// Kam währenddessen ein Fernzug dazu (angehängt), zeigt die Seite, warum es nicht geht.
+	if (art === 'nahverkehr' && ersterFernzug(reise)) redirect(`/reise/${id}/ticket`);
+	const daten = ticketZuordnen(reise, aufTicket, art);
+	// Mit und ohne Fernzüge sucht die App verschieden: Die alten Suchen gelten dann nicht mehr.
+	const andereSuche = nurNahverkehr(reise) !== nurNahverkehr(daten);
 	// Nur ein Entwurf wird damit beobachtet. Eine beendete Reise bleibt beendet.
-	await reiseAendern(id, {daten: ticketZuordnen(reise, aufTicket, formular.get('art')), ...(reise.status === 'entwurf' ? {status: 'bereit'} : {})});
-	await vermerken(id, 'ticket-zugeordnet', {aufTicket, art: formular.get('art')});
+	await reiseAendern(id, {daten, ...(andereSuche ? {zustand: {...reise.zustand, suchen: {}}} : {}), ...(reise.status === 'entwurf' ? {status: 'bereit'} : {})});
+	await vermerken(id, 'ticket-zugeordnet', {aufTicket, art: daten.ticket.art});
+	if (andereSuche && reise.status === 'bereit' && Date.now() >= new Date(reise.abfahrt).getTime() - BEOBACHTUNG_VORLAUF_MS) await neuRechnen(id);
 	redirect(`/reise/${id}`);
 });
 

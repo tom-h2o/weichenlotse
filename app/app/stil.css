@@ -275,6 +275,8 @@ textarea, input:not([type]), input[type=password], input[type=text], input[type=
 textarea { min-height: 13rem; resize: vertical; }
 label.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0; border-top: 1px solid var(--linie); }
 label.wahl:first-of-type { border-top: 0; }
+/* „Nur Nahverkehr“ gilt für alle Züge: nichts anzukreuzen. */
+form:has(input[name=art][value=nahverkehr]:checked) .ticketzuege { display: none; }
 input[type=checkbox], input[type=radio] { width: 1.3rem; height: 1.3rem; margin-top: .15rem; flex: none; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .35rem .4rem .35rem 0; border-top: 1px solid var(--linie); vertical-align: top; }

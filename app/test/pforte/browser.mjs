@@ -32,6 +32,7 @@ const pruefe = async (name, fn) => {
 };
 
 const REISE = 'Hamburg Hbf → Stuttgart Hbf\n01.02.2027\n\nICE 123\nNach Stuttgart Hbf\nAb 9:28 Hamburg Hbf, Gleis 14\nAn 14:38 Stuttgart Hbf, Gleis 5';
+const REGIO = 'Stuttgart Hbf → Ulm Hbf\n01.02.2027\n\nRE 5\nNach Ulm Hbf\nAb 9:02 Stuttgart Hbf, Gleis 3\nAn 10:02 Ulm Hbf, Gleis 2';
 let browser;
 try {
 	await Promise.all([bereit(APP), bereit(PFORTE), bereit('http://localhost:3101')]);
@@ -132,6 +133,34 @@ try {
 		await seite.waitForURL(reise.replace('/ticket', ''));
 		await seite.goto(reise);
 		assert.equal(await seite.getByRole('radio', {name: /Flexpreis/}).isChecked(), true);
+	});
+	await pruefe('Ticketart „Nur Nahverkehr“: mit ICE gesperrt und begründet', async () => {
+		assert.equal(await seite.getByRole('radio', {name: /Nur Nahverkehr/}).isDisabled(), true);
+		await seite.getByText('ICE 123 ist ein Fernzug').waitFor();
+		assert.equal(await seite.getByText('Welche Züge stehen auf dem Ticket?').isVisible(), true);
+	});
+	await pruefe('Ticketart „Nur Nahverkehr“: mit Deutschland-Ticket vorgeschlagen, ohne Zugauswahl, bleibt gespeichert', async () => {
+		await seite.goto(`${APP}/zugang`);
+		const schalter = seite.getByRole('switch', {name: /Deutschland-Ticket/});
+		await schalter.click();
+		await seite.waitForFunction(() => document.querySelector('[role=switch][aria-checked=true][aria-busy=false]'));
+		await seite.goto(`${APP}/neu`);
+		await text.fill(REGIO);
+		await seite.getByRole('button', {name: 'Reise anlegen'}).click();
+		await seite.waitForURL(/\/reise\/.+\/ticket/, {timeout: 20000});
+		const adresse = seite.url(), zuege = seite.getByText('Welche Züge stehen auf dem Ticket?'), nah = seite.getByRole('radio', {name: /Nur Nahverkehr/});
+		assert.equal(await nah.isChecked(), true);
+		assert.equal(await zuege.isVisible(), false);
+		await seite.getByRole('radio', {name: /Sparpreis/}).check();
+		assert.equal(await zuege.isVisible(), true);
+		await nah.check();
+		await seite.getByRole('button', {name: 'Speichern und beobachten'}).click();
+		await seite.waitForURL(adresse.replace('/ticket', ''));
+		await seite.goto(adresse);
+		assert.equal(await nah.isChecked(), true);
+		await seite.goto(`${adresse.replace('/ticket', '')}/anhaengen?seite=danach`);
+		await seite.getByText('Gesucht wird nur Nahverkehr').waitFor();
+		assert.equal(await seite.locator('input[name=nah]').count(), 0);
 	});
 	await pruefe('Bahnhofssuche: abgelaufener Zugang wird erneuert, beendete Sitzung gemeldet', async () => {
 		await seite.goto(`${reise.replace('/ticket', '')}/anhaengen?seite=danach`);

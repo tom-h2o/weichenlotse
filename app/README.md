@@ -5,7 +5,7 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 ## Was sie tut
 
 1. **Reise anlegen:** Den im DB Navigator geteilten Verbindungstext einfügen (`/neu`) oder per Kurzbefehl an `/api/reise` schicken. Ein fester Parser liest ihn.
-2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis oder Flexpreis.
+2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis, Flexpreis oder „Nur Nahverkehr“ (dann gilt es für alle Züge, und die App sucht nur Regionalzüge und S-Bahnen).
 3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist.
 4. **Hauptbildschirm:** erwartete Ankunft mit Ampel, Ticketstatus in drei Zuständen mit Handschalter, aktueller Plan, Alternativen ab den kommenden Halten, „Die nehme ich“.
 5. **Rückblick:** was angezeigt wurde, was gewählt wurde, wann man ankam und wann man mit den anderen Optionen angekommen wäre.

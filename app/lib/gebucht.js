@@ -155,7 +155,8 @@ const suchSchluessel = (punkt) => ({index: punkt.index, halt: punkt.halt?.id ?? 
 
 // Die Verbindung, mit der man ab der Bruchstelle weitergekommen wäre: die früheste Ankunft unter den Verbindungen
 // (Format von verbindungen() in quellen.js), deren erster Zug nicht vor punkt.ab abfährt (mit Verspätung). Nach einer
-// Bruchstelle ist die Zugbindung aufgehoben: Das Ticket schränkt nicht ein. Gemeldete Ausfälle scheiden aus.
+// Bruchstelle ist die Zugbindung aufgehoben: Das Ticket schränkt nicht ein
+// (bei „Nur Nahverkehr“ sucht die Runde schon ohne Fernzüge). Gemeldete Ausfälle scheiden aus.
 // punkt: suchPunkt(eintrag); er steht in fuer, damit ein Weiterkommen für eine andere Bruchstelle nicht zählt.
 // ziel: das gesuchte Ziel ({id, name}); es steht als fuer.ziel dabei. Der letzte Zug kann an einem Halt daneben enden
 // (Fußwege fallen in verbindungen() weg), deshalb zählt für ein geändertes Ziel fuer.ziel, nicht sein Ausstieg.

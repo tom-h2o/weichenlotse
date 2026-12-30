@@ -8,6 +8,7 @@ import {gleicherHalt} from './quellen.js';
 import {optionInLage, aenderbar, antwortFenster, gefragteFahrt} from './rueckfrage.js';
 import {ZUGBINDUNG_AB_MIN, abweichungVomGebuchten, gleicheFahrt} from './lage.js';
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
+import {ohneZugbindung} from './ticket.js';
 
 export const STUFE_TEXT = {
 	sicher: 'Anschluss sicher',
@@ -343,6 +344,7 @@ const TICKET_TEXT = {
 	pruefen: 'Zugbindung womöglich aufgehoben',
 	aufgehoben: 'Zugbindung aufgehoben',
 	flex: 'Flexpreis: keine Zugbindung',
+	nahverkehr: 'Nur Nahverkehr: keine Zugbindung',
 };
 // Ab so vielen Minuten Verspätung am Ticketziel steht die Ticketkarte voll da, 5 unter der Schwelle der Zugbindung.
 export const ZUGBINDUNG_NAH_MIN = 15;
@@ -359,10 +361,10 @@ export function ticketAnsicht(lage) {
 	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
 }
 
-// Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Flexpreis: nichts.
+// Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Ohne Zugbindung: nichts.
 export function zugbindungZeilen(lage) {
 	const t = lage.ticket;
-	if (!t || t.zustand === 'flex') return null;
+	if (!t || ohneZugbindung(t) || t.zustand === 'flex') return null;
 	const feld = (label, min) => ({label, min, wert: min == null ? 'liegt nicht vor' : vonSchwelle(min)});
 	return {
 		deine: feld(`Am Ticketziel ${t.ziel}`, t.eigeneVersp ?? null),
@@ -438,7 +440,8 @@ export function alternativeZeilen(o, lage) {
 	const details = [
 		`${o.pufferMin} min Puffer${dazuFuss(o.pufferFussMin)}`,
 		o.zusatzUmstiege > 0 && `${o.zusatzUmstiege} ${o.zusatzUmstiege === 1 ? 'zusätzlicher Umstieg' : 'zusätzliche Umstiege'}`,
-		o.folge && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
+		// Überholt der nächste Zug diesen, kostet das Verpassen nichts.
+		o.folge?.spaeterMin > 0 && `bei verpasstem Anschluss ${o.folge.spaeterMin} min später`,
 		o.letzte && stufeVon(o) !== 'sicher' && 'letzte gefundene Verbindung heute',
 		o.stand && minuten(lage.zeit, o.stand) >= ALT_GEFUNDEN_MIN && `gefunden um ${uhr(o.stand)}`,
 	].filter(Boolean).join(' · ');
@@ -567,7 +570,7 @@ export function anzeigeWechsel(lagen) {
 }
 
 // Die Zugbindung in einem Wort, nach ticketZustand.
-export const TICKET_WORT = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis'};
+export const TICKET_WORT = {gilt: 'gilt', pruefen: 'womöglich aufgehoben, zu prüfen', eigene: 'womöglich aufgehoben, zu prüfen', aufgehoben: 'aufgehoben', flex: 'Flexpreis', nahverkehr: 'keine, nur Nahverkehr'};
 
 export const anzeigeTitel = (anzahl) => `Was die App angezeigt hat · ${anzahl} Wechsel`;
 

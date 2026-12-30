@@ -34,13 +34,13 @@ function Entschaedigung({e}) {
 		<>
 			<h2>Entschädigung</h2>
 			<div className="karte entschaedigung">
-				{t.verspMin == null
+				{e.nurDticket ? !e.dticket.length && <div className="leise">Kein Fall fürs Deutschlandticket: Auf dem Weg war ein Fernzug.</div> : t.verspMin == null
 					? <div className="leise">Die Ankunft am Ticketziel {t.ziel} ließ sich nicht bestimmen.</div>
 					: t.prozent > 0
 						? <div><strong className="spaet">{plus(t.verspMin)}</strong> in {t.ziel} → <strong>{t.prozent} % des Fahrpreises</strong></div>
 						: <div>Kein Anspruch <span className="leise">({plus(t.verspMin)} in {t.ziel}, ab 60 min)</span></div>}
-				{t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
-				{t.hinweis && <div className="leise">{t.hinweis}</div>}
+				{!e.nurDticket && t.verspMin != null && <div className="leise">Plan {uhr(t.planAn)}, angekommen {uhr(t.istAn)}. Ab 60 min gibt es 25 %, ab 120 min 50 %.</div>}
+				{!e.nurDticket && t.hinweis && <div className="leise">{t.hinweis}</div>}
 				{e.dticket.map((d, k) => (
 					<div key={k} className="dticket-fall">
 						Deutschlandticket, {d.zuege.join(', ')} bis {d.ziel}: {d.anspruch
