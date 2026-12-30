@@ -5,7 +5,7 @@ import {uhr, ortszeit} from '../lib/zeit.js';
 import {STUFE_TEXT, stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN, ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile, GESPERRT_TITEL, nachErlaubnis, STUFE_PILLE, kopfKurz, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL, HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile,
 	WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile, woandersVerlauf,
 	woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel,
-	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
+	spuren, umstiegBild, weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zugVorbei, sonstZeile, stelleLeer, auswege, verbindungZeile, alternativenRest} from '../lib/deutung.js';
 import {fortschritt} from '../lib/halt.js';
 import {woerter} from '../lib/verkehr.js';
 import {ZUSTAENDE, zustand} from './zustaende.js';
@@ -1483,4 +1483,17 @@ test('Heute kein Bus mehr: Der erste von morgen ist keine Weiterfahrt, das Gleis
 	assert.equal(stelleLeer(l), 'Heute fährt kein Bus mehr bis Schubartstr.');
 	assert.equal(ankunftZeilen(l).zeit, 'offen');
 	assert.deepEqual(zuegeVon(alternativenRest(l).alternativen), ['RE 4', 'RE 6']);
+});
+
+test('Störung am Zug: fällt aus oder hält nicht, sonst nichts', () => {
+	const p = {zug: 'ICE 1', nach: {name: 'Ulm Hbf'}, gefunden: true};
+	assert.equal(zugStoerung(p), null);
+	assert.equal(zugStoerung({...p, ausfall: true}), 'fällt aus');
+	assert.equal(zugStoerung({...p, ausfall: true, haltFehlt: true}), 'Laut Bahn hält der Zug nicht in Ulm Hbf.');
+	assert.equal(zugStoerung({...p, ausfall: true, haltFehlt: true, ersatz: {name: 'Plochingen'}}), 'Laut Bahn hält der Zug nicht in Ulm Hbf. Letzter Halt davor: Plochingen.');
+	assert.equal(zugStoerung({...p, zug: 'U6', art: 'ubahn', ausfall: true, haltFehlt: true}), 'Laut Transitous hält die Bahn nicht in Ulm Hbf.');
+	assert.equal(zugOhneDaten(p), null);
+	assert.equal(zugOhneDaten({...p, gefunden: false}), 'Keine Live-Daten zu diesem Zug, gezeigt ist der Fahrplan.');
+	assert.equal(zugOhneDaten({...p, zug: 'Bus 9', art: 'bus', gefunden: false}), 'Keine Live-Daten zu diesem Bus, gezeigt ist der Fahrplan.');
+	assert.equal(zugOhneDaten({...p, zug: 'U6', art: 'ubahn', gefunden: false}), 'Keine Live-Daten zu dieser Bahn, gezeigt ist der Fahrplan.');
 });

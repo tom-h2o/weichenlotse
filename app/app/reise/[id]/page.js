@@ -14,12 +14,12 @@ import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {artText, istStadt, satz, woerter} from '../../../lib/verkehr.js';
 import {Ampel, Abweichung, Zeit, Quelle, Versatz, Umstieg} from '../../teile.js';
-import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, quelleAmHalt, nurBisBahnhof, zwischenhalteText, WOANDERS_KNOPF} from '../../../lib/deutung.js';
+import {ankunftsKarte, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, umstiegZeile, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, WOANDERS_KNOPF} from '../../../lib/deutung.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
-import Aufklapper from '../../aufklapper.js';
+import {Laufweg} from '../../strecke.js';
 import NeuBerechnen from './neuberechnen.js';
-import {Kopf, Leiste, PfeilSymbol, WeiterSymbol} from '../../rahmen.js';
+import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
@@ -38,8 +38,6 @@ const FRISCH_MS = 60_000;
 const HaltZeile = ({href, children}) => href
 	? <Link className="halt haltzeile" href={href} scroll={false}><span>{children}</span><WeiterSymbol /></Link>
 	: <span className="halt">{children}</span>;
-const PFEIL = {steigt: ['hoch', 'Prognose steigt'], sinkt: ['runter', 'Prognose sinkt']};
-const Pfeil = ({r}) => PFEIL[r] ? <span className={`pfeil ${r}`} title={PFEIL[r][1]} role="img" aria-label={PFEIL[r][1]}><PfeilSymbol richtung={PFEIL[r][0]} /></span> : null;
 
 // Wo der Zug gerade ist: Spur vom Einstieg zum Ausstieg, Striche an den Halten, das grüne Signal als Punkt.
 function Fahrt({f}) {
@@ -75,34 +73,9 @@ function Zug({p, jetzt, dticket, link = null, tendenzen = [], fahrt = null, imPl
 			<HaltZeile href={haltLink((p.halte?.length ?? 1) - 1)}>an <Zeit plan={p.planAn} ist={p.an} /> {p.nach.name}{p.gleisAn ? `, Gleis ${p.gleisAn}` : ''}</HaltZeile>
 			{p.haltFehlt && <span className="halt fehlt-text">{satz(`${istStadt(p) ? `Laut Transitous hält ${woerter(p.zug).der}` : 'Laut Bahn hält der Zug'} nicht in ${p.nach.name}.${p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}`)}</span>}
 			{!p.gefunden && <span className="halt">Keine Live-Daten zu {istStadt(p) ? woerter(p.zug).wort === 'Bus' ? 'diesem Bus' : 'dieser Bahn' : 'diesem Zug'}, gezeigt ist der Fahrplan.</span>}
-			<Halteliste halte={p.halte} richtung={p.richtung} jetzt={jetzt} haltLink={haltLink} tendenzen={tendenzen} />
+			<Laufweg halte={p.halte} richtung={p.richtung} jetzt={jetzt} link={link} tendenzen={tendenzen} />
 			<FussDanach a={p} />
 		</div>
-	);
-}
-
-// Der aufklappbare Laufweg eines Zugs: alle Halte mit Zeit, Quelle und Gleis. haltLink und tendenzen nur im Plan.
-function Halteliste({halte, richtung, jetzt, haltLink = () => null, tendenzen = []}) {
-	if (!(halte?.length > 2)) return null;
-	return (
-		<Aufklapper className="halt strecke" titel={zwischenhalteText(halte.length - 2, richtung)}>
-			<ol>
-				{halte.map((h, i) => {
-					const href = haltLink(i);
-					const zeile = (
-						<>
-							<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><Quelle q={quelleAmHalt(h)} /></span>
-							<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{new Date(h.zeit) > jetzt && <Pfeil r={tendenzen[i]} />}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}</span>
-						</>
-					);
-					return (
-						<li key={i} className={h.ausfall ? 'entfaellt' : new Date(h.zeit) <= jetzt ? 'vorbei' : ''}>
-							{href ? <Link className="haltzeile" href={href} scroll={false}>{zeile}<WeiterSymbol /></Link> : zeile}
-						</li>
-					);
-				})}
-			</ol>
-		</Aufklapper>
 	);
 }
 
@@ -142,7 +115,7 @@ function Alternative({o, reiseId, lage, jetzt}) {
 							: <span className="leise">ohne Echtzeit</span>}</span>
 						<span className="halt">ab <Zeit plan={a.planAb} ist={a.ab} /><Quelle q={quelleAb(a)} /> {a.von.name}{gleis(a.halte?.[0])}</span>
 						<span className="halt">an <Zeit plan={a.planAn} ist={a.an} /><Quelle q={a.quelle?.an} /> {a.nach.name}{gleis(a.halte?.at(-1))}</span>
-						<Halteliste halte={a.halte} richtung={a.richtung} jetzt={jetzt} />
+						<Laufweg halte={a.halte} richtung={a.richtung} jetzt={jetzt} />
 						<FussDanach a={a} />
 					</div>
 				);

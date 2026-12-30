@@ -113,13 +113,13 @@ a.karte { display: block; color: inherit; text-decoration: none; }
 .zeile-auf strong, .liste > a strong { font-weight: 600; }
 .liste > a .leise { display: block; }
 .liste { border-top: 1px solid var(--linie); margin: .6rem 0; }
-summary.zeile-auf::after, button.zeile-auf::after {
+summary.zeile-auf::after, button.zeile-auf::after, .verbindung > summary::after {
 	content: ''; flex: none; width: .55rem; height: .55rem; margin: 0 .3rem 0 .2rem;
 	border: solid var(--leise); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s;
 }
-details[open] > summary.zeile-auf::after, button.zeile-auf[aria-expanded="true"]::after { transform: translateY(-.15rem) rotate(45deg); }
+details[open] > summary.zeile-auf::after, details[open].verbindung > summary::after, button.zeile-auf[aria-expanded="true"]::after { transform: translateY(-.15rem) rotate(45deg); }
 details[open] > summary.zeile-auf { border-bottom-color: transparent; }
-@media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after, .verbindung > summary::after { transition: none; } }
 
 /* Startseite */
 .reise-karte .oben { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: baseline; }
@@ -337,21 +337,160 @@ a.karte .wartet { left: 0; right: 0; bottom: 0; }
 @keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }
 
-/* Zwischenhalte eines Zugs, aufklappbar */
-/* Die ganze Zeile ist der Knopf, ohne das Aussehen der übrigen Knöpfe. */
-.strecke .aufklapper { width: 100%; justify-content: flex-start; min-height: 44px; padding: .35rem 0; border: 0; background: none; color: var(--text); font-weight: 400; text-align: left; }
-.strecke .aufklapper svg { width: 20px; height: 20px; flex: none; transition: transform .15s; }
-.strecke .aufklapper[aria-expanded="true"] svg { transform: rotate(90deg); }
-.strecke .aufklapper[aria-expanded="true"] { margin-bottom: .2rem; }
-@media (prefers-reduced-motion: reduce) { .strecke .aufklapper svg { transition: none; } }
-.strecke ol { list-style: none; margin: 0; padding: 0 0 .3rem; border-left: 2px solid var(--linie); }
-.strecke li { display: grid; grid-template-columns: 9.5rem 1fr; gap: .5rem; padding: .22rem 0 .22rem .7rem; position: relative; color: var(--text); font-variant-numeric: tabular-nums; }
-.strecke li::before { content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); }
-.strecke li:first-child::before, .strecke li:last-child::before { width: 10px; height: 10px; left: -6px; }
-.strecke li.vorbei { color: var(--leise); }
-.strecke li.vorbei::before { background: var(--linie); }
-.strecke li.entfaellt { color: var(--stoerung); text-decoration: line-through; }
-.strecke .uhr .leise { font-size: .8rem; }
+/* ---------- Die Strecke (app/strecke.js) ----------
+   Jede Zeile hat links eine Rinne und zeichnet darin ihr Stück Gleis über ihre ganze Höhe. So wächst es mit, wenn Text
+   umbricht, die Schrift größer wird oder sich etwas aufklappt. Über Umbrüche entscheidet die Schriftgröße (rem). */
+.strecke {
+	container-type: inline-size; --rinne: 76px; --x1: 26px; --x2: 50px; --strich: 9px;
+	list-style: none; margin: 1rem -1rem; padding: 0; line-height: 1.3; overflow-wrap: anywhere;
+}
+.strecke p, .strecke h2 { margin: 0; }
+.teil { position: relative; --x: var(--x1); padding: 0 1rem 0 var(--rinne); }
+.teil:has(> .spur1) { --x: var(--x2); }
+
+/* Blau gibt es nur am Umstieg. Darin heißen dieselben Farben anders, so passen Knöpfe, Links und Gleis von selbst. */
+.blau {
+	--grund: var(--umstieg); --text: #fff; --leise: var(--umstieg-leise); --linie: var(--umstieg-blass);
+	--gleis: #fff; --weg: var(--umstieg-blass); --stoerung: var(--kreuz);
+	background: var(--grund); color: var(--text);
+}
+/* Die vorgeschlagene Verbindung: hell, Tag und Nacht. */
+.hell { --grund: #fff; --text: #14191a; --leise: #4c554f; --linie: #c9cfc3; --stoerung: #b3261e; background: var(--grund); color: var(--text); }
+@media (prefers-color-scheme: dark) { .hell { --grund: #eceee9; } }
+
+.gleis { position: absolute; top: 0; bottom: 0; left: calc(var(--x1) - var(--strich) / 2); width: var(--strich); background: var(--gleis); }
+.gleis.spur1 { left: calc(var(--x2) - var(--strich) / 2); }
+.blass > .gleis, .gleis.neben, .gleis.gefahren { background: var(--weg); }
+/* Zu Fuß: Punkte statt Schiene. */
+.gleis.fussweg { width: 0; border-left: 6px dotted var(--gleis); background: none; margin-left: 1.5px; }
+.gleis.oben { bottom: calc(50% + 20px); }
+.gleis.unten { top: calc(50% + 20px); }
+.gleis.punkte { top: calc(50% - 20px); bottom: auto; height: 40px; background: none; fill: var(--gleis); }
+.gleis.darunter { top: 64px; }
+/* Gefahren ist blass, der Punkt sagt „hier bist du“. Er bleibt in seiner Zeile, auch ganz am Anfang und am Ende. */
+.gleis.gefahren { bottom: auto; height: clamp(14px, var(--hier), calc(100% - 14px)); }
+.hier { position: absolute; z-index: 1; top: clamp(14px, var(--hier), calc(100% - 14px)); left: calc(var(--x) - 11px); }
+.hier, .laufweg li.naechster::after { width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; border: 5px solid var(--gleis); background: var(--grund); }
+.quer { position: absolute; left: calc(var(--x) - 11px); width: 22px; height: 6px; background: var(--gleis); }
+.blass > .quer { background: var(--weg); }
+
+/* Weiche: eine Zeichnung in eigener Zeile. Wird die Zeile höher, läuft darunter das Gleis gerade weiter. */
+.weiche { display: flex; align-items: flex-end; min-height: 64px; padding-bottom: 8px; }
+.weiche-bild { position: absolute; left: 0; top: 0; }
+.weiche-bild path { fill: none; stroke: var(--gleis); stroke-width: var(--strich); }
+.weiche-bild .alt, .blass > .weiche-bild .weg { stroke: var(--weg); }
+.weiche-bild .alt.blass { stroke-dasharray: 26 6 8 6 5 99; }
+.weiche-bild .prellbock { stroke: var(--stoerung); stroke-width: 7; }
+
+.start > .haltzeile, .start > div { display: flex; align-items: center; min-height: 44px; }
+.start > .gleis, .start > .quer { top: 22px; }
+.start > .quer { margin-top: -3px; }
+.schild { padding: .1em .5em; border-radius: 4px; background: var(--text); color: var(--grund); font-weight: 600; }
+.zug-teil { padding-block: 10px; }
+.zugzeile + .zugzeile { margin-top: .8rem; }
+.zug-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.abzeile { display: flex; align-items: center; min-height: 32px; }
+.zugzeile a.abzeile { min-height: 44px; }
+.vorbei.teil { padding-block: 10px; }
+.vorbei h2 { font-weight: 400; }
+
+/* Umstieg, groß: Bahnhof, zwei Gleisschilder, Minuten mit Wort und Ampel. Passt es nicht nebeneinander, untereinander. */
+.umstieg-kopf { padding-block: 14px 10px; }
+.umstieg-kopf h2 { font-size: 1.65rem; font-weight: 700; line-height: 1.15; color: inherit; }
+.umstieg-kopf h2 span { display: block; margin-bottom: 2px; font-size: 1rem; font-weight: 400; color: var(--leise); }
+.umstieg-weg { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 8px; padding-bottom: 10px; }
+.umstieg-weg > .leise { flex-basis: 100%; }
+.gleisschilder { display: flex; flex-wrap: wrap; gap: 6px; }
+.gleisschilder > svg { margin-top: 14px; }
+.gleisschild { display: block; color: inherit; text-align: center; text-decoration: none; }
+.gleisschild > span:last-child { display: block; margin-top: 4px; }
+.tafel { display: block; min-width: 54px; padding: 4px 8px; border: 2px solid var(--text); border-radius: 6px; }
+.tafel small { display: block; font-size: .72rem; line-height: 1.1; }
+.tafel b { display: block; font-size: 1.8rem; line-height: 1; }
+.gleisschild.ab .tafel { background: var(--text); color: var(--grund); }
+.umstieg-stand { display: flex; align-items: center; gap: 8px; margin-left: auto; text-align: right; }
+.umstieg-stand b { display: block; font-size: 1.9rem; line-height: 1.05; }
+.umstieg-stand b small { font-size: 1.05rem; }
+.umstieg-stand em { font-style: normal; font-weight: 600; }
+.grund { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; }
+.sonst a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 48px; color: inherit; text-decoration: none; }
+.sonst svg { flex: none; width: 20px; height: 20px; }
+.ende { height: 8px; }
+
+/* Umstieg, kompakt: eine Fläche zum Antippen. */
+.kompakt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 84px; padding-block: 12px; color: inherit; text-decoration: none; }
+.kompakt h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; color: inherit; }
+.kompakt .umstieg-stand b { font-size: 1.4rem; }
+
+/* Ein Zeichen: Ampel mit einer Lampe, Kreuz oder Haken. */
+.signal { flex: none; fill: none; }
+.signal path { stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke: currentColor; }
+.signal.kreuz path { stroke: var(--stoerung); }
+.signal rect { fill: var(--gehaeuse); }
+.signal circle { fill: var(--lampe-aus); }
+.signal .rot { fill: var(--lampe-rot); }
+.signal .gelb { fill: var(--lampe-gelb); }
+.signal .gruen { fill: var(--lampe-gruen); }
+
+/* Eine Verbindung: Zeile mit Ampel, Zug, Ankunft; angetippt mit allen Einzelheiten. Im Umstieg hängt sie am Gleis. */
+.verbindung > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 52px; padding: 10px 0; line-height: 1.3; }
+.verbindung-text { flex: 1 1 8rem; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
+.verbindung-text strong { font-size: 1.15rem; }
+.verbindung-text .leise { display: block; }
+.verbindung-an { text-align: right; }
+.verbindung .ganz { flex-basis: 100%; }
+.verbindung.gesperrt strong { color: var(--leise); }
+.verbindung-mehr { padding-bottom: 14px; }
+.verbindung-mehr > .zugzeile { margin-top: .8rem; }
+.verbindung-mehr form { margin-top: .8rem; }
+.ausweg { padding: 0 12px 8px 68px; }
+.ausweg .verbindung { border-radius: 8px; }
+.ausweg .verbindung > summary { padding-inline: 10px; }
+.ausweg .verbindung-mehr { padding-inline: 12px; }
+.bogen { position: absolute; left: calc(var(--x2) - var(--strich) / 2); top: 0; width: 24px; height: 40px; border: solid var(--gleis); border-width: 0 0 var(--strich) var(--strich); border-bottom-left-radius: 22px; }
+.bogen.neben, .blass > .bogen { border-color: var(--weg); }
+
+.danach { padding-block: 6px; }
+.danach .zeile-auf { border-bottom: 0; }
+.danach .zeile-auf .leise { display: block; }
+.danach details[open] { padding-bottom: 10px; }
+.ziel { padding-block: 8px 20px; }
+.ziel > .gleis { bottom: auto; height: 1.8rem; }
+.ziel > .quer { top: 1.8rem; }
+.ziel-text { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; font-size: 1.4rem; line-height: 1.2; }
+.ziel-text .ganz { flex-basis: 100%; }
+.ziel-text .tafel { min-width: 0; border-width: 1.5px; font-size: 1rem; }
+.ziel-text .tafel b { font-size: 1.2rem; text-align: center; }
+
+/* Große Schrift: Schilder stehen untereinander, Minuten links, lange Wörter werden getrennt. */
+@container (max-width: 19rem) {
+	.teil { hyphens: auto; }
+	.umstieg-stand { margin-left: 0; text-align: left; }
+	.verbindung-an { text-align: left; }
+}
+
+/* Der Laufweg eines Zugs, aufklappbar. Die ganze Zeile ist der Knopf, ohne das Aussehen der übrigen Knöpfe. */
+.laufweg .aufklapper { width: 100%; justify-content: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--leise); font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.laufweg .aufklapper svg { order: 1; flex: none; width: 20px; height: 20px; transition: transform .15s; }
+.laufweg .aufklapper[aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .laufweg .aufklapper svg { transition: none; } }
+.laufweg ol { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--linie); }
+.laufweg li { position: relative; padding: .22rem 0 .22rem .8rem; }
+.laufweg li > i { display: none; }
+.laufweg li::before { content: ''; position: absolute; left: -5px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--text); }
+.laufweg li .uhr { display: block; font-size: .95rem; }
+.laufweg li.vorbei { color: var(--leise); }
+.laufweg li.vorbei::before { background: var(--leise); }
+.laufweg li.entfaellt { color: var(--stoerung); text-decoration: line-through; }
+/* Auf der Strecke liegen die Halte auf dem Gleis selbst, und der Punkt steht zwischen dem letzten und dem nächsten. */
+.zug-teil .laufweg ol { border: 0; }
+.zug-teil .laufweg li { padding-left: 0; }
+.zug-teil .laufweg li > i { display: block; position: absolute; top: 0; bottom: 0; left: calc(var(--x) - var(--rinne) - var(--strich) / 2); width: var(--strich); background: var(--gleis); }
+.zug-teil .laufweg li.vorbei > i { background: var(--weg); }
+.zug-teil .laufweg li::before { z-index: 1; left: calc(var(--x) - var(--rinne) - 2.5px); top: calc(50% - 2.5px); width: 5px; height: 5px; background: var(--grund); }
+.zug-teil .laufweg li.naechster::after { content: ''; position: absolute; z-index: 1; top: 0; left: calc(var(--x) - var(--rinne) - 11px); }
+.zug-teil:has(.aufklapper[aria-expanded="true"]) > .hier { display: none; }
+.zug-teil:has(.aufklapper[aria-expanded="true"]) > .gefahren { bottom: 0; height: auto; }
 
 /* Anhängen: Einstiege unter dem Plan, Bahnhofsvorschläge, Ergebnisse */
 .einstiege { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0 1.2rem; }
@@ -502,7 +641,6 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 /* Halte als ganze Zeilen zum Antippen, Pfeile für die Tendenz */
 a.haltzeile { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 44px; color: inherit; text-decoration: none; }
 a.haltzeile svg { width: 16px; height: 16px; flex: none; color: var(--leise); }
-.strecke a.haltzeile { grid-column: 1 / -1; display: grid; grid-template-columns: 9.5rem 1fr auto; }
 .pfeil { margin-left: .25rem; }
 .pfeil svg { width: .95rem; height: .95rem; vertical-align: -.1rem; }
 

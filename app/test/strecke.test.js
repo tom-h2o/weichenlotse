@@ -92,7 +92,7 @@ test('Ist der Umstieg mit der Abweichung vorbei, bekommt die Weiche ihre eigene 
 	const l = mitZug(mitZug(lageVon('gewaehlt_gerissen'), 0, {status: 'fertig'}), 1, {status: 'läuft'});
 	const zeilen = bauen({...l, aktuell: 1}, 'gewaehlt_gerissen');
 	assert.equal(folgeVon(zeilen), 'start zug umstieg weiche zug ziel');
-	assert.deepEqual([zeilen[2].groesse, zeilen[2].weiche, zeilen[3].weiche, zeilen[3].blass], ['vergangen', null, {von: 0, nach: 1, stumpf: 'rot'}, true]);
+	assert.deepEqual([zeilen[2].groesse, zeilen[2].weiche, zeilen[3].weiche, zeilen[3].blass], ['vergangen', null, {von: 0, nach: 1, stumpf: 'rot', blass: true, text: 'Ab hier anders als gebucht'}, true]);
 });
 
 test('Ohne Umstieg vor dem abweichenden Zug (Ich bin woanders) steht die Weiche in eigener Zeile', () => {
@@ -122,9 +122,12 @@ test('Größe der Umstiege', () => {
 test('Umstieg: beide Gleise, Zeiten und das Halt-Blatt dahinter', () => {
 	const [u] = nur(bau('knapp'), 'umstieg'), [erster, zweiter] = lageVon('knapp').plan;
 	assert.deepEqual([u.i, u.ort, u.bild.wort], [0, 'Stuttgart Hbf', 'knapp']);
-	assert.deepEqual(u.an, {zeit: uhr(z(130)), gleis: erster.gleisAn, halt: {i: 0, j: 2}});
-	assert.deepEqual(u.ab, {zeit: uhr(z(135)), gleis: zweiter.gleisAb, halt: {i: 1, j: 0}, ort: null});
-	assert.equal(nur(bau('bus'), 'umstieg')[0].ab.ort, 'Arnulf-Klett-Platz', 'die Haltestelle, wenn sie anders heißt');
+	assert.deepEqual(u.an, {zeit: uhr(z(130)), gleis: erster.gleisAn, halt: {i: 0, j: 2}, tafel: {oben: 'Gleis', unten: erster.gleisAn}});
+	assert.deepEqual(u.ab, {zeit: uhr(z(135)), gleis: zweiter.gleisAb, halt: {i: 1, j: 0}, ort: null, tafel: {oben: 'Gleis', unten: zweiter.gleisAb}});
+	const [bus] = nur(bau('bus'), 'umstieg');
+	assert.equal(bus.ab.ort, 'Arnulf-Klett-Platz', 'die Haltestelle, wenn sie anders heißt');
+	assert.equal(bus.notiz, 'ab Arnulf-Klett-Platz · dazu 4 min zu Fuß');
+	assert.equal(u.notiz, u.bild.notiz);
 	const ohne = nur(bauen(mitZug(lageVon('knapp'), 1, {halte: []}), 'knapp'), 'umstieg')[0];
 	assert.equal(ohne.ab.halt, null);
 	const [start] = bau('sicher');
@@ -202,4 +205,25 @@ test('Alte Lagen: Folge ohne Fehler, nichts versprochen', () => {
 		for (const u of zeilen) if (u.leer) assert.equal(u.leer, alternativenLeer(l), name);
 		assert.doesNotMatch(JSON.stringify(zeilen.map(({p, abschnitte, ausweg, ...rest}) => [rest, ausweg?.verbindungen.map((v) => v.zeile)])), /undefined|NaN|geplatzt|Invalid/, name);
 	}
+});
+
+test('Gleisschild: Bus und Bahn in der Stadt haben kein Gleis, da steht die Linie', () => {
+	const tafel = (zug, art, gleis = null) => nur(bauen(mitZug(lageVon('bus'), 1, {zug, art, gleisAb: gleis}), 'bus'), 'umstieg')[0].ab.tafel;
+	assert.deepEqual(tafel('Bus 932', 'bus'), {oben: 'Bus', unten: '932'});
+	assert.deepEqual(tafel('Nachtbus N8', 'bus'), {oben: 'Nachtbus', unten: 'N8'});
+	assert.deepEqual(tafel('Straßenbahn 4', 'tram'), {oben: 'Straßenbahn', unten: '4'});
+	assert.deepEqual(tafel('U6', 'ubahn'), {oben: 'U-Bahn', unten: 'U6'});
+	assert.deepEqual(tafel('U6', 'ubahn', '2'), {oben: 'Gleis', unten: '2'}, 'ein bekanntes Gleis gewinnt');
+	assert.deepEqual(tafel('RE 4', undefined), {oben: 'Gleis', unten: '–'});
+	// Fehlen beide Gleise, entfallen die Schilder.
+	assert.equal(nur(bau('ohne_gleise'), 'umstieg')[0].schilder, false);
+	assert.equal(nur(bau('bus'), 'umstieg')[0].schilder, true);
+});
+
+test('Weiche: sagt, was sie heißt, und ist blass, wo die App den Weg nicht empfiehlt', () => {
+	const w = (name) => bau(name).filter((zeile) => zeile.weiche).map((zeile) => [zeile.weiche.text, zeile.weiche.blass]);
+	assert.deepEqual(w('zurueck_gebucht'), [['Ab hier anders als gebucht', false], ['Ab hier wieder wie gebucht', false]]);
+	assert.deepEqual(w('gewaehlt_gerissen'), [['Ab hier anders als gebucht', false]]);
+	assert.deepEqual(w('nicht_erreichbar'), [[null, false]], 'daneben steht „Stattdessen“');
+	assert.deepEqual(w('ersetzt'), [[null, true]]);
 });

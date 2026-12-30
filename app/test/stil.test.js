@@ -28,9 +28,10 @@ test('Fokus bleibt unter Kopfleiste und Leiste sichtbar', () => {
 	assert.match(regel('.schale'), /scroll-padding-bottom:\s*calc\(6\.5rem \+ env\(safe-area-inset-bottom\)\)/);
 });
 
-test('px-Schriftgrößen gibt es nur in der Verspätungskurve, sonst nur die 17px der Grundschrift', () => {
+// min(…rem, …px): Satz und Ankunft wachsen mit der Schrift, aber nur bis zu dieser Grenze.
+test('px-Schriftgrößen gibt es nur in der Verspätungskurve und als Obergrenze, sonst nur die 17px der Grundschrift', () => {
 	const falsch = regeln.filter(r => !r.selektor.includes('kurve') && /font(-size)?:[^;]*\dpx/.test(
-		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt));
+		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt.replace(/min\([\d.]+rem, \d+px\)/g, '')));
 	assert.deepEqual(falsch.map(r => r.selektor), []);
 });
 
@@ -130,4 +131,28 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 	assert.match(regel('button, .knopf'), /border-radius:\s*8px/);
 	assert.match(regel('button, .knopf'), /min-height:\s*48px/);
 	assert.match(regel('.blatt'), /border-radius:\s*12px 12px 0 0/);
+});
+
+// ---------- Die Strecke ----------
+
+test('Container Queries liegen auf der Strecke, nicht auf main', () => {
+	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen. .gf-zug: der Rückblick.
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.gf-zug', '.strecke']);
+	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
+	assert.ok(grenzen.includes('(max-width: 19rem)'));
+	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');
+});
+
+test('Rinne: 76 px, zwei Spuren', () => {
+	for (const [name, wert] of Object.entries({rinne: '76px', x1: '26px', x2: '50px', strich: '9px'})) {
+		assert.match(regel('.strecke'), new RegExp(`--${name}:\\s*${wert}`));
+	}
+});
+
+test('Bausteine kennen weder Datenbank noch Sitzung', () => {
+	for (const datei of ['strecke.js', 'signal.js', 'teile.js', 'rahmen.js']) {
+		const text = readFileSync(new URL(`../app/${datei}`, import.meta.url), 'utf8');
+		const importe = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
+		assert.deepEqual(importe.filter((i) => /speicher|pforte|zugang|aktionen|runde|next\/(headers|navigation)/.test(i)), [], datei);
+	}
 });

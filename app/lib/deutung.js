@@ -841,6 +841,20 @@ export function laufwegText(p, fahrt) {
 	return anzahl > 2 ? zwischenhalteText(anzahl - 2, p.richtung) : `ohne Zwischenhalt${p.richtung ? `, Richtung ${p.richtung}` : ''}`;
 }
 
+// Was am Zug nicht stimmt, rot neben dem Zugschild. Hält er nur am Umstieg nicht, fährt er trotzdem.
+export function zugStoerung(p) {
+	if (!p.ausfall) return null;
+	if (!p.haltFehlt) return 'fällt aus';
+	const wer = istStadt(p) ? `Laut Transitous hält ${woerter(p.zug).der}` : 'Laut Bahn hält der Zug';
+	return satz(`${wer} nicht in ${p.nach.name}.${p.ersatz ? ` Letzter Halt davor: ${p.ersatz.name}.` : ''}`);
+}
+
+export function zugOhneDaten(p) {
+	if (p.gefunden !== false) return null;
+	const zu = !istStadt(p) ? 'diesem Zug' : woerter(p.zug).wort === 'Bus' ? 'diesem Bus' : 'dieser Bahn';
+	return `Keine Live-Daten zu ${zu}, gezeigt ist der Fahrplan.`;
+}
+
 // Ein angekommener Zug in einer leisen Zeile: „ICE 73, an Karlsruhe 21:32, +9 min“.
 export const zugVorbei = (p) => [p.zug, `an ${p.nach.name} ${uhr(p.an ?? p.planAn)}`, p.verspAn != null && versatzText(p.verspAn)].filter(Boolean).join(', ');
 
