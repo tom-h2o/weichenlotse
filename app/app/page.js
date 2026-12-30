@@ -1,25 +1,15 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
 import {verlangt} from '../lib/zugang.js';
-import {reisenVon, ersteErklaerung} from '../lib/speicher.js';
-import {fuerDichBeendet} from '../lib/gebucht.js';
-import {uhr, tag} from '../lib/zeit.js';
-import {Logo} from './logo.js';
-import {Wartet} from './wartet.js';
+import {reisenVon, letzteLagen, ersteErklaerung} from '../lib/speicher.js';
+import {startseite, zuLaden} from '../lib/start.js';
+import {Logo, LogoGleis} from './logo.js';
+import {Reiseflaeche, Reisezeile} from './start.js';
+import Auffrischen from './auffrischen.js';
 import Ziehen from './ziehen.js';
 import {Kopf, Leiste, PlusSymbol} from './rahmen.js';
 
 export const dynamic = 'force-dynamic';
-
-const VORLAUF_MS = 2 * 3600_000;
-
-function Status({r, jetzt}) {
-	if (r.status === 'entwurf') return <span className="plakette offen">Ticket zuordnen</span>;
-	if (fuerDichBeendet(r)) return <span className="plakette">Reise beendet</span>;
-	const beginn = new Date(r.abfahrt).getTime() - VORLAUF_MS;
-	if (beginn > jetzt) return <span className="plakette">Beobachtung ab {uhr(new Date(beginn))}</span>;
-	return <span className="plakette live">live</span>;
-}
 
 export default async function Start() {
 	const person = await verlangt();
@@ -27,31 +17,27 @@ export default async function Start() {
 	// Wer neu ist, sieht einmal „So funktioniert’s“. Schließen führt in die Einstellungen, wo Push eingerichtet wird.
 	if (!reisen.length && await ersteErklaerung(person).catch(() => false)) redirect(`/so-gehts?zurueck=${encodeURIComponent('/zugang')}`);
 	const jetzt = Date.now();
-	const offen = reisen.filter((r) => !fuerDichBeendet(r)).sort((a, b) => new Date(a.abfahrt) - new Date(b.abfahrt));
-	const vorbei = reisen.filter(fuerDichBeendet);
-	const karte = (r) => (
-		<Link key={r.id} className="karte reise-karte" href={r.status === 'entwurf' ? `/reise/${r.id}/ticket` : fuerDichBeendet(r) ? `/reise/${r.id}/rueckblick` : `/reise/${r.id}`}>
-			<div className="oben"><span className="route">{r.start} – {r.ziel}</span><Status r={r} jetzt={jetzt} /></div>
-			<div className="wann">{tag(r.abfahrt)} · {uhr(r.abfahrt)} – {uhr(r.ankunft)}</div>
-			<div className="leise">{r.abschnitte.map((a) => a.zug).join(', ')}</div>
-			<Wartet />
-		</Link>
-	);
+	const lagen = Object.fromEntries(await Promise.all(zuLaden(reisen, jetzt).map(async (id) => [id, (await letzteLagen(id, 1))[0] ?? null])));
+	const {laufend, geplant, gefahren} = startseite(reisen, lagen, jetzt);
 	return (
 		<>
 			<Ziehen />
 			<Kopf titel={<><Logo />Weichenlotse</>} gross />
 			{!reisen.length && (
-				<div className="karte leer">
-					<strong>Noch keine Reise</strong>
-					<p className="leise">Teile im DB Navigator eine Verbindung und füge den Text hier ein.</p>
+				<div className="start-leer">
+					<LogoGleis />
+					<h2>Noch keine Reise</h2>
+					<p>Teile im DB Navigator eine Verbindung und füge den Text hier ein.</p>
 					<Link className="knopf" href="/neu"><PlusSymbol />Erste Reise anlegen</Link>
 				</div>
 			)}
-			{offen.length > 0 && <h2>Reisen</h2>}
-			{offen.map(karte)}
-			{vorbei.length > 0 && <h2>Rückblick</h2>}
-			{vorbei.map(karte)}
+			{laufend.map((f) => <Reiseflaeche key={f.id} f={f} />)}
+			{geplant.length > 0 && <h2>Geplant</h2>}
+			{geplant.map((z) => <Reisezeile key={z.id} z={z} />)}
+			{gefahren.length > 0 && <h2>Gefahren</h2>}
+			{gefahren.map((z) => <Reisezeile key={z.id} z={z} />)}
+			{/* Ankunft, Anschluss und „morgen“ stimmen nur, solange sie frisch sind. Gerechnet wird dabei nichts. */}
+			{laufend.length + geplant.length > 0 && <Auffrischen sekunden={laufend.length ? 60 : 600} />}
 			<Leiste aktiv="reisen" gefuellt />
 		</>
 	);

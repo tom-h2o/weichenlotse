@@ -73,20 +73,21 @@ p { margin: .4rem 0; }
 }
 @keyframes kopf-linie { to { background: var(--leiste); border-bottom-color: var(--linie); } }
 .kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
-.kopf.gross h1 { font-size: 1.7rem; }
+.kopf.gross h1 { font-size: min(1.7rem, 36px); }
 /* Knopf nur mit Symbol: ohne Fläche, 44 px zum Tippen. Links bündig mit dem Text, obwohl die Fläche größer ist. */
 .rund { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--text); }
 .kopf > .rund:first-child { margin-left: -.7rem; }
 
 /* Leiste unten: flach über die ganze Breite, zwei Wörter, das aktive mit Balken darüber, rechts „Neue Reise“. */
 .leiste { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--leiste); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom); }
-.leiste > div { max-width: 36rem; margin: 0 auto; padding: 0 1rem; display: flex; align-items: center; gap: 1.4rem; }
+/* Wie die Leisten in iOS wächst ihre Schrift nur bis zu einer Grenze, sonst nähme sie den halben Bildschirm ein. */
+.leiste > div { max-width: 36rem; margin: 0 auto; padding: 0 min(1rem, 20px); display: flex; align-items: center; gap: clamp(.5rem, 5vw, 1.4rem); font-size: min(1rem, 20px); }
 .tab {
-	display: flex; align-items: center; min-height: 3.4rem; min-width: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent;
-	color: var(--leise); text-decoration: none; font-weight: 600; overflow-wrap: anywhere;
+	display: flex; align-items: center; min-height: min(3.4rem, 64px); min-width: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+	color: var(--leise); text-decoration: none; font-weight: 600; white-space: nowrap;
 }
 .tab[aria-current] { color: var(--text); border-top-color: var(--text); }
-.leiste .plus { flex: none; margin: 4px 0 4px auto; padding: 0 1rem; min-height: 44px; }
+.leiste .plus { flex: none; margin: 4px 0 4px auto; padding: 0 1em; min-height: 44px; font-size: inherit; }
 .leiste .plus:not(.gefuellt) { width: 44px; padding: 0; background: none; color: var(--text); }
 
 /* Abschnitt ohne eigenen Kasten: Er steht auf dem Grund, zwischen mehreren hintereinander liegt eine Linie. */
@@ -121,15 +122,99 @@ details[open] > summary.zeile-auf::after, details[open].verbindung > summary::af
 details[open] > summary.zeile-auf { border-bottom-color: transparent; }
 @media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after, .verbindung > summary::after { transition: none; } }
 
-/* Startseite */
-.reise-karte .oben { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: baseline; }
-.reise-karte .route { font-size: 1.08rem; font-weight: 700; }
-.reise-karte .wann { margin-top: .15rem; }
+/* ---------- Startseite (app/start.js) ----------
+   Eine laufende Reise ist eine Fläche mit waagerechtem Gleis. Alle Gleise liegen 32 px unter der Oberkante ihrer Zeile,
+   das Schild wächst nur nach unten. Wie breit es ist, entscheidet die Schriftgröße (rem). */
+.reiseflaeche { container-type: inline-size; position: relative; display: block; padding: 1rem 0 .9rem; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.25; }
+.kopf + .reiseflaeche { padding-top: .5rem; }
+.reise-oben { display: grid; grid-template-columns: minmax(0, 1fr) auto min-content; column-gap: .5rem; align-items: baseline; }
+.reise-oben > * { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.reise-oben small { font-size: .95rem; color: var(--leise); }
+.reise-oben small.reise-an { grid-area: 1 / 2 / auto / span 2; }
+.reise-oben strong { grid-area: 2 / 1 / auto / span 2; font-size: min(1.6rem, 46px); line-height: 1.15; }
+.reise-oben strong.reise-an { grid-area: 2 / 3; font-size: min(1.9rem, 54px); line-height: 1; white-space: nowrap; }
+.reise-an { text-align: right; }
+.reise-satz { display: block; margin-top: .5rem; font-weight: 600; overflow-wrap: anywhere; }
+.reise-stand { display: block; margin-top: .3rem; font-size: .95rem; }
+
+.quergleis { --strich: 9px; --spalten: minmax(4.4rem, 1fr) minmax(0, max-content) minmax(5.6rem, .9fr); display: grid; grid-template-columns: var(--spalten); margin-top: .7rem; }
+.quergleis i { flex: none; }
+.hin, .weiter { display: flex; align-items: center; height: 64px; min-width: 0; }
+.quergleis .stueck { flex: 1 1 4px; height: var(--strich); background: var(--gleis); }
+.ende-quer { width: 7px; height: 24px; background: var(--gleis); }
+.rechteck { width: 12px; height: 24px; background: var(--umstieg); }
+.quergleis .blass { background: var(--weg); }
+.rechteck.blass { background: var(--umstieg-blass); }
+.standort { width: 22px; height: 22px; margin-inline: -4px; z-index: 1; border-radius: 50%; border: 5px solid var(--gleis); background: var(--grund); }
+.standort.am-schild { margin-right: -11px; }
+.querschild { display: flex; align-items: center; gap: .7rem; min-height: 64px; min-width: 0; padding: .4rem .7rem; border-radius: 6px; }
+.hin:has(.am-schild) + .querschild { padding-left: 1.1rem; }
+.querschild > span { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.querschild strong, .querschild > span > span { display: block; line-height: 1.2; }
+.querschild strong { font-size: 1.1rem; }
+.querschild .ampel-zeichen { width: 22px; height: 48px; }
+.quer-weiche { flex: none; }
+.quer-weiche path { fill: none; stroke: var(--gleis); stroke-width: var(--strich); }
+.quer-weiche .alt { stroke: var(--weg); }
+.quer-weiche .prellbock { stroke: var(--stoerung); stroke-width: 7; }
+.weiter.ab > .weiter { flex: 1; transform: translateY(-22px); }
+i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
+.zugnamen { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 1rem; margin-top: -.4rem; }
+.zugname { min-width: 0; overflow-wrap: anywhere; font-size: .95rem; }
+.zugname.rechts { text-align: right; }
+
+/* Ohne Umstieg ein Gleis bis zum Ende, ohne Zug davor beginnt es am Schild. */
+.quergleis.ohne { grid-template-columns: 1fr auto; }
+.quergleis.ohne > .ende-quer { align-self: center; }
+.quergleis.am-anfang { grid-template-columns: minmax(0, max-content) minmax(5.6rem, 1fr); }
+
+/* Die Weiche vor dem Schild: Der Weg läuft darüber hinweg, der Name seines Zugs steht dazwischen. */
+.quergleis.vor { grid-template-columns: minmax(2.6rem, 1fr) 44px minmax(0, max-content) minmax(1.8rem, .5fr); grid-template-rows: calc(20px + 1.5rem) auto; }
+.quergleis.vor > * { grid-row: 2; }
+.quergleis.vor > .quer-weiche { grid-row: 1; grid-column: 2; width: 100%; height: calc(100% + 32px - 10px); margin-top: 10px; overflow: visible; }
+.quergleis.vor > .quer-weiche path { vector-effect: non-scaling-stroke; }
+.quergleis.vor > .oben { grid-row: 1; grid-column: 3 / -1; height: 20px; }
+.quergleis.vor > .rechts { grid-row: 1; grid-column: 3 / -1; align-self: end; padding-bottom: .15rem; }
+.quergleis.vor > .stueck { grid-column: 2; margin-top: calc(32px - var(--strich) / 2); }
+.quergleis.vor > .querschild { grid-column: 3; }
+.quergleis.vor > .stumpf { grid-column: 4; }
+.quergleis.vor > .stumpf .stueck { flex-grow: 0; flex-basis: 12px; }
+.quergleis.vor > .zugnamen { grid-row: auto; }
+
+/* Große Schrift: Das Schild steht unter seinem Gleis, über die ganze Breite. */
+@container (max-width: 19rem) {
+	.quergleis, .quergleis.am-anfang { grid-template-columns: 1fr 1fr; }
+	.quergleis > .querschild, .quergleis.vor > .querschild { grid-column: 1 / -1; grid-row: auto; order: 1; }
+	.quergleis.vor { grid-template-columns: 1fr 44px 1fr; }
+	.quergleis.vor > .stumpf { grid-column: 3; }
+	.quergleis > .zugnamen { margin-bottom: .4rem; }
+	.hin:has(.am-schild) + .querschild { padding-left: .7rem; }
+	.quergleis.am-anfang > .weiter { grid-column: 1 / -1; }
+}
+@container (max-width: 12rem) {
+	.reise-oben, .reise-oben > * { display: block; }
+	.reise-an { text-align: left; }
+	.querschild { flex-wrap: wrap; }
+	.querschild > span { flex-basis: min(6rem, 100%); }
+}
+
+/* Bei großer Schrift rückt die Route unter Tag und Uhrzeit. */
+.reisezeile { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; min-height: 68px; padding: .6rem 0; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.3; }
+.reisezeile > span { flex: 0 0 4.2rem; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.reisezeile > span:nth-child(2) { flex: 1 1 min(8rem, 100% - .8rem - 20px); }
+.reisezeile > span > * { display: block; }
+.reisezeile strong { font-weight: 600; }
+.reisezeile > svg { flex: none; width: 20px; height: 20px; color: var(--leise); }
+.start-leer { padding: 2rem 0; }
+.start-leer h2 { margin: 1.4rem 0 .3rem; font-size: 1.6rem; font-weight: 700; color: inherit; }
+.start-leer .knopf { margin-top: .8rem; }
+.logo-gleis { display: block; height: 11rem; }
+.logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 40; }
+.logo-gleis .alt { stroke: var(--weg); }
+.logo-gleis circle { fill: var(--lampe-gruen); }
 /* Ein Vermerk hinter einem Namen: leise, ohne Kasten. */
 .plakette { font-size: .85rem; font-weight: 600; color: var(--leise); }
 .plakette.live, .plakette.offen { color: var(--text); }
-.leer { padding: 1.5rem 0; }
-.leer p { margin: .3rem 0 1.1rem; }
 
 /* Schalter: ganze Zeile tippbar. An heißt gefüllt, aus heißt Umriss; Grün bleibt den Umstiegen. */
 button.schalter-zeile {
@@ -218,9 +303,10 @@ details summary::-webkit-details-marker { display: none; }
 form { margin: 0; }
 button, .knopf {
 	position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-	font: inherit; font-weight: 600; padding: .6rem 1.2rem; border-radius: 8px; min-height: 48px; cursor: pointer; text-decoration: none;
+	font: inherit; font-weight: 600; padding: .6rem min(1.2rem, 28px); border-radius: 8px; min-height: 48px; max-width: 100%; cursor: pointer; text-decoration: none;
 	color: var(--grund); border: 1.5px solid var(--text); background: var(--text);
 }
+button > svg, .knopf > svg { flex: none; }
 button:active, .knopf:active { opacity: .7; }
 /* Zweitrangig, klein, Gefahr: gelten für Knöpfe und für Links, die wie Knöpfe aussehen (.knopf). */
 .zweit { background: none; color: var(--text); }
@@ -329,7 +415,7 @@ a.karte .wartet { left: 0; right: 0; bottom: 0; }
 
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
-.kopf.gross .logo { width: 2.1rem; height: 2.1rem; margin-right: .6rem; }
+.kopf.gross .logo { width: min(2.1rem, 45px); height: min(2.1rem, 45px); margin-right: min(.6rem, 12px); }
 .logo.gross { width: 7rem; height: 7rem; margin: 0; }
 .laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; }
 .laden p:first-of-type { font-weight: 700; font-size: 1.7rem; margin-top: 1rem; }

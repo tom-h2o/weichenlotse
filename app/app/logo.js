@@ -12,3 +12,12 @@ export function Logo({gross = false, bewegt = false}) {
 		</svg>
 	);
 }
+
+// Nur das Gleis des Zeichens, in den Farben der Seite: das Bild für die leere Startseite.
+export const LogoGleis = () => (
+	<svg className="logo-gleis" viewBox="176 72 188 364" aria-hidden="true">
+		<path className="alt" d="M196 436V92" />
+		<path d="M196 436V318c0-96 132-82 132-178v-8" />
+		<circle cx="328" cy="106" r="34" />
+	</svg>
+);

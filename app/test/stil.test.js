@@ -142,7 +142,7 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
 	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen. .gf-zug: der Rückblick.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.gf-zug', '.strecke']);
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.gf-zug', '.reiseflaeche', '.strecke']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');
@@ -154,8 +154,14 @@ test('Rinne: 76 px, zwei Spuren', () => {
 	}
 });
 
+test('Startseite: Schild und Zeilen haben ihre Maße', () => {
+	assert.match(regel('.reisezeile'), /min-height:\s*68px/);
+	assert.match(regel('.querschild'), /min-height:\s*64px/);
+	assert.deepEqual(regeln.filter((r) => r.selektor.includes('.reise-karte')).map((r) => r.selektor), []);
+});
+
 test('Bausteine kennen weder Datenbank noch Sitzung', () => {
-	for (const datei of ['strecke.js', 'signal.js', 'teile.js', 'rahmen.js']) {
+	for (const datei of ['strecke.js', 'start.js', 'signal.js', 'teile.js', 'rahmen.js']) {
 		const text = readFileSync(new URL(`../app/${datei}`, import.meta.url), 'utf8');
 		const importe = [...text.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
 		assert.deepEqual(importe.filter((i) => /speicher|pforte|zugang|aktionen|runde|next\/(headers|navigation)/.test(i)), [], datei);
