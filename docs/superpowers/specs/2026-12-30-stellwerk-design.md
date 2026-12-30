@@ -200,7 +200,7 @@ Welche Verbindung vorn steht, entscheidet wie bisher die Rechnung (`ankunft.weit
 - **Sicher oder knapp:** eine Zeile „Sonst RE 2 um 22:37, an 01:29“, nur am nächsten Umstieg. Antippen führt zu den Alternativen.
   - Dafür bekommt die Lage das neue Feld `sonst`: die Weiterfahrt, die am nächsten Umstieg gälte, wenn der Anschluss verpasst würde. Sie folgt denselben Regeln wie Plan B (geschützter Anschluss, Ersatz für den gebuchten Fernzug, Deutschlandticket). So springt sie nicht auf einen anderen Zug, wenn die Ampel umschlägt.
   - Sie kommt nur aus Verbindungen, die ohnehin gefunden sind. Es wird nichts zusätzlich gesucht. Gibt es keine, oder kennt eine alte Lage das Feld nicht, entfällt die Zeile.
-- **Gefährdet, nicht erreichbar, verpasst, Ausfall:** unter „Stattdessen“ (bei „gefährdet“: „Falls es nicht klappt“) bis zu drei Verbindungen ab diesem Bahnhof: zuerst die vorgeschlagene, dann erlaubte in der Ordnung von `lage.alternativen`.
+- **Gefährdet, nicht erreichbar, verpasst, Ausfall:** unter „Stattdessen“ (bei „gefährdet“: „Falls es nicht klappt“) bis zu drei Verbindungen ab diesem Bahnhof: zuerst die vorgeschlagene, dann erlaubte in der Ordnung von `lage.alternativen`. Bei „gefährdet“ nur solche, die nach dem gefährdeten Anschluss abfahren: Wer ihn verpasst, hat jeden früheren Zug auch verpasst.
 - **Hell** ist die vorgeschlagene Verbindung, also `ankunft.weiter`, bei „gefährdet“ `ankunft.planB`. Drei Fälle:
 
 | Vorgeschlagene Verbindung | Zeile |

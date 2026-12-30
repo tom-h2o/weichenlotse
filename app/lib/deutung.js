@@ -5,7 +5,7 @@ import {uhr, tag, minuten} from './zeit.js';
 import {istStadt, woerter, haeltNicht, dazuFuss, dannFuss, fussZwischen, satz, bisHalt} from './verkehr.js';
 import {ankunftAmZiel, planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
-import {optionInLage, aenderbar, antwortFenster, gefragteFahrt} from './rueckfrage.js';
+import {optionInLage, aenderbar, antwortFenster, gefragteFahrt, frageSchluessel} from './rueckfrage.js';
 import {abweichungVomGebuchten, gleicheFahrt, FREI_NACH_VERPASSEN, REICHWEITE, SCHNELLER_EMPFEHLEN_MIN} from './lage.js';
 import {gebuchtAnkunft, vergleich, weiterGilt, faehrtNie} from './gebucht.js';
 import {ohneZugbindung, ZUGBINDUNG_AB_MIN} from './ticket.js';
@@ -598,6 +598,7 @@ export function verbindungZeile(o, lage, {vorgeschlagen = false} = {}) {
 }
 
 const AUSWEGE_MAX = 3;
+const abfahrtVon = (a) => a.ab ?? a.planAb;
 
 // Steht eine Option nur als anderer Bahnhof bei denselben Zügen (auch), fehlt ihr der Laufweg: Er steht an der Karte.
 function mitLaufweg(lage, o) {
@@ -611,7 +612,8 @@ function mitLaufweg(lage, o) {
 }
 
 // Womit es am gerissenen oder gefährdeten Umstieg weitergeht: zuerst die Verbindung, die Satz und Push nennen, dann
-// erlaubte vom selben Bahnhof in der Ordnung der Liste. i: der Umstieg, um den es geht. null: nichts zu zeigen.
+// erlaubte vom selben Bahnhof in der Ordnung der Liste. Ist der Anschluss nur gefährdet, zählt nur, was nach ihm fährt:
+// Wer ihn verpasst, hat jeden früheren Zug auch verpasst. i: der Umstieg, um den es geht. null: nichts zu zeigen.
 export function auswege(lage) {
 	if (lage.beendet || lage.frage || lage.letzteMeile?.kein) return null;
 	const stelle = weiterStelle(lage);
@@ -620,7 +622,8 @@ export function auswege(lage) {
 	const w = stelle ? stelle.weiter : lage.ankunft.planB ?? null;
 	const bei = w?.bahnhof ?? gefahr?.u.bahnhof ?? {name: stelle.ort};
 	const erste = w ? optionInLage(lage, w.optionId) : null;
-	const weitere = (lage.alternativen ?? []).filter((o) => o.erlaubt && o.id !== erste?.id && gleicherHalt(o.ausstieg, bei));
+	const danach = (o) => !gefahr || ms(abfahrtVon(o.abschnitte[0])) > ms(abfahrtVon(gefahr.zug));
+	const weitere = (lage.alternativen ?? []).filter((o) => o.erlaubt && o.id !== erste?.id && gleicherHalt(o.ausstieg, bei) && danach(o));
 	const optionen = [...(erste ? [mitLaufweg(lage, erste)] : []), ...weitere].slice(0, AUSWEGE_MAX);
 	return optionen.length ? {i: stelle?.i ?? gefahr.i, titel: stelle ? 'Stattdessen' : 'Falls es nicht klappt', optionen, vorgeschlagen: erste?.id ?? null} : null;
 }
@@ -908,13 +911,14 @@ function zugAnsicht(z, sicher) {
 	};
 }
 
-// Die Züge, zu denen die letzte noch gültige Antwort „Anderer Zug“ war.
+// Die Fahrten, zu denen die letzte noch gültige Antwort „Anderer Zug“ war, als frageSchluessel: Der Name allein reicht
+// nicht, denn der Zug, den man stattdessen nahm, kann genauso heißen.
 export function andersGeantwortet(protokoll) {
 	const letzte = new Map();
 	for (const p of protokoll ?? []) {
 		if ((p.art === 'antwort' || p.art === 'antwort-zurueck') && p.daten?.schluessel) letzte.set(p.daten.schluessel, p);
 	}
-	return [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.zug);
+	return [...letzte.values()].filter((p) => p.art === 'antwort' && p.daten.anders).map((p) => p.daten.schluessel);
 }
 
 // Wo man von der gebuchten Fahrt abgewichen ist: an dem gebuchten Zug, an dessen Stelle etwas anderes kam. d: erster
@@ -931,7 +935,7 @@ function wechselStelle(reise, ursprung, d, protokoll) {
 	}
 	if (d >= 0) return null;
 	const anders = andersGeantwortet(protokoll);
-	const index = ursprung.findIndex((a) => anders.includes(a.zug));
+	const index = ursprung.findIndex((a) => anders.includes(frageSchluessel(a.zug, a.planAb)));
 	return index < 0 ? null : {index, text: `hier bist du gewechselt: ${woerter(ursprung[index].zug).inAnderen}`};
 }
 

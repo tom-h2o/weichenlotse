@@ -152,6 +152,16 @@ test('„Anderer Zug“ und bestätigt angekommen: der Block nennt keinen Namen'
 	assert.deepEqual(w.genommen, {text: 'Anderer Zug', wort: 'genommen', zeichen: 'haken', minuten: null});
 });
 
+test('„Anderer Zug“ eingetippt und übernommen, der neue heißt wie der verpasste: er steht als gefahren da', () => {
+	const g = gefahrene('riss_gleich'), umbenannt = (liste) => liste.map((x) => x.zug === 'RE 4' ? {...x, zug: 'RE 2'} : x);
+	const r = blick({...g, reise: {...g.reise, abschnitte: umbenannt(g.reise.abschnitte)}, lage: {...g.lage, plan: umbenannt(g.lage.plan)},
+		protokoll: [{zeit: z(137), art: 'antwort', daten: {schluessel: frageRE2, zug: 'RE 2', antwort: 'nein', anders: true}}, ...g.protokoll]});
+	assert.equal(r.satz, 'In Stuttgart Hbf war der RE 2 weg. Mit dem RE 2 warst du gleich schnell da');
+	assert.equal(arten(r.zeilen), 'start zug wechsel zug ziel');
+	const [w] = bloecke(r);
+	assert.deepEqual([w.gebucht.text, w.genommen.text, w.genommen.wort], ['RE 2 15:15', 'RE 2 15:45', 'genommen']);
+});
+
 // Eine gemerkte Frage „Sitzt du im …?“, auf die nie eine Antwort kam.
 const nieBeantwortet = (g, plan, {zug, bahnhof, ab, an, wahl}) => blick({...g, lage: {...g.lage, plan}, protokoll: [{zeit: z(an), art: 'angekommen', daten: {ankunft: z(an), angenommen: true}}],
 	reise: {...g.reise, zustand: {...g.reise.zustand, ankunft: z(an), antworten: {}, fragen: {k: {art: 'weiter', zug, bahnhof: bahnhof.name, ab: z(ab), ankunft: z(an), wahl}}}}});

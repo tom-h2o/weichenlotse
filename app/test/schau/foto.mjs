@@ -21,7 +21,7 @@ const reise = (name, rest = '') => `/reise/${ids[name]}${rest}`;
 const SEITEN = {
 	neu: '/neu', einstellungen: '/zugang', kurzbefehl: '/kurzbefehl', 'so-gehts': '/so-gehts', status: '/status', admin: '/admin',
 	ticket: reise('knapp', '/ticket'), anhaengen: reise('knapp', '/anhaengen?seite=danach'), halt: reise('knapp', '/halt/0/1'),
-	woanders: reise('knapp', '/woanders'), verlauf: reise('knapp', '/rueckblick'),
+	wo_bist_du: reise('knapp', '/woanders'), verlauf: reise('knapp', '/rueckblick'),
 };
 // Auf jeder Startseite stehen nur diese Reisen. Der Server weist sie zu, darum entstehen diese Bilder zuletzt und einzeln.
 const START = {

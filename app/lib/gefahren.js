@@ -3,7 +3,7 @@
 import {MIT_GEBUCHT, andersGeantwortet, ankunftAngenommen, gebuchtAnsicht, laufwegText, minText, spuren} from './deutung.js';
 import {ersterHalt, fussAmEnde, letzterHalt, umstiegSeiten} from './strecke.js';
 import {abweichungVomGebuchten, gleicheFahrt} from './lage.js';
-import {angenommeneWeiterfahrt, istAngenommen} from './rueckfrage.js';
+import {angenommeneWeiterfahrt, frageSchluessel, istAngenommen} from './rueckfrage.js';
 import {fuerDichBeendet} from './gebucht.js';
 import {gleicherHalt} from './quellen.js';
 import {dazuFuss, fussZwischen, woerter} from './verkehr.js';
@@ -56,7 +56,7 @@ function fahrtVon({reise, protokoll, lage, angenommen}) {
 		return {plan, gefahren: bisZu(plan, wahl?.ausstieg ?? {name: w?.bahnhof}), weiter, ende: 'angenommen'};
 	}
 	const anders = andersGeantwortet(protokoll);
-	const i = plan.findIndex(({p}) => anders.includes(p.zug));
+	const i = plan.findIndex(({p}) => anders.includes(frageSchluessel(p.zug, p.planAb)));
 	return i < 0 ? {plan, gefahren: plan, weiter: [], ende: null} : {plan, gefahren: plan.slice(0, i), weiter: [], ende: 'anders'};
 }
 

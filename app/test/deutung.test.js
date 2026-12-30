@@ -11,6 +11,7 @@ import {
 	weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile,
 	alternativenRest, vorhersageBild
 } from '../lib/deutung.js';
+import {frageSchluessel} from '../lib/rueckfrage.js';
 import {fortschritt} from '../lib/halt.js';
 import {woerter} from '../lib/verkehr.js';
 import {ZUSTAENDE, zustand} from './zustaende.js';
@@ -1122,11 +1123,19 @@ test('gebuchtAnsicht: Weiterkommen für eine andere Bruchstelle zählt nicht', (
 });
 
 test('gebuchtAnsicht: „Anderer Zug“ ohne geänderten Plan zeigt den Wechsel am gefragten Zug', () => {
-	const p = [{zeit: L(15, 10), art: 'antwort', daten: {schluessel: 'k', zug: 'RE 4', antwort: 'nein', anders: true}}];
+	const p = [{zeit: L(15, 10), art: 'antwort', daten: {schluessel: frageSchluessel('RE 4', L(15, 4)), zug: 'RE 4', antwort: 'nein', anders: true}}];
 	const a = gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: p});
 	assert.equal(a.zuege[1].gewechselt, 'hier bist du gewechselt: in einen anderen Zug');
-	const zurueck = [...p, {zeit: L(15, 12), art: 'antwort-zurueck', daten: {schluessel: 'k', zug: 'RE 4'}}];
+	const zurueck = [...p, {zeit: L(15, 12), art: 'antwort-zurueck', daten: {schluessel: frageSchluessel('RE 4', L(15, 4)), zug: 'RE 4'}}];
 	assert.equal(gebuchtAnsicht({eintrag: puenktlich(), reise: reiseOhneWechsel(), ankunft: L(16, 18), protokoll: zurueck}).zuege[1].gewechselt, null);
+});
+
+test('gebuchtAnsicht: „Anderer Zug“ meint den gefragten, nicht einen gleichnamigen davor', () => {
+	const eintrag = puenktlich({zuege: [ICE105({zug: 'RE 4', ab: L(14, 2), an: L(14, 58)}), RE4G({ab: L(15, 4), an: L(16, 18)})]});
+	const plan = plan105.map((x) => ({...x, zug: 'RE 4'}));
+	const a = gebuchtAnsicht({eintrag, reise: reiseOhneWechsel({abschnitte: plan, planUrsprung: plan}), ankunft: L(16, 18),
+		protokoll: [{zeit: L(15, 10), art: 'antwort', daten: {schluessel: frageSchluessel('RE 4', L(15, 4)), zug: 'RE 4', antwort: 'nein', anders: true}}]});
+	assert.deepEqual(a.zuege.map((x) => x.gewechselt), [null, 'hier bist du gewechselt: in einen anderen Zug']);
 });
 
 test('gebuchtAnsicht: alte Reise ohne Eintrag – Züge aus planUrsprung mit den Zeiten der letzten Lage, Satz, kein Vergleich', () => {
@@ -1372,6 +1381,17 @@ test('auswege: zuerst die vorgeschlagene, dann erlaubte vom selben Bahnhof, höc
 	assert.deepEqual(auswege(viele).optionen.map((o) => o.id), [re4.id, re6.id, 'x1']);
 	assert.equal(auswege({...l, frage: {art: 'weiter', zug: 'RE 4', text: '?'}}), null);
 	assert.deepEqual(auswege({...lageVon('gefaehrdet'), ankunft: {...lageVon('gefaehrdet').ankunft, planB: null}}).vorgeschlagen, null);
+});
+
+test('auswege: Vor dem gefährdeten Anschluss abfahrende Züge stehen nicht unter „Falls es nicht klappt“', () => {
+	const l = lageVon('gefaehrdet'), [re4, re6] = l.alternativen, anschluss = l.plan[1];
+	const um = (id, min) => { const t = new Date(new Date(anschluss.ab).getTime() + min * 60000).toISOString(); return {...re6, id, abschnitte: [{...re6.abschnitte[0], ab: t, planAb: t}]}; };
+	const mit = {...l, alternativen: [um('davor', -1), um('zugleich', 0), um('danach', 1), re4]};
+	assert.deepEqual(auswege(mit).optionen.map((o) => o.id), [re4.id, 'danach']);
+	assert.deepEqual(alternativenRest(mit).alternativen.map((o) => o.id), ['davor', 'zugleich']);
+	const nurDavor = {...l, ankunft: {...l.ankunft, planB: null}, alternativen: [um('davor', -1)]};
+	assert.equal(auswege(nurDavor), null);
+	assert.deepEqual([alternativenRest(nurDavor).titel, alternativenRest(nurDavor).alternativen.map((o) => o.id)], ['Alternativen', ['davor']]);
 });
 
 test('auswege: Steht die vorgeschlagene nur als „auch“ an einem anderen Bahnhof, kommt ihr Laufweg von dort', () => {
