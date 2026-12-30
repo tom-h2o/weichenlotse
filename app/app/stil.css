@@ -44,7 +44,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 }
 /* Die Familie steht hier und nicht an html: Dort setzt sie auf dem iPhone die Zeile oben. */
 body { margin: 0; background: var(--grund); color: var(--text); font-family: DINish, system-ui, -apple-system, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; line-height: 1.4; -webkit-tap-highlight-color: transparent; }
-main { max-width: 36rem; margin: 0 auto; padding: 0 1rem 1rem; }
+main { overflow-wrap: break-word; max-width: 36rem; margin: 0 auto; padding: 0 1rem 1rem; }
 /* Seiten ohne Kopfleiste (Anmelden, Einladung, Laden) halten selbst Abstand zur Statusleiste. */
 main:not(:has(> .kopf)) { padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
 footer { max-width: 36rem; margin: 2rem auto 0; padding: 1rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); color: var(--leise); font-size: .8rem; }
@@ -225,7 +225,7 @@ button:active, .knopf:active { opacity: .7; }
 /* Zweitrangig, klein, Gefahr: gelten für Knöpfe und für Links, die wie Knöpfe aussehen (.knopf). */
 .zweit { background: none; color: var(--text); }
 .gefahr { background: none; color: var(--stoerung); border-color: var(--stoerung); }
-.klein { padding: .35rem .9rem; min-height: 44px; }
+.klein { max-width: 100%; padding: .35rem .9rem; min-height: 44px; overflow-wrap: anywhere; }
 .breit { width: 100%; }
 .textknopf { display: flex; width: 100%; padding-inline: 0; justify-content: flex-start; background: none; border: 0; color: var(--text); min-height: 44px; margin-top: 12px; text-decoration: underline; text-underline-offset: .18em; }
 .klebt { position: sticky; z-index: 20; bottom: max(.9rem, env(safe-area-inset-bottom)); }
@@ -423,6 +423,7 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 .zugzeile + .zugzeile { margin-top: .8rem; }
 .zug-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .abzeile { display: flex; align-items: center; min-height: 32px; }
+.abzeile > span { min-width: 0; }
 .zugzeile a.abzeile { min-height: 44px; }
 .vorbei.teil { padding-block: 10px; }
 .vorbei h2 { font-weight: 400; }
@@ -740,8 +741,8 @@ table.abfragen tr.fahrplan td { color: var(--leise); }
 @media (prefers-reduced-motion: reduce) { .klappe-zeichen { transition: none; } }
 
 /* Zwei Werte nebeneinander, etwa eigene Rechnung und Prognose der Bahn */
-dl.werte { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .7rem 0 .4rem; }
-dl.werte > div { padding-left: .65rem; border-left: 2px solid var(--linie); }
+dl.werte { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); gap: .5rem; margin: .7rem 0 .4rem; }
+dl.werte > div { min-width: 0; overflow-wrap: anywhere; padding-left: .65rem; border-left: 2px solid var(--linie); }
 dl.werte dt { font-size: .85rem; color: var(--leise); }
 dl.werte dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
