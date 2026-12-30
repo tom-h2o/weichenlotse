@@ -114,21 +114,32 @@ test('themeColor und Manifest sind der Grund', () => {
 // ---------- Formen ----------
 
 test('Kein Glas, keine Verläufe, Schatten nur am Blatt', () => {
-	// „So funktioniert’s“ (sg-) bekommt sein Kleid mit dem zweiten Teil des Umbaus.
-	const eigene = regeln.filter((r) => !/sg-/.test(r.selektor));
-	assert.deepEqual(eigene.filter((r) => /backdrop-filter|gradient\(/.test(r.inhalt) && !r.selektor.includes('kurve')).map((r) => r.selektor), []);
-	assert.deepEqual(eigene.filter((r) => /box-shadow:(?!\s*none)/.test(r.inhalt) && !r.selektor.includes('blatt')).map((r) => r.selektor), []);
+	assert.deepEqual(regeln.filter((r) => /backdrop-filter|gradient\(/.test(r.inhalt) && !r.selektor.includes('kurve')).map((r) => r.selektor), []);
+	assert.deepEqual(regeln.filter((r) => /box-shadow:(?!\s*none)/.test(r.inhalt) && !r.selektor.includes('blatt')).map((r) => r.selektor), []);
 });
 
 test('Pfeile und Kreuz sind gezeichnet, nie Schriftzeichen: Die Schrift hat sie nicht', () => {
 	const ordner = new URL('../app/', import.meta.url);
-	// Beispieltext, den der Parser so liest; „So funktioniert’s“ folgt mit dem zweiten Teil des Umbaus.
-	const spaeter = ['neu/page.js', 'so-gehts/szenen.js'];
-	const falsch = readdirSync(ordner, {recursive: true}).filter((d) => /\.(js|css)$/.test(d) && !spaeter.includes(d)).flatMap((d) => {
+	// neu/page.js: Beispieltext, den der Parser so liest.
+	const falsch = readdirSync(ordner, {recursive: true}).filter((d) => /\.(js|css)$/.test(d) && d !== 'neu/page.js').flatMap((d) => {
 		const text = readFileSync(new URL(encodeURI(d), ordner), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
 		return text.split('\n').filter((z) => /[→↑↓✕▸▾]/.test(z)).map((z) => `${d}: ${z.trim().slice(0, 80)}`);
 	});
 	assert.deepEqual(falsch, []);
+});
+
+test('„So funktioniert’s“ zeigt die echten Bausteine und zeichnet keinen nach', () => {
+	const text = readFileSync(new URL('../app/so-gehts/szenen.js', import.meta.url), 'utf8');
+	const klassen = [...text.matchAll(/className=(?:"([^"]*)"|\{([^}]*)\})/g)].map((m) => m[1] ?? m[2]).join(' ');
+	for (const k of ['klappe', 'empfehlung', 'rechnung', 'ampel', 'umstieg', 'zug', 'karte', 'versatz', 'quelle']) assert.doesNotMatch(klassen, new RegExp(`(^|[\\s'"\`])${k}(?![\\w-])`), k);
+	assert.deepEqual(regeln.filter((r) => /\.klappe|\.gf-/.test(r.selektor)).map((r) => r.selektor), []);
+});
+
+test('Die Szenen überschreiben keine Farbe: Ihre Bausteine erben sonst falsche', () => {
+	const text = readFileSync(new URL('../app/so-gehts/szenen.js', import.meta.url), 'utf8');
+	const farben = new Set([...css.slice(css.indexOf(':root {')).split('color-scheme')[0].matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
+	assert.ok(farben.has('--weg'));
+	assert.deepEqual([...text.matchAll(/'(--[\w-]+)'/g)].map((m) => m[1]).filter((n) => farben.has(n)), []);
 });
 
 test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
@@ -142,7 +153,7 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
 	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt) && !/sg-/.test(r.selektor)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke']);
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');

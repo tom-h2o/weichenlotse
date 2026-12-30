@@ -1,5 +1,5 @@
-// Die Texte der Erklärung „So funktioniert’s“. Was die App über die Beispielreise sagt (Kopf, Empfehlung, Zugbindung,
-// Rückfrage, Vergleich), kommt nicht von hier, sondern aus den echten Funktionen (szenen.js); hier stehen nur die
+// Die Texte der Erklärung „So funktioniert’s“. Was die App über die Beispielreise sagt (Satz, Umstieg, Zugbindung,
+// Rückfrage, Rückblick), kommt nicht von hier, sondern aus den echten Funktionen (szenen.js); hier stehen nur die
 // Worte der Erklärung selbst und die Sätze, die ein Screenreader je Szene vorliest.
 
 const SCHRITTE = 6;
@@ -19,26 +19,12 @@ export const ERKLAERUNG_TEXTE = {
 	navigator: {teilen: 'Teilen', app: 'Weichenlotse', anlegen: 'Reise anlegen'},
 	// Die Push-Meldung: Absender und Zeit über Titel und Text (die kommen aus lib/melden.js).
 	push: {absender: 'Weichenlotse', wann: 'jetzt'},
-	// Beschriftungen in den Bildern, wie die App sie zeigt: Seite „Neue Reise“ (app/neu), Reiseseite (app/reise/[id]),
-	// Umstieg und „pünktlich“ (app/teile.js), „live“ (Startseite), „min Puffer“ (lib/deutung.js).
+	// Beschriftungen in den Bildern, die auf den Seiten im JSX stehen: „Neue Reise“ (app/neu), Ticket mit aufgehobener
+	// Zugbindung und Tendenz (app/reise/[id]/page.js).
 	bild: {
 		neueReise: 'Neue Reise',
-		ankunft: (ziel) => `Ankunft ${ziel}`,
-		live: 'live',
-		puenktlich: 'pünktlich',
-		plan: 'Aktueller Plan',
-		ab: 'ab',
-		an: 'an',
-		umstieg: 'Umstieg',
-		min: 'min',
-		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
-		// Alternativen und Ticket (app/reise/[id]/page.js): Überschrift einer Gruppe (im Bild an jeder Karte), Weg einer
-		// Karte, Ticket mit aufgehobener Zugbindung.
-		aussteigen: (halt) => `Aussteigen in ${halt}`,
-		dann: ', dann ',
 		fernzuegeFrei: 'Fernzüge frei',
-		// Neben dem Zugnamen im aktuellen Plan, solange man darin sitzt.
-		unterwegs: 'unterwegs',
+		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
 	},
 	// Der Schalter der Reiseseite (app/schalter.js), dort im JSX.
 	schalter: {
@@ -63,23 +49,28 @@ export const ERKLAERUNG_TEXTE = {
 };
 
 // Was VoiceOver je Szene vorliest: aus den errechneten Werten der Szene.
+const umstiegSatz = (z) => `Umstieg in ${z.ort}: ${z.bild.sprich}.`;
+const umstiegeVon = (zeilen) => zeilen.filter((z) => z.art === 'umstieg');
+const verbindungSatz = ({zeile: z}) => `${[z.titel, z.dann].filter(Boolean).join(', ')}, an ${z.an}`;
 export const SPRECHER = {
-	anlegen: ({zuege, umstiege}) => [
+	anlegen: ({zuege, zeilen}) => [
 		'Im DB Navigator die Verbindung teilen, Weichenlotse wählen und „Reise anlegen“ tippen.',
-		...zuege.map((z, i) => `${z.zug} ${z.von} ${z.ab} bis ${z.nach} ${z.an}.${umstiege[i] ? ` Umstieg: ${umstiege[i].text}, ${umstiege[i].wort}.` : ''}`),
+		...zuege.flatMap((z, i) => [`${z.zug} ${z.von} ${z.ab} bis ${z.nach} ${z.an}.`, ...umstiegeVon(zeilen).slice(i, i + 1).map(umstiegSatz)]),
 	].join(' '),
-	unterwegs: ({seite}) => `${satz(seite.kopf.text)} ${satz(seite.empfehlung)}`,
+	unterwegs: ({ansicht: {satz: rat, ankunft, zeilen}}) => [
+		satz(rat), `Ankunft ${ankunft.zeit} in ${ankunft.ort}, ${ankunft.neben}.`, ...umstiegeVon(zeilen).map(umstiegSatz),
+	].join(' '),
 	verspaetung: ({stufen, push}) => [
-		...stufen.map((s) => `${s.zug} +${s.versp} min laut ${s.quelle}: Umstieg ${s.umstieg.text}, ${s.umstieg.wort}.`),
+		...stufen.map((s) => `${s.zug} +${s.versp} min laut ${s.quelle}: ${umstiegeVon(s.ansicht.zeilen).map(umstiegSatz).join(' ').replace(': ', ' ')}`),
 		`Meldung: ${satz(push.titel)} ${satz(push.text)}`,
 	].join(' '),
 	alternativen: ({vorher, nachher, beste}) => [
 		satz(vorher.ticket.zeile),
-		...vorher.alternativen.map((k) => `${k.zuege}, ${k.an}${k.grund ? `: ${k.grund}` : ''}.`),
+		...vorher.verbindungen.map((v) => `${verbindungSatz(v)}: ${[v.zeile.unter.split(', ')[0], v.zeile.hinweis?.text].filter(Boolean).join(', ')}.`),
 		`${ERKLAERUNG_TEXTE.schalter.titel}: eingeschaltet.`,
 		satz(nachher.ticket.zeile),
-		`Beste Wahl: ${beste.zuege}, ${beste.an}. ${beste.knopf.text}.`,
+		`${beste.knopf}: ${verbindungSatz(nachher.verbindungen[0])}.`,
 	].join(' '),
 	rueckfrage: ({frage, knoepfe, antwort}) => `${frage.text} ${satz(frage.kontext)} Antwort: ${knoepfe.ja}. ${satz(antwort)}`,
-	rueckblick: ({gebucht}) => gebucht.ergebnis.zeilen.map((z) => satz(z.text)).join(' '),
+	rueckblick: ({satz: s}) => satz(s),
 };

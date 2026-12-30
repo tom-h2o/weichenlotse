@@ -2,7 +2,7 @@
 // Abspieler von „So funktioniert’s“: sechs Szenen im Story-Stil über den ganzen Bildschirm, danach die Abschlusskarte.
 // Welche Szene, Uhr und Pause stehen im reinen Reducer (lib/erklaerung/ablauf.js); hier kommen die Ereignisse her
 // (Tippen, Halten, Wischen, Tastatur, Hintergrund, Bewegung reduzieren) und hier wird gezeigt.
-// Die Szenen selbst und ihr Vertrag ({daten, aktiv, ruhig}) stehen in ./szenen.js.
+// Die Szenen selbst und ihr Vertrag ({daten, teile, aktiv, ruhig}) stehen in ./szenen.js.
 import {useEffect, useLayoutEffect, useReducer, useRef, useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -25,8 +25,8 @@ const Bild = ({children}) => <svg viewBox="0 0 24 24" width="24" height="24" fil
 const PauseSymbol = () => <Bild><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" /></Bild>;
 const AbspielenSymbol = () => <Bild><path d="M8 5.7v12.6a1 1 0 0 0 1.53.85l9.9-6.3a1 1 0 0 0 0-1.7l-9.9-6.3A1 1 0 0 0 8 5.7z" /></Bild>;
 
-// zurueck: geprüfter Pfad der App (zurueckPfad), wohin Schließen führt.
-export default function Abspieler({szenen, zurueck}) {
+// teile: je Szene ihre fertigen Bausteine (bausteine.js); zurueck: geprüfter Pfad der App (zurueckPfad), wohin Schließen führt.
+export default function Abspieler({szenen, teile, zurueck}) {
 	const router = useRouter();
 	const [z, senden] = useReducer(ablauf, undefined, anfang);
 	// Erst nach dem Einhängen ist „Bewegung reduzieren“ bekannt; bis dahin zeigen die Szenen ihr erstes Bild.
@@ -230,12 +230,12 @@ export default function Abspieler({szenen, zurueck}) {
 				<p className="sr-only" aria-live="polite">{szene ? T.steuerung.ansage(z.szene + 1, szene.titel) : T.steuerung.ende}</p>
 				<div className="sg-knoepfe">
 					{z.laeuft && szene && (
-						<button type="button" className="rund glas" aria-label={T.steuerung.pause} aria-pressed={z.pausiert}
+						<button type="button" className="rund" aria-label={T.steuerung.pause} aria-pressed={z.pausiert}
 							onClick={() => ereignis(z.pausiert ? 'fort' : 'pause')}>
 							{z.pausiert ? <AbspielenSymbol /> : <PauseSymbol />}
 						</button>
 					)}
-					<button type="button" className="rund glas" aria-label={T.steuerung.schliessen} onClick={() => schliessen.current()}><SchliessenSymbol /></button>
+					<button type="button" className="rund" aria-label={T.steuerung.schliessen} onClick={() => schliessen.current()}><SchliessenSymbol /></button>
 				</div>
 			</div>
 			<div className="sg-buehne" ref={buehne}>
@@ -244,7 +244,8 @@ export default function Abspieler({szenen, zurueck}) {
 						// In der Pause betreten: Endbild (wie ruhig), auch Überschrift und Untertitel stehen gleich da (ende). Geht es
 						// weiter, bleibt das Endbild noch kurz stehen, dann kommt die nächste Szene (lib/erklaerung/ablauf.js).
 						<section key={z.endbild ? `${szene.id}-ende` : szene.id} className={`sg-szene${z.endbild ? ' ende' : ''}`} aria-labelledby="sg-titel">
-							<div className="sg-bild" aria-hidden="true"><SzenenBild daten={szene} aktiv={bereit} ruhig={!z.laeuft || z.endbild} /></div>
+							{/* inert: In den Bausteinen stecken Knöpfe und Klappen, die hier nur Bild sind. */}
+							<div className="sg-bild" inert><SzenenBild daten={szene} teile={teile[szene.id]} aktiv={bereit} ruhig={!z.laeuft || z.endbild} /></div>
 							<div className="sg-text">
 								<h2 id="sg-titel">{szene.titel}</h2>
 								<p className="sg-untertitel">{szene.untertitel}</p>
@@ -253,7 +254,7 @@ export default function Abspieler({szenen, zurueck}) {
 						</section>
 					) : (
 						// Das Zeichen springt auf, die drei Wege folgen nacheinander (--ein, wie in den Szenen).
-						<section className="karte sg-abschluss" aria-labelledby="sg-ende">
+						<section className="sg-abschluss" aria-labelledby="sg-ende">
 							<div className="sg-abschluss-zeichen" aria-hidden="true"><Logo /></div>
 							<h2 id="sg-ende" className="sr-only">{T.steuerung.ende}</h2>
 							<Link className="knopf" href={T.abschluss.kurzbefehl.href} style={{'--ein': '180ms'}}>{T.abschluss.kurzbefehl.text}</Link>

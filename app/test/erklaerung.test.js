@@ -1,12 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {szenen} from '../lib/erklaerung/szenen.js';
+import {ohneZeilen, szenen} from '../lib/erklaerung/szenen.js';
 import {beispielReise} from '../lib/erklaerung/beispiel.js';
 import {ERKLAERUNG_TEXTE} from '../lib/erklaerung/texte.js';
 import {ablauf, anfang, fortschritt, DAUER_MS, ENDBILD_HALTEN_MS, zurueckPfad} from '../lib/erklaerung/ablauf.js';
-import {GEBUCHT_TITEL, GEBUCHT_WORTE, verbindungZeile} from '../lib/deutung.js';
-import {zustand} from './zustaende.js';
 
 const alle = szenen();
 const szene = (id) => alle.find((s) => s.id === id);
@@ -32,215 +30,145 @@ test('Beispielreise in der Form gespeicherter Reisen', () => {
 	assert.equal(reise.ticket, ticket);
 });
 
+// Die Zeile eines Umstiegs in einer Strecke, und was die Bilder davon zeigen: Minuten, Wort und Zeichen.
+const umstieg = (zeilen) => zeilen.find((z) => z.art === 'umstieg');
+const stand = (zeilen) => { const {minuten, wort, zeichen} = umstieg(zeilen).bild; return [minuten, wort, zeichen]; };
+const arten = (zeilen) => zeilen.map((z) => z.art).join(' ');
+
 test('Anlegen: ICE 105, Umstieg 12 min, RE 4', () => {
 	const s = szene('anlegen');
 	assert.deepEqual(s.zuege, [
 		{zug: 'ICE 105', von: 'Stuttgart Hbf', ab: '14:02', nach: 'Ulm Hbf', an: '14:58'},
 		{zug: 'RE 4', von: 'Ulm Hbf', ab: '15:10', nach: 'Friedrichshafen Stadt', an: '16:24'},
 	]);
-	assert.deepEqual(s.umstiege.map(({text, wort, farbe}) => ({text, wort, farbe})), [{text: '12 min', wort: 'sicher', farbe: 'sicher'}]);
+	assert.equal(arten(s.zeilen), 'start zug umstieg zug ziel');
+	// Angelegt heißt noch nicht beobachtet: Die App kennt den Puffer nur laut Fahrplan und zeigt keine Lampe.
+	assert.deepEqual(stand(s.zeilen), ['12 min', 'geplant', null]);
+	assert.deepEqual(s.umstiege, ['12 min']);
 	assert.deepEqual(s.navigator, ERKLAERUNG_TEXTE.navigator);
+	assert.match(s.sprecher, /Umstieg in Ulm Hbf: 12 Minuten, geplant\./);
 });
 
-test('Unterwegs: Puffer 12, Stufe sicher, kopf/empfehlung wie die App', () => {
-	const s = szene('unterwegs');
-	assert.equal(s.puffer, 12);
-	assert.equal(s.stufe, 'sicher');
-	assert.equal(s.ampel, 'sicher');
-	assert.deepEqual(s.seite.kopf, {text: 'Anschluss sicher', farbe: 'sicher'});
-	assert.equal(s.seite.empfehlung, 'Um 14:02 in ICE 105 einsteigen.');
-	assert.equal(s.seite.ankunft.erwartet, '16:24');
-	assert.equal(s.seite.ticket.zeile, 'Zugbindung gilt');
-	// Rechnung, Tendenz und „pünktlich“ je Zug entscheidet deutung.js wie auf der Reiseseite, nicht das Bild.
-	assert.deepEqual(s.seite.planZeile, {geplant: null, abweichung: {text: 'pünktlich', art: 'puenktlich'}});
-	assert.equal(s.seite.tendenz, null);
-	assert.deepEqual(s.seite.zuege.map((z) => [z.abweichung, z.quelle]), [[0, 'Bahn'], [0, 'Bahn']]);
+test('Unterwegs: Satz, Ankunft und Strecke wie auf der Reiseseite, 12 min und grün', () => {
+	const {ansicht, sprecher} = szene('unterwegs');
+	const {satz, ankunft, stand: von, zeilen} = ansicht;
+	assert.deepEqual({satz, ankunft, von}, {
+		satz: 'Um 14:02 in ICE 105 einsteigen.', von: 'Stand 13:25',
+		ankunft: {davor: null, zeit: '16:24', ort: 'Friedrichshafen Stadt', neben: 'pünktlich'},
+	});
+	assert.deepEqual(stand(zeilen), ['12 min', 'sicher', 'gruen']);
+	assert.equal(sprecher, 'Um 14:02 in ICE 105 einsteigen. Ankunft 16:24 in Friedrichshafen Stadt, pünktlich. Umstieg in Ulm Hbf: 12 Minuten, sicher.');
 });
 
-test('Verspätung: +3/+9/+17 → Puffer 9/3/−5, Stufen knapp/gefaehrdet/nicht_erreichbar', () => {
-	const s = szene('verspaetung');
-	assert.deepEqual(s.stufen.map(({versp, puffer, stufe, ampel}) => ({versp, puffer, stufe, ampel})), [
-		{versp: 3, puffer: 9, stufe: 'knapp', ampel: 'knapp'},
-		{versp: 9, puffer: 3, stufe: 'gefaehrdet', ampel: 'unwahrscheinlich'},
-		{versp: 17, puffer: -5, stufe: 'nicht_erreichbar', ampel: 'unwahrscheinlich'},
+test('Verspätung: +3/+9/+17 machen aus 12 min Grün, Gelb, Rot und Kreuz', () => {
+	const {start, stufen, kurve, push, sprecher} = szene('verspaetung');
+	const alleStufen = [start, ...stufen];
+	assert.deepEqual(alleStufen.map((s) => s.versp), [0, 3, 9, 17]);
+	assert.deepEqual(alleStufen.map((s) => stand(s.ansicht.zeilen)), [
+		['12 min', 'sicher', 'gruen'], ['9 min', 'knapp', 'gelb'], ['3 min', 'gefährdet', 'rot'], ['5 min', 'zu spät', 'kreuz'],
 	]);
+	// Das Bild beginnt beim Stand von „Unterwegs“: dieselbe Runde.
+	assert.deepEqual(start.ansicht, szene('unterwegs').ansicht);
+	assert.deepEqual(alleStufen.map((s) => s.ansicht.stand), ['Stand 13:25', 'Stand 13:35', 'Stand 13:45', 'Stand 13:55']);
+	assert.deepEqual([start.zug, start.halt], ['ICE 105', 'Ulm Hbf']);
 	// Die Zeiten stammen aus der Prognose der Bahn: keine „eigene Rechnung“.
-	assert.deepEqual(s.stufen.map((x) => x.kopf.text), [
-		'Anschluss in Ulm Hbf knapp', 'Anschluss in Ulm Hbf gefährdet', 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar',
-	]);
-	assert.deepEqual(s.stufen.map((x) => x.quelle), ['Bahn', 'Bahn', 'Bahn']);
-	assert.deepEqual(s.stufen.map((x) => x.tendenz), ['wächst', 'wächst', 'wächst']);
+	assert.deepEqual(alleStufen.map((s) => s.quelle), ['Bahn', 'Bahn', 'Bahn', 'Bahn']);
 	// Die Tendenz in der Sprache der App (wächst/schrumpft), und das Bild hat für jede einen Text.
-	assert.equal(s.start.tendenz, null);
+	assert.deepEqual(alleStufen.map((s) => s.tendenz), [null, 'wächst', 'wächst', 'wächst']);
 	assert.deepEqual(Object.keys(ERKLAERUNG_TEXTE.bild.tendenz), ['wächst', 'schrumpft']);
-	// Keine Puffer-Linie in der Kurve: Die echte Haltkurve kennt keine.
-	assert.equal(ERKLAERUNG_TEXTE.bild.puffer, undefined);
-	assert.deepEqual(s.stufen.map((x) => x.umstieg.text), ['9 min', '3 min', '−5 min']);
-	assert.deepEqual(s.kurve.map((p) => [p.zeit, p.versp]), [['13:25', 0], ['13:35', 3], ['13:45', 9], ['13:55', 17]]);
-	// Das Bild beginnt beim Stand von „Unterwegs“: dieselbe Runde, gleiche Form wie die Stufen.
-	const {start} = s;
-	assert.deepEqual({versp: start.versp, puffer: start.puffer, stufe: start.stufe, ampel: start.ampel}, {versp: 0, puffer: 12, stufe: 'sicher', ampel: 'sicher'});
-	assert.deepEqual(start.umstieg, szene('unterwegs').seite.umstiege[0]);
-	assert.deepEqual(start.seite, szene('unterwegs').seite);
-	assert.deepEqual([start, ...s.stufen].map((x) => x.stand), ['Stand 13:25', 'Stand 13:35', 'Stand 13:45', 'Stand 13:55']);
-	assert.deepEqual([start, ...s.stufen].map((x) => x.seite.pille.wort),
-		['Anschluss sicher', 'Anschluss knapp', 'Anschluss gefährdet', 'Anschluss voraussichtlich nicht erreichbar']);
+	assert.deepEqual(kurve.map((p) => [p.zeit, p.versp]), [['13:25', 0], ['13:35', 3], ['13:45', 9], ['13:55', 17]]);
 	// Die Push-Meldung, wie lib/melden.js sie bei „voraussichtlich nicht erreichbar“ schickt.
-	assert.deepEqual(s.push, {
+	assert.deepEqual(push, {
 		titel: 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar',
 		text: 'In Ulm Hbf zum RE 4 gehen. Ist er weg: RE 4 um 16:10.',
 	});
+	assert.match(sprecher, /ICE 105 \+9 min laut Bahn: Umstieg in Ulm Hbf 3 Minuten, gefährdet\./);
 });
 
 test('Ticket: bei nicht erreichbarem Anschluss „womöglich aufgehoben … prüfen“, nach dem Schalter „von Hand eingetragen: laut Bahn aufgehoben“', () => {
-	const {vorher, nachher} = szene('alternativen');
-	assert.equal(vorher.ticket.zustand, 'pruefen');
-	assert.equal(vorher.ticket.zeile, 'Zugbindung womöglich aufgehoben');
-	assert.equal(vorher.ticket.grund, 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar. Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.');
-	assert.equal(nachher.ticket.zustand, 'aufgehoben');
-	assert.equal(nachher.ticket.zeile, 'Zugbindung aufgehoben');
-	assert.equal(nachher.ticket.grund, 'von Hand eingetragen: laut Bahn aufgehoben');
+	const {vorher, nachher, schalter} = szene('alternativen');
+	assert.deepEqual(vorher.ticket, {
+		zustand: 'pruefen', zeile: 'Zugbindung womöglich aufgehoben', an: false,
+		grund: 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar. Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.',
+	});
+	assert.deepEqual(nachher.ticket, {zustand: 'aufgehoben', zeile: 'Zugbindung aufgehoben', grund: 'von Hand eingetragen: laut Bahn aufgehoben', an: true});
+	assert.deepEqual(schalter, ERKLAERUNG_TEXTE.schalter);
 });
 
-test('Alternativen: IC ab Stuttgart vorher gesperrt, nach dem Schalter erlaubt und beste Wahl (erreicht RE 4 15:10); Regionalzug immer erlaubt', () => {
-	const {vorher, nachher, beste} = szene('alternativen');
-	const karte = (liste, zug) => liste.find((k) => k.zuege.startsWith(zug));
-	const icVorher = karte(vorher.alternativen, 'IC 2263');
-	assert.equal(icVorher.erlaubt, false);
-	assert.equal(icVorher.grund, 'Mit diesem Ticket nicht erlaubt: erst wenn die Zugbindung aufgehoben ist');
-	assert.equal(icVorher.knopf.text, 'Trotzdem nehmen (Ticket gilt nicht)');
-	const icNachher = nachher.alternativen[0];
-	assert.equal(icNachher.zuege, 'IC 2263, RE 4');
-	assert.equal(icNachher.erlaubt, true);
-	assert.equal(icNachher.beste, true);
-	assert.equal(icNachher.ab, 'Stuttgart Hbf 14:05');
-	assert.equal(icNachher.an, 'an Friedrichshafen Stadt 16:24');
-	assert.equal(icNachher.versatzMin, 0);
-	assert.deepEqual(icNachher.pillen, [{text: 'sicher', farbe: 'sicher'}]);
-	assert.equal(icNachher.knopf.text, 'Die nehme ich');
-	assert.deepEqual(beste, icNachher);
-	for (const liste of [vorher.alternativen, nachher.alternativen]) {
-		const re = karte(liste, 'RE 4');
-		assert.equal(re.erlaubt, true);
-		assert.equal(re.ab, 'Ulm Hbf 16:10');
-		assert.equal(re.an, 'an Friedrichshafen Stadt 17:24');
-		assert.equal(re.beste, false);
-	}
-	assert.equal(vorher.alternativen.filter((k) => k.beste).length, 0);
-	assert.deepEqual(szene('alternativen').schalter, ERKLAERUNG_TEXTE.schalter);
+test('Alternativen: Der IC ab Stuttgart ist erst gesperrt, nach dem Schalter erlaubt, oben und genommen; der Regionalzug ist immer erlaubt', () => {
+	const {vorher, nachher, beste, gewaehlt, sprecher} = szene('alternativen');
+	const ic = 'beispiel-ic2263+beispiel-re4-1510@Stuttgart Hbf', re = 'beispiel-re4-1610@Ulm Hbf';
+	// Die Reihenfolge der Liste: erlaubte nach Ausstieg, darunter die nicht erlaubten.
+	assert.deepEqual([vorher.reihe, nachher.reihe], [[re, ic], [ic, re]]);
+	for (const l of [vorher, nachher]) assert.deepEqual(l.verbindungen.map(({o}) => o.id), l.reihe);
+	const zeile = (l, id) => { const {o, zeile: z} = l.verbindungen.find((v) => v.o.id === id); return [o.erlaubt, z.zeichen, z.titel, z.dann, z.unter, z.an, z.versatz]; };
+	assert.deepEqual(zeile(vorher, ic), [false, null, 'IC 2263 um 14:05', 'dann RE 4', 'nicht erlaubt, 10 min', '16:24', 'pünktlich']);
+	assert.equal(vorher.verbindungen[1].zeile.hinweis.text, 'erst wenn die Zugbindung aufgehoben ist');
+	assert.equal(vorher.verbindungen[1].einzelheiten.ausstieg, 'Aussteigen in Stuttgart Hbf');
+	assert.deepEqual(zeile(nachher, ic), [true, 'gruen', 'IC 2263 um 14:05', 'dann RE 4', 'sicher, 10 min', '16:24', 'pünktlich']);
+	assert.deepEqual(zeile(vorher, re), [true, 'gruen', 'RE 4 um 16:10', null, 'sicher, 55 min', '17:24', '+60 min']);
+	// Am Regionalzug ändert der Schalter nichts: Seine Zeile steht im Bild einfach da.
+	assert.deepEqual(nachher.verbindungen[1].zeile, vorher.verbindungen[0].zeile);
+	assert.deepEqual(beste, {id: ic, knopf: 'Die nehme ich'});
+	assert.equal(arten(gewaehlt.zeilen), 'start weiche zug umstieg zug ziel');
+	assert.deepEqual(gewaehlt.zeilen.filter((z) => z.weiche).map((z) => [z.weiche.nach, z.weiche.text]), [[1, 'Ab hier anders als gebucht'], [0, 'Ab hier wieder wie gebucht']]);
+	assert.match(sprecher, /IC 2263 um 14:05, dann RE 4, an 16:24: nicht erlaubt, erst wenn die Zugbindung aufgehoben ist\./);
+	assert.match(sprecher, /Die nehme ich: IC 2263 um 14:05, dann RE 4, an 16:24\.$/);
 });
 
 test('Rückfrage: Der IC kommt knapp in Ulm an, die App fragt nach dem RE 4 (echte Knopftexte)', () => {
-	const s = szene('rueckfrage');
-	assert.deepEqual(s.vorher.kopf, {text: 'Anschluss in Ulm Hbf gefährdet', farbe: 'unwahrscheinlich'});
-	assert.equal(s.vorher.umstiege[0].text, '2 min');
-	assert.equal(s.frage.text, 'Sitzt du im RE 4?');
-	assert.equal(s.frage.kontext, 'RE 4 ist um 15:10 abgefahren, der Umstieg war unsicher. Mit deiner Antwort rechnet die App weiter.');
-	assert.deepEqual(s.knoepfe, {ja: 'Ja, drin', nein: 'Nein, noch in Ulm Hbf', anders: 'Ich bin woanders'});
-	assert.equal(s.antwort, 'Du sitzt im RE 4.');
-	assert.deepEqual(s.nachher.umstiege.map(({wort, notiz}) => ({wort, notiz})), [{wort: 'geschafft', notiz: 'laut deiner Antwort'}]);
-	assert.equal(s.nachher.ankunft.erwartet, '16:24');
+	const {vorher, beiFrage, nachher, frage, knoepfe, antwort} = szene('rueckfrage');
+	assert.equal(vorher.satz, 'In Ulm Hbf zügig zum RE 4. 2 min zum Umsteigen.');
+	assert.deepEqual([vorher, beiFrage, nachher].map((a) => stand(a.zeilen)), [
+		['2 min', 'gefährdet', 'rot'], ['2 min', 'offen', null], ['2 min', 'geschafft', 'haken'],
+	]);
+	assert.deepEqual([vorher, beiFrage, nachher].map((a) => umstieg(a.zeilen).bild.notiz), [null, 'Rückfrage oben', 'laut deiner Antwort']);
+	assert.equal(beiFrage.satz, frage.text);
+	assert.equal(frage.text, 'Sitzt du im RE 4?');
+	assert.equal(frage.kontext, 'RE 4 ist um 15:10 abgefahren, der Umstieg war unsicher. Mit deiner Antwort rechnet die App weiter.');
+	assert.deepEqual(knoepfe, {ja: 'Ja, drin', nein: 'Nein, noch in Ulm Hbf', anders: 'Ich bin woanders'});
+	assert.equal(antwort, 'Du sitzt im RE 4.');
+	assert.equal(nachher.ankunft.zeit, '16:24');
+	// Der IC läuft erst (mit +9, an 15:08), dann ist er vorbei; nach der Antwort sitzt man im RE 4.
+	const zuege = (a) => a.zeilen.filter((z) => z.art === 'zug').map((z) => [z.p.zug, z.vergangen, z.hier != null]);
+	assert.deepEqual(zuege(vorher), [['IC 2263', false, true], ['RE 4', false, false]]);
+	assert.deepEqual([umstieg(vorher.zeilen).an.zeit, vorher.zeilen.find((z) => z.art === 'zug').p.verspAn], ['15:08', 9]);
+	assert.deepEqual(zuege(beiFrage), [['IC 2263', true, false], ['RE 4', false, false]]);
+	assert.deepEqual(zuege(nachher), [['IC 2263', true, false], ['RE 4', false, true]]);
 });
 
-test('Rückblick: gebuchte Fahrt bricht in Ulm, weiter RE 4 16:10→17:24, tatsächlich 16:24, Vergleich wie errechnet (−60)', () => {
-	const s = szene('rueckblick');
-	const g = s.gebucht;
-	assert.deepEqual(g.zuege.map(({zug, geplant, tatsaechlich, bruch}) => ({zug, geplant, tatsaechlich, bruch})), [
-		{zug: 'ICE 105', geplant: '14:02 – 14:58', tatsaechlich: '14:19 – 15:15', bruch: null},
-		{zug: 'RE 4', geplant: '15:10 – 16:24', tatsaechlich: '15:10 – 16:24', bruch: 'Anschluss verpasst'},
-	]);
-	assert.equal(g.zuege[0].gewechselt, 'hier bist du gewechselt: IC 2263 ab Stuttgart Hbf');
-	assert.equal(g.zuege[0].umstieg.text, 'Umstieg Ulm Hbf: 12 min geplant · −5 min tatsächlich');
-	assert.deepEqual(g.weiter.zeilen.map((z) => z.text), ['RE 4 Ulm Hbf 16:10 – Friedrichshafen Stadt 17:24']);
-	assert.deepEqual(g.ergebnis.zeilen.map((z) => z.text), [
-		'Mit der gebuchten Fahrt: 17:24 (+60 min)', 'Tatsächlich angekommen: 16:24 (±0 min)', 'Durch das Umplanen 60 min früher',
-	]);
-	assert.deepEqual(s.vergleich, {gebucht: '17:24', tatsaechlich: '16:24', diffMin: -60});
-	assert.equal('tatsaechlich' in s, false);
+test('Rückblick: Ab Stuttgart anders gefahren, ab Ulm wieder wie gebucht, 60 min früher', () => {
+	const {satz, zeilen, zaehler, sprecher} = szene('rueckblick');
+	assert.equal(arten(zeilen), 'start wechsel zug umstieg zug ziel');
+	assert.deepEqual([zeilen[1].ueberschrift, zeilen[1].ort, zeilen[3].ort, zeilen[3].weiche.nach], ['Ab', 'Stuttgart Hbf', 'Ulm Hbf', 0]);
+	assert.deepEqual([zeilen[1].gebucht.text, zeilen[1].genommen.text], ['ICE 105 14:02', 'IC 2263 14:05']);
+	assert.equal(zeilen.at(-1).zeit, '16:24');
+	assert.equal(satz, 'Ab Stuttgart Hbf bist du mit dem IC 2263 gefahren, 60 min früher als mit der gebuchten Fahrt');
+	// Die Differenz zählt in Bildern hoch; das letzte Bild ist der Satz der App.
+	assert.deepEqual(zaehler, {vor: 'Durch das Umplanen ', zahlen: ['10', '20', '30', '40', '50', '60'], nach: ' min früher'});
+	assert.equal(sprecher, `${satz}.`);
 });
 
-test('Alternativen: Reihenfolge wie die Liste der Reiseseite, Ausstieg und Weg je Karte, Schalter vorher aus und nachher an', () => {
-	const {vorher, nachher} = szene('alternativen');
-	const ic = 'beispiel-ic2263+beispiel-re4-1510@Stuttgart Hbf', re = 'beispiel-re4-1610@Ulm Hbf';
-	// Erlaubte nach Ausstieg, darunter die nicht erlaubten (nachErlaubnis, nachAusstieg): Der IC rückt nach oben.
-	assert.deepEqual(vorher.reihe, [re, ic]);
-	assert.deepEqual(nachher.reihe, [ic, re]);
-	const karte = (liste, id) => liste.find((k) => k.id === id);
-	// Nicht erlaubte nennen ihren Ausstieg in der Reiseseite selbst (alternativeZeilen), erlaubte stehen unter einer
-	// Überschrift mit demselben Text; das Bild zeigt ihn an jeder Karte.
-	assert.equal(karte(vorher.alternativen, ic).ausstieg, 'Aussteigen in Stuttgart Hbf');
-	assert.equal(karte(nachher.alternativen, ic).ausstieg, 'Aussteigen in Stuttgart Hbf');
-	assert.equal(karte(nachher.alternativen, re).ausstieg, 'Aussteigen in Ulm Hbf');
-	assert.deepEqual(karte(nachher.alternativen, ic).weg, [
-		{zug: 'IC 2263', ab: '14:05', planAb: '14:05', quelle: 'Transitous'}, {zug: 'RE 4', ab: '15:10', planAb: '15:10', quelle: 'Transitous'},
-	]);
-	assert.deepEqual(karte(vorher.alternativen, re).weg, [{zug: 'RE 4', ab: '16:10', planAb: '16:10', quelle: 'Transitous'}]);
-	assert.equal(vorher.ticket.an, false);
-	assert.equal(nachher.ticket.an, true);
+test('Für den Browser: ohne Zeilen und Verbindungen, die zeichnet der Server', () => {
+	const schlank = ohneZeilen(alle);
+	assert.doesNotMatch(JSON.stringify(schlank), /"(zeilen|verbindungen)"/);
+	assert.deepEqual(schlank.map((s) => [s.id, s.titel, s.untertitel, s.sprecher]), alle.map((s) => [s.id, s.titel, s.untertitel, s.sprecher]));
+	assert.deepEqual(schlank[2].stufen.map((s) => s.versp), [3, 9, 17]);
+	assert.equal(alle[0].zeilen.length, 5, 'die Szenen selbst behalten sie');
 });
 
-test('Rückfrage: unterwegs und angekommen je Zug wie im aktuellen Plan der Reiseseite', () => {
-	const s = szene('rueckfrage');
-	assert.deepEqual(s.vorher.zuege.map((z) => [z.zug, z.unterwegs, z.fertig]), [['IC 2263', true, false], ['RE 4', false, false]]);
-	// Wenn die App fragt, ist der IC angekommen und der RE 4 unterwegs; die Antwort ändert nur den Umstieg.
-	for (const stand of [s.beiFrage, s.nachher]) {
-		assert.deepEqual(stand.zuege.map((z) => [z.zug, z.unterwegs, z.fertig]), [['IC 2263', false, true], ['RE 4', true, false]]);
+test('Im Browser lädt die Erklärung weder Deutung noch Lage noch Datenbank', () => {
+	const gesehen = new Map(), offen = [new URL('../app/so-gehts/abspieler.js', import.meta.url)];
+	while (offen.length) {
+		const datei = offen.pop();
+		if (gesehen.has(datei.pathname)) continue;
+		const text = readFileSync(datei, 'utf8');
+		gesehen.set(datei.pathname, text);
+		for (const m of text.matchAll(/(?:from|import)\s+['"](\.[^'"]+)['"]/g)) offen.push(new URL(m[1], datei));
 	}
-	assert.deepEqual(s.nachher.zuege, s.beiFrage.zuege);
-	assert.deepEqual(s.beiFrage.umstiege[0], {text: '2 min', wort: 'offen', farbe: 'unbekannt', notiz: 'Rückfrage oben'});
-	assert.equal(s.beiFrage.empfehlung, s.frage.text);
-	// Der IC kommt mit +9 an: 15:08 statt 14:59.
-	assert.deepEqual([s.vorher.zuege[0].planAn, s.vorher.zuege[0].an, s.vorher.zuege[0].abweichung], ['14:59', '15:08', 9]);
-	assert.equal(s.vorher.empfehlung, 'In Ulm Hbf zügig zum RE 4. 2 min zum Umsteigen.');
-	assert.deepEqual(s.vorher.umstiege[0], {text: '2 min', wort: 'gefährdet', farbe: 'unwahrscheinlich', notiz: null});
-	assert.deepEqual(s.nachher.umstiege[0], {text: '2 min', wort: 'geschafft', farbe: 'unbekannt', notiz: 'laut deiner Antwort'});
-});
-
-test('Rückblick: Worte der gebuchten Fahrt und die hochzählende Differenz aus dem Satz der App', () => {
-	const s = szene('rueckblick');
-	assert.deepEqual(s.worte, {titel: GEBUCHT_TITEL, ...GEBUCHT_WORTE});
-	const satz = s.gebucht.ergebnis.zeilen.find((z) => z.differenzMin != null).text;
-	assert.deepEqual(s.zaehler, {vor: 'Durch das Umplanen ', zahlen: ['10', '20', '30', '40', '50', '60'], nach: ' min früher'});
-	// Das letzte Bild des Zählers ist genau der Satz der App.
-	assert.equal(`${s.zaehler.vor}${s.zaehler.zahlen.at(-1)}${s.zaehler.nach}`, satz);
-	assert.equal(s.zaehler.zahlen.at(-1), String(-s.vergleich.diffMin));
-});
-
-test('Strecken der Szenen: dieselben Zeilen wie auf den Seiten', () => {
-	const arten = (z) => z.map((x) => x.art).join(' ');
-	assert.equal(arten(szene('anlegen').zeilen), 'start zug umstieg zug ziel');
-	assert.deepEqual([szene('verspaetung').start, ...szene('verspaetung').stufen].map((x) => x.ansicht.zeilen.find((z) => z.art === 'umstieg').bild.zeichen), ['gruen', 'gelb', 'rot', 'kreuz']);
-	assert.equal(arten(szene('alternativen').gewaehlt.zeilen), 'start weiche zug umstieg zug ziel');
-	assert.deepEqual(szene('alternativen').gewaehlt.zeilen.filter((z) => z.weiche).map((z) => z.weiche.nach), [1, 0]);
-	const r = szene('rueckblick');
-	assert.equal(arten(r.zeilen), 'start wechsel zug umstieg zug ziel');
-	assert.deepEqual([r.zeilen[1].ueberschrift, r.zeilen[1].ort, r.zeilen[3].ort, r.zeilen[3].weiche.nach], ['Ab', 'Stuttgart Hbf', 'Ulm Hbf', 0]);
-	assert.equal(r.satz, 'Ab Stuttgart Hbf bist du mit dem IC 2263 gefahren, 60 min früher als mit der gebuchten Fahrt');
-});
-
-test('Ansichten der Szenen: Satz, Ankunft und Stand wie auf der Reiseseite', () => {
-	assert.deepEqual(szene('unterwegs').ansicht, szene('verspaetung').start.ansicht);
-	const {satz, ankunft, stand} = szene('unterwegs').ansicht;
-	assert.deepEqual({satz, ankunft, stand}, {
-		satz: 'Um 14:02 in ICE 105 einsteigen.', stand: 'Stand 13:25',
-		ankunft: {davor: null, zeit: '16:24', ort: 'Friedrichshafen Stadt', neben: 'pünktlich'},
-	});
-	assert.deepEqual(szene('verspaetung').stufen.map((s) => s.ansicht.stand), ['Stand 13:35', 'Stand 13:45', 'Stand 13:55']);
-	const r = szene('rueckfrage');
-	assert.equal(r.beiFrage.ansicht.satz, 'Sitzt du im RE 4?');
-	const umstieg = r.nachher.ansicht.zeilen.find((z) => z.art === 'umstieg');
-	assert.deepEqual([umstieg.bild.wort, umstieg.bild.zeichen], ['geschafft', 'haken']);
-});
-
-test('Alternativen als Verbindungen: Reihenfolge der Liste, der IC erst gesperrt, dann oben', () => {
-	const {vorher, nachher} = szene('alternativen');
-	const kurz = (l) => l.verbindungen.map(({o, zeile}) => [o.abschnitte[0].zug, o.erlaubt, zeile.zeichen]);
-	assert.deepEqual(vorher.verbindungen.map(({o}) => o.id), vorher.reihe);
-	assert.deepEqual(nachher.verbindungen.map(({o}) => o.id), nachher.reihe);
-	assert.deepEqual(kurz(vorher).map(([zug, erlaubt]) => [zug, erlaubt]), [['RE 4', true], ['IC 2263', false]]);
-	assert.equal(kurz(vorher)[1][2], null);
-	assert.deepEqual(kurz(nachher)[0], ['IC 2263', true, 'gruen']);
-	assert.equal(nachher.verbindungen[0].einzelheiten.knopf.text, 'Die nehme ich');
+	const dateien = [...gesehen.keys()];
+	assert.ok(dateien.some((d) => d.endsWith('/so-gehts/szenen.js')), 'die Szenen sind dabei');
+	for (const name of ['deutung', 'lage', 'quellen', 'speicher']) assert.deepEqual(dateien.filter((d) => d.endsWith(`/lib/${name}.js`)), [], name);
 });
 
 test('Modul importiert weder speicher, zugang, quellen noch next/*', () => {
@@ -279,15 +207,10 @@ test('Untertitel und Texte wörtlich', () => {
 	assert.ok(app('schalter.js').includes(`<strong>${t.schalter.titel}</strong>`));
 	// Weitere Worte der Reiseseite, die dort im JSX stehen.
 	const seite = app('reise/[id]/page.js');
-	assert.equal(t.bild.aussteigen('Ulm Hbf'), 'Aussteigen in Ulm Hbf');
-	assert.ok(seite.includes('<span>Aussteigen in {g.ausstieg.name}</span>'));
 	assert.ok(seite.includes(`<span>${t.bild.fernzuegeFrei}</span>`));
-	// „dann“ kommt aus lib/deutung.js. „unterwegs“ sagt auf der Reiseseite der Punkt auf dem Gleis: Das Wort steht nur
-	// noch in der Erklärung, bis sie dieselbe Strecke zeigt.
-	const zwei = zustand('ausfall_start').lage;
-	assert.equal(verbindungZeile(zwei.alternativen.find((o) => o.abschnitte.length === 2), zwei).dann, `${t.bild.dann.replace(', ', '')}ICE 1`);
-	assert.equal(t.bild.unterwegs, 'unterwegs');
-	assert.ok(!seite.includes('unterwegs</span>'));
+	for (const wort of Object.values(t.bild.tendenz)) assert.ok(seite.includes(`'${wort}'`), wort);
+	// Mehr Worte braucht die Erklärung nicht: Alles andere sagen die Bausteine der Seiten.
+	assert.deepEqual(Object.keys(t.bild), ['neueReise', 'fernzuegeFrei', 'tendenz']);
 });
 
 // Ablauf des Abspielers: reiner Reducer, die Zeit kommt mit jedem Ereignis.
