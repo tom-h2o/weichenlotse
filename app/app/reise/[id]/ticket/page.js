@@ -6,6 +6,7 @@ import {ersterFernzug} from '../../../../lib/ticket.js';
 import {gebuchteZuege} from '../../../../lib/anlegen.js';
 import {uhr, tag} from '../../../../lib/zeit.js';
 import {artText, dannFuss} from '../../../../lib/verkehr.js';
+import {reiseTitel} from '../../../../lib/deutung.js';
 import {ticketAktion} from '../../../aktionen.js';
 import {ReiseLoeschen} from '../../../loeschen.js';
 import {Kopf} from '../../../rahmen.js';
@@ -25,7 +26,7 @@ export default async function Ticket({params}) {
 	const art = !fernzug && neu && dticket ? 'nahverkehr' : letzte ?? reise.ticket.art;
 	return (
 		<>
-			<Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
+			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}</p>
 			{reise.gelesenVon === 'claude' && <p className="hinweis-kasten">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
 			{reise.abschnitte.some((a) => !a.tripId) && <p className="hinweis-kasten">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}

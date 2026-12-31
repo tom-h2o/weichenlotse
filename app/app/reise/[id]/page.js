@@ -13,7 +13,7 @@ import {vorabendGilt} from '../../../lib/vorabend.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {strecke, streckeGeplant, verbindung} from '../../../lib/strecke.js';
-import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF, WOANDERS_ZUSATZ} from '../../../lib/deutung.js';
+import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF, WOANDERS_ZUSATZ, reiseTitel} from '../../../lib/deutung.js';
 import {Versatz} from '../../teile.js';
 import {Ankunft, Satz} from '../../ansage.js';
 import {Strecke, Umstieg, Verbindung, Zugzeile} from '../../strecke.js';
@@ -148,7 +148,7 @@ export default async function Reise({params, searchParams}) {
 	}
 	const lage = ohneBeantworteteFrage(letzte?.lage, reise.zustand?.antworten);
 	const dticket = await hatDeutschlandticket(person);
-	const kopf = (stand) => <Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={stand} />;
+	const kopf = (stand) => <Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={stand} />;
 	const etikett = (p) => <Angehaengt zug={p} dticket={dticket} />;
 
 	if (!lage) {

@@ -11,7 +11,7 @@ import {verspaetungsKurve} from '../../../../lib/kurve.js';
 import {uhr, tag, tagWort, minuten} from '../../../../lib/zeit.js';
 import {BEOBACHTUNG_VORLAUF_MS} from '../../../../lib/lage.js';
 import {fuerDichBeendet} from '../../../../lib/gebucht.js';
-import {anzeigeWechsel, wechselZeilen, anzeigeTitel, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W} from '../../../../lib/deutung.js';
+import {anzeigeWechsel, wechselZeilen, anzeigeTitel, andereOptionen, GEBUCHT_TITEL, GEBUCHT_WORTE as W, reiseTitel} from '../../../../lib/deutung.js';
 import {vermerkText} from '../../../../lib/vermerke.js';
 import {Ankunft, Satz} from '../../../ansage.js';
 import {Strecke} from '../../../strecke.js';
@@ -149,7 +149,7 @@ export default async function Rueckblick({params}) {
 	const jetzt = Date.now();
 	return (
 		<>
-			<Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={{text: tagWort(reise.abfahrt, jetzt), alt: false}} />
+			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={{text: tagWort(reise.abfahrt, jetzt), alt: false}} />
 			<section className="ansage" aria-label="Rückblick">
 				<Satz text={blick.satz} />
 				{!fuerDichBeendet(reise) && <p><Link className="textknopf" href={`/reise/${id}`}>Zur laufenden Reise</Link></p>}

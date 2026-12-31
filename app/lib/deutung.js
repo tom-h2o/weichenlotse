@@ -859,6 +859,9 @@ export function laufwegText(p, fahrt) {
 	return anzahl > 2 ? zwischenhalteText(anzahl - 2, p.richtung) : `ohne Zwischenhalt${p.richtung ? `, Richtung ${p.richtung}` : ''}`;
 }
 
+// Der Titel einer Reise in der Kopfleiste. Der Strich hängt am ersten Namen: Umgebrochen wird danach, nicht davor.
+export const reiseTitel = (start, ziel) => `${start}\u00a0– ${ziel}`;
+
 // Hält in großer Schrift zusammen, was zusammengehört: „RE 5“, „Gleis 3“, „um 21:59“, „4 min“. Nur zum Anzeigen.
 export const zusammen = (text) => text.replace(/(?<![\p{L}\d])([A-ZÄÖÜ]{1,4}|Gleis|Fern|Bus|[Uu]m) (?=\d)|(?<=\d) (?=min\b)/gu, (_, wort = '') => `${wort}\u00a0`);
 

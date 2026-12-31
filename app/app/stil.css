@@ -19,7 +19,7 @@
 @media (prefers-color-scheme: dark) {
 	:root {
 		--grund: #0b0e0d; --leiste: #121615; --text: #eceee9; --leise: #a3aca5; --linie: #28302d;
-		--gleis: #8a958f; --weg: #4a534f;
+		--gleis: #c9d0ca; --weg: #4a534f;
 		--umstieg: #1f4a7c; --umstieg-leise: #d3e0ef; --umstieg-blass: #7f9fc2;
 		--stoerung: #ff8f86; --kreuz: #ffa39b;
 	}
@@ -72,7 +72,9 @@ p { margin: .4rem 0; }
 	.kopf { border-bottom-color: transparent; animation: kopf-linie linear both; animation-timeline: scroll(); animation-range: 0 24px; }
 }
 @keyframes kopf-linie { to { background: var(--leiste); border-bottom-color: var(--linie); } }
-.kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
+/* Getrennt wird erst ab zwölf Buchstaben, mit mindestens vier auf jeder Seite: „Tübingen“ bleibt ganz. */
+.kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere;
+	hyphenate-limit-chars: 12 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
 .kopf.gross h1 { font-size: min(1.7rem, 36px); }
 /* Knopf nur mit Symbol: ohne Fläche, 44 px zum Tippen. Links bündig mit dem Text, obwohl die Fläche größer ist. */
 .rund { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--text); }
@@ -631,7 +633,9 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 /* Woher eine Zeit stammt: ein kleines Schild in leiser Farbe. */
 .quelle { display: inline-block; margin-left: .3rem; padding: 0 .2rem; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; font-size: .72rem; font-weight: 400; line-height: 1.3; color: var(--leise); white-space: nowrap; vertical-align: .08em; }
 /* „eigene Rechnung“ am Umstieg: dasselbe Schild unter dem Stufenwort, mit Rand in der leisen Farbe des Blocks. */
-.umstieg-stand .quelle { display: block; width: fit-content; margin: .15rem 0 0 auto; border-color: var(--leise); vertical-align: baseline; }
+/* In großer Schrift bricht das Schild um: Als eine Zeile schöbe es Minuten und Lampe über den Rand. */
+.umstieg-stand > span { min-width: 0; }
+.umstieg-stand .quelle { display: block; width: fit-content; margin: .15rem 0 0 auto; border-color: var(--leise); vertical-align: baseline; white-space: normal; }
 @container (max-width: 19rem) { .umstieg-stand .quelle { margin-left: 0; } }
 /* Die Verspätung an einem Halt, klein hinter seiner Zeit. */
 .am-halt { margin-left: .4rem; font-size: .85em; font-weight: 600; white-space: nowrap; }

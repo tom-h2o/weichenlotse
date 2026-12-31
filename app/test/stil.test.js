@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { reiseTitel } from '../lib/deutung.js';
 
 const css = readFileSync(new URL('../app/stil.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 // Innerste Regeln, auch die in @media.
@@ -69,11 +70,31 @@ const HELL = {
 	'lampe-gruen': '#1fd07f', 'lampe-gelb': '#ffc400', 'lampe-rot': '#ff4a3d', 'lampe-aus': '#33424f', gehaeuse: '#0c1520',
 };
 const DUNKEL = {...HELL,
-	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#8a958f', weg: '#4a534f',
+	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#c9d0ca', weg: '#4a534f',
 	umstieg: '#1f4a7c', 'umstieg-leise': '#d3e0ef', 'umstieg-blass': '#7f9fc2', stoerung: '#ff8f86',
 	// Heller als im Hellen: Auf dem dunklen Blau ist das Kreuz-Rot auch Schrift.
 	kreuz: '#ffa39b',
 };
+test('Schild „eigene Rechnung“ am Umstieg: bricht in großer Schrift um, statt den Block über den Rand zu schieben', () => {
+	// Sonst ist ein Schild eine Zeile. Hier steht es unter den Minuten in einer schmalen Spalte.
+	assert.match(regel('.quelle'), /white-space:\s*nowrap/);
+	assert.match(regel('.umstieg-stand .quelle'), /white-space:\s*normal/);
+	assert.match(regel('.umstieg-stand > span'), /min-width:\s*0/);
+});
+
+test('Kopfleiste: „Start – Ziel“ bricht nach dem Strich um und trennt keine kurzen Namen', () => {
+	// Der Strich hängt am ersten Namen: geschütztes Leerzeichen davor, gewöhnliches danach.
+	assert.equal(reiseTitel('Köln Hbf', 'Tübingen Hbf'), 'Köln Hbf\u00a0– Tübingen Hbf');
+	for (const seite of ['reise/[id]/page.js', 'reise/[id]/rueckblick/page.js', 'reise/[id]/ticket/page.js']) {
+		const text = readFileSync(new URL(`../app/${seite}`, import.meta.url), 'utf8');
+		assert.match(text, /<Kopf titel=\{reiseTitel\(reise\.start, reise\.ziel\)\}/, seite);
+	}
+	// Getrennt wird erst ab zwölf Buchstaben, mit mindestens vier auf jeder Seite: „Tübingen“ bleibt ganz.
+	const h1 = regel('.kopf h1');
+	assert.match(h1, /hyphenate-limit-chars:\s*12 4 4/);
+	assert.match(h1, /-webkit-hyphenate-limit-before:\s*4;\s*-webkit-hyphenate-limit-after:\s*4/);
+});
+
 // Die Variablen aus allen :root-Regeln, hell, und mit denen aus „prefers-color-scheme: dark“ überschrieben, dunkel.
 const DUNKEL_BLOCK = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/g;
 const lesen = (texte) => Object.fromEntries(texte.flatMap((t) => [...t.matchAll(/--([\w-]+):\s*([^;]+)/g)]).map(([, n, w]) => [n, w.trim()]));
