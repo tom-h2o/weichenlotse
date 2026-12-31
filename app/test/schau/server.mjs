@@ -45,7 +45,7 @@ globalThis.fetch = async (adresse, optionen) => {
 
 // ---------- Die Reisen, verschoben auf die aktuelle Minute ----------
 
-const {ZUSTAENDE, zustand, verschieben} = await import('../zustaende.js');
+const {ZUSTAENDE, zustand, verschieben, rechnen, DREI, grundDrei, laeufeDrei, suche, fahrt} = await import('../zustaende.js');
 const {GEFAHRENE} = await import('../gefahrene.js');
 const s = await import('../../lib/speicher.js');
 const leise = console.log;
@@ -62,11 +62,15 @@ async function anlegen(name, roh, status) {
 	if (status !== 'entwurf') await s.reiseAendern(id, {status, zustand: z});
 	return id;
 }
-// Neben den Zuständen: noch ohne Ticket; die Beobachtung hat begonnen, die erste Runde kommt gleich; ein alter Stand.
+// Neben den Zuständen: noch ohne Ticket; die Beobachtung hat begonnen, die erste Runde kommt gleich; ein alter Stand;
+// ein zweiter Riss nach einer eigenen Wahl.
 const WEITERE = [
 	{...zustand('vor_beobachtung'), name: 'entwurf', status: 'entwurf'},
 	{...zustand('abfahrt'), name: 'gleich', lage: null},
 	{...zustand('knapp'), name: 'alter_stand', alt: 12},
+	// Schon am ersten Umstieg anders gefahren als gebucht, am dritten reißt es: Der Weg liegt rechts und bleibt dort.
+	{...rechnen(DREI, {reise: {...grundDrei(), planUrsprung: grundDrei().planUrsprung.map((a, i) => i ? {...a, zug: `IC ${90 + i}`} : a)},
+		laeufe: laeufeDrei(20), suchen: [suche('D', 30, fahrt('RB 12', 'v6', false, 'D', 372, 'E', 410))]}), name: 'schon_rechts'},
 ];
 for (const {name, reise, lage: rohLage, jetzt, status = 'bereit', alt} of [...ZUSTAENDE, ...WEITERE]) {
 	const mein = eigen(name, start - jetzt);
