@@ -19,11 +19,10 @@ export const ERKLAERUNG_TEXTE = {
 	navigator: {teilen: 'Teilen', app: 'Weichenlotse', anlegen: 'Reise anlegen'},
 	// Die Push-Meldung: Absender und Zeit über Titel und Text (die kommen aus lib/melden.js).
 	push: {absender: 'Weichenlotse', wann: 'jetzt'},
-	// Beschriftungen in den Bildern, die auf den Seiten im JSX stehen: „Neue Reise“ (app/neu), Ticket mit aufgehobener
-	// Zugbindung und Tendenz (app/reise/[id]/page.js).
+	// Beschriftungen in den Bildern, die auf den Seiten im JSX stehen: „Neue Reise“ (app/neu) und die Tendenz
+	// (app/reise/[id]/page.js). Was am Ticket steht, kommt wie auf der Reiseseite aus ticketAnsicht.
 	bild: {
 		neueReise: 'Neue Reise',
-		fernzuegeFrei: 'Fernzüge frei',
 		tendenz: {wächst: 'Verspätung steigt', schrumpft: 'Verspätung sinkt'},
 	},
 	// Der Schalter der Reiseseite (app/schalter.js), dort im JSX.

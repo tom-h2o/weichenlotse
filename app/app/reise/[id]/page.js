@@ -80,45 +80,37 @@ function Gebucht({g, id, jetzt, etikett, anbieten}) {
 	);
 }
 
-// Was zur Zugbindung zu sagen ist: Grund, die beiden Werte, Erklärung und Handschalter.
-// Steht das Ticket über der Strecke, sind die Zahlen zugeklappt: Darunter kommt der Umstieg, auf den es ankommt.
-function TicketInhalt({id, t, zustand, bindung, kurz = false}) {
-	const zahlen = bindung && (
-		<>
-			<dl className="werte">
-				{[bindung.deine, ...(bindung.bahnFehlt ? [] : [bindung.bahn])].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.wert}</dd></div>)}
-			</dl>
-			{bindung.bahnFehlt && <div className="leise">{bindung.bahnFehlt}</div>}
-			<div className="leise">{bindung.erklaerung}</div>
-		</>
-	);
+// Was zur Zugbindung zu sagen ist: Grund, bei „zu prüfen“ zuerst der Handschalter, die beiden Werte mit Erklärung.
+function TicketInhalt({id, t, zustand, bindung}) {
 	return (
 		<>
 			{t.grund && <div className="leise">{t.grund}</div>}
 			{zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
-			{kurz && zahlen ? <details><summary className="zeile-auf"><span>So wird gerechnet</span></summary>{zahlen}</details> : zahlen}
+			{bindung && (
+				<>
+					<dl className="werte">
+						{[bindung.deine, ...(bindung.bahnFehlt ? [] : [bindung.bahn])].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.wert}</dd></div>)}
+					</dl>
+					{bindung.bahnFehlt && <div className="leise">{bindung.bahnFehlt}</div>}
+					<div className="leise">{bindung.erklaerung}</div>
+				</>
+			)}
 			{!ohneZugbindung(t) && zustand !== 'pruefen' && <Handschalter id={id} an={!!t.handschalter} />}
 		</>
 	);
 }
 
-// Das Ticket: ausführlich, nur wenn es zählt; sonst eine Zeile, zum Aufklappen, wenn es darunter etwas zu sehen gibt.
+// Das Ticket: eine Zeile zum Aufklappen, über der Strecke (oben), wenn es zählt, sonst darunter. Kräftig der Name, leise der
+// Stand. Offen steht sie nur da, wenn hinter dem Schalter eine schnellere Verbindung wartet; was du danach von Hand auf- oder
+// zuklappst, bleibt über das Neuladen jeder Minute stehen (das Attribut open ändert sich dabei nicht).
 function Ticket({id, t, ansicht, bindung}) {
-	const zustand = ticketZustand(t);
-	const inhalt = <TicketInhalt id={id} t={t} zustand={zustand} bindung={bindung} kurz={ansicht.voll} />;
-	if (ansicht.voll) {
-		return (
-			<section className="ticket" aria-label="Ticket">
-				<p className="ticket-kopf"><strong>{ansicht.zeile}</strong>{zustand === 'aufgehoben' && <span>Fernzüge frei</span>}</p>
-				{inhalt}
-			</section>
-		);
-	}
 	if (ansicht.zielErreicht || ohneZugbindung(t)) return <p className="zeile-fest">{ansicht.zeile}</p>;
 	return (
-		<details className="ticket">
-			<summary className="zeile-auf"><span><strong>{zusammen(ansicht.zeile)}</strong></span></summary>
-			{inhalt}
+		<details className={`ticket${ansicht.voll ? ' oben' : ''}`} aria-label="Ticket" open={ansicht.offen || undefined}>
+			<summary className="zeile-auf">
+				<span><strong>{zusammen(ansicht.name)}</strong>{ansicht.stand && <span className="leise">{zusammen(ansicht.stand)}</span>}</span>
+			</summary>
+			<TicketInhalt id={id} t={t} zustand={ticketZustand(t)} bindung={bindung} />
 		</details>
 	);
 }

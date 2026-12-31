@@ -31,6 +31,9 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const k = kopf(l), karte = ankunftsKarte(l), rat = empfehlung(l), bindung = zugbindungZeilen(l), h = handlung(l), ansicht = ticketAnsicht(l);
 		const plan = planAnzeige(l);
 		assert.equal(ansicht.zielErreicht, false, name);
+		assert.equal(typeof ansicht.offen, 'boolean', name);
+		assert.doesNotMatch([ansicht.name, ansicht.stand, ansicht.zeile].filter(Boolean).join(' '), /undefined|NaN/, name);
+		assert.ok(ansicht.name, name);
 		assert.equal(typeof karte.geplantZeigen, 'boolean', name);
 		assert.equal(typeof karte.puenktlich, 'boolean', name);
 		const letzter = l.plan.at(-1);

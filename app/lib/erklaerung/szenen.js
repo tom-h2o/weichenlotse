@@ -48,9 +48,10 @@ function ansichtVon(lage, ursprung) {
 // Die Tendenz in der Sprache der App: nur wächst oder schrumpft, sonst nichts.
 const tendenzVon = (r) => r === 'wächst' || r === 'schrumpft' ? r : null;
 // an: Stellung des Handschalters (Bahn hat Zugbindung aufgehoben).
-const ticketVon = (lage) => ({
-	zustand: ticketZustand(lage.ticket), zeile: ticketAnsicht(lage).zeile, grund: lage.ticket.grund, an: Boolean(lage.ticket.handschalter),
-});
+const ticketVon = (lage) => {
+	const {zeile, name, stand} = ticketAnsicht(lage);
+	return {zustand: ticketZustand(lage.ticket), zeile, name, stand, grund: lage.ticket.grund, an: Boolean(lage.ticket.handschalter)};
+};
 
 // Ticket und Alternativen einer Runde. reihe: die Kennungen in der Reihenfolge der Reiseseite, erlaubte nach Ausstieg
 // gruppiert, darunter die nicht erlaubten; verbindungen: je Kennung, was die Zeile Verbindung (app/strecke.js) braucht.

@@ -393,7 +393,7 @@ a.karte, .tab, .rund { position: relative; }
 .satz { margin: 0; font-size: min(1.7rem, 46px); font-weight: 700; line-height: 1.14; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
 .ansage p + p, .ansage .satz + p { margin-top: .5rem; }
 .ansage button, .gebucht button { max-width: 100%; overflow-wrap: anywhere; }
-section.ticket, .abzeile { overflow-wrap: anywhere; }
+.ticket, .abzeile { overflow-wrap: anywhere; }
 .ansage form { margin-top: .75rem; }
 .ansage .antwort-zeile + form { margin-top: 0; }
 .ankunft-oben { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 14px; margin: 1.1rem 0; overflow-wrap: anywhere; }
@@ -404,10 +404,15 @@ section.ticket, .abzeile { overflow-wrap: anywhere; }
 .ankunft-ort strong { display: block; font-weight: 600; font-size: 1.1rem; }
 .ankunft-oben > div, .ankunft-oben > .stoerung { flex-basis: 100%; }
 .zeile-fest { margin: 0; padding: .9rem 0; border-bottom: 1px solid var(--linie); }
-section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid var(--linie); }
-section.ticket .zeile-auf { border-bottom: 0; }
-.ticket-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; margin-top: 0; }
+/* Das Ticket der Reiseseite ist eine Zeile: kräftig der Name, darunter leise der Stand. Über der Strecke steht es dicht
+   zwischen Ankunft und Gleis, damit der Umstieg auf den ersten Bildschirm passt. */
+details.ticket .zeile-auf .leise { display: block; }
+details.ticket.oben { margin: 4px 0; }
 details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-bottom: 1px solid var(--linie); }
+/* So funktioniert's zeigt dieselbe Zeile aufgeklappt, als festen Kasten. */
+section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid var(--linie); }
+.ticket-kopf { margin-top: 0; }
+.ticket-kopf .leise { display: block; }
 .verbindungen .verbindung { border-bottom: 1px solid var(--linie); }
 
 /* ---------- Die Strecke (app/strecke.js) ----------

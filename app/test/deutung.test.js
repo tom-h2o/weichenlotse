@@ -278,22 +278,38 @@ test('zugbindungZeilen', () => {
 test('ticketAnsicht', () => {
 	const l = lageMit(reise(), laeufe(0));
 	const t = (x) => ticketAnsicht({...l, ticket: {...l.ticket, ...x}});
+	const teile = (a) => [a.voll, a.name, a.stand, a.zeile, a.offen, a.zielErreicht];
 	assert.equal(ZUGBINDUNG_NAH_MIN, 15);
-	assert.deepEqual(ticketAnsicht(l), {voll: false, zeile: 'Zugbindung gilt', zielErreicht: false});
-	for (const eigeneVersp of [-3, null]) assert.equal(t({eigeneVersp}).zeile, 'Zugbindung gilt');
-	assert.deepEqual(t({eigeneVersp: 12}), {voll: false, zeile: 'Zugbindung gilt · am Ticketziel +12 von 20 min', zielErreicht: false});
+	assert.deepEqual(ticketAnsicht(l), {voll: false, zielErreicht: false, zeile: 'Zugbindung gilt', name: 'Zugbindung gilt', stand: null, offen: false});
+	for (const eigeneVersp of [-3, null, 0]) assert.deepEqual([t({eigeneVersp}).zeile, t({eigeneVersp}).stand], ['Zugbindung gilt', null]);
+	assert.deepEqual(teile(t({eigeneVersp: 12})), [false, 'Zugbindung gilt', 'jetzt +12, fällt ab +20 min', 'Zugbindung gilt · jetzt +12, fällt ab +20 min', false, false]);
 	// Es zählt der größere Wert, auch in der eingeklappten Zeile.
-	assert.equal(t({eigeneVersp: 3, bahnVersp: 12}).zeile, 'Zugbindung gilt · am Ticketziel +12 von 20 min');
+	assert.equal(t({eigeneVersp: 3, bahnVersp: 12}).zeile, 'Zugbindung gilt · jetzt +12, fällt ab +20 min');
+	// Ticket über die Grenze: Die Zeile nennt dessen Schwelle.
+	assert.equal(t({eigeneVersp: 12, schwelle: 60}).stand, 'jetzt +12, fällt ab +60 min');
 	assert.equal(t({eigeneVersp: 14}).voll, false);
-	assert.deepEqual(t({eigeneVersp: 15}), {voll: true, zeile: 'Zugbindung gilt', zielErreicht: false});
+	// Über der Strecke, nah an der Schwelle: dieselbe Zeile.
+	assert.deepEqual(teile(t({eigeneVersp: 15})), [true, 'Zugbindung gilt', 'jetzt +15, fällt ab +20 min', 'Zugbindung gilt · jetzt +15, fällt ab +20 min', false, false]);
 	assert.equal(t({eigeneVersp: 3, bahnVersp: 16}).voll, true);
-	for (const zustand of ['pruefen', 'eigene']) assert.deepEqual(t({zustand}), {voll: true, zeile: 'Zugbindung womöglich aufgehoben', zielErreicht: false});
-	assert.deepEqual(t({zustand: 'aufgehoben'}), {voll: true, zeile: 'Zugbindung aufgehoben', zielErreicht: false});
-	assert.deepEqual(t({zustand: 'flex'}), {voll: false, zeile: 'Flexpreis: keine Zugbindung', zielErreicht: false});
+	for (const zustand of ['pruefen', 'eigene']) assert.deepEqual(teile(t({zustand})), [true, 'Zugbindung womöglich aufgehoben', 'im DB Navigator prüfen', 'Zugbindung womöglich aufgehoben', false, false]);
+	assert.deepEqual(teile(t({zustand: 'aufgehoben'})), [true, 'Zugbindung aufgehoben', 'Fernzüge frei', 'Zugbindung aufgehoben', false, false]);
+	assert.deepEqual(teile(t({zustand: 'flex'})), [false, 'Flexpreis: keine Zugbindung', null, 'Flexpreis: keine Zugbindung', false, false]);
 	for (const zustand of ['gilt', 'pruefen', 'aufgehoben', 'flex']) {
-		assert.deepEqual(t({zustand, eigeneVersp: 25, zielErreicht: true, ziel: 'Bahnhof C'}),
-			{voll: false, zielErreicht: true, zeile: 'Ticketziel Bahnhof C erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.'});
+		const a = t({zustand, eigeneVersp: 25, zielErreicht: true, ziel: 'Bahnhof C'});
+		assert.deepEqual([a.voll, a.zielErreicht, a.zeile, a.offen], [false, true, 'Ticketziel Bahnhof C erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.', false]);
 	}
+});
+
+test('ticketAnsicht: offen ist die Zeile nur, wenn hinter dem Schalter eine schnellere Verbindung wartet', () => {
+	const l = zustand('nicht_erreichbar').lage;
+	const a = ticketAnsicht(l);
+	assert.deepEqual([a.voll, a.name, a.stand, a.offen], [true, 'Zugbindung womöglich aufgehoben', 'im DB Navigator prüfen', false]);
+	const fallsFrei = {zuege: 'ICE 9', ab: z(75), ankunft: z(150), abweichungMin: -30};
+	assert.equal(ticketAnsicht({...l, ankunft: {...l.ankunft, fallsFrei}}).offen, true);
+	// Ist sie schon aufgehoben oder gilt sie, gibt es nichts zu prüfen.
+	const sicher = zustand('sicher').lage;
+	assert.equal(ticketAnsicht({...sicher, ankunft: {...sicher.ankunft, fallsFrei}}).offen, false);
+	assert.equal(ticketAnsicht({...l, ticket: {...l.ticket, zustand: 'aufgehoben'}, ankunft: {...l.ankunft, fallsFrei}}).offen, false);
 });
 
 test('zugbindungZeilen: getrennte Fahrscheine', () => {

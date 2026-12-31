@@ -453,15 +453,24 @@ const NAH_MIN = 5;
 export const ZUGBINDUNG_NAH_MIN = ZUGBINDUNG_AB_MIN - NAH_MIN;
 const vonSchwelle = (min, t) => min > 0 ? `${versatz(min)} von ${schwelleVon(t)} min` : `${versatz(min)} min`;
 
-// Wie die Ticketkarte dasteht: die eine Zeile, und ob sie voll gezeigt wird. Es zählt der größere der beiden Werte.
+// Was leise neben dem Namen steht: wohin du schaust, was frei ist, wie weit es bis zur Schwelle noch ist.
+const TICKET_STAND = {pruefen: 'im DB Navigator prüfen', aufgehoben: 'Fernzüge frei'};
+
+// Wie das Ticket dasteht: als eine Zeile, über der Strecke (voll) oder darunter. Es zählt der größere der beiden Werte.
+// offen: Die Zeile steht aufgeklappt da, weil hinter dem Schalter eine schnellere Verbindung wartet.
 export function ticketAnsicht(lage) {
 	const t = lage.ticket;
-	if (t.zielErreicht) return {voll: false, zielErreicht: true, zeile: `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`};
+	if (t.zielErreicht) {
+		const zeile = `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`;
+		return {voll: false, zielErreicht: true, zeile, name: zeile, stand: null, offen: false};
+	}
 	const zustand = ticketZustand(t);
 	const groesste = Math.max(t.eigeneVersp ?? -Infinity, t.bahnVersp ?? -Infinity);
 	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= schwelleVon(t) - NAH_MIN);
-	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste, t)}` : '';
-	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
+	const name = TICKET_TEXT[zustand] ?? zustand;
+	const nah = zustand === 'gilt' && groesste > 0 ? `jetzt ${versatz(groesste)}, fällt ab +${schwelleVon(t)} min` : null;
+	return {voll, zielErreicht: false, zeile: nah ? `${name} · ${nah}` : name, name, stand: nah ?? TICKET_STAND[zustand] ?? null,
+		offen: zustand === 'pruefen' && Boolean(lage.ankunft?.fallsFrei)};
 }
 
 // Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Ohne Zugbindung: nichts.

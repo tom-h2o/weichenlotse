@@ -88,10 +88,11 @@ test('Verspätung: +3/+9/+17 machen aus 12 min Grün, Gelb, Rot und Kreuz', () =
 test('Ticket: bei nicht erreichbarem Anschluss „womöglich aufgehoben … prüfen“, nach dem Schalter „von Hand eingetragen: laut Bahn aufgehoben“', () => {
 	const {vorher, nachher, schalter} = szene('alternativen');
 	assert.deepEqual(vorher.ticket, {
-		zustand: 'pruefen', zeile: 'Zugbindung womöglich aufgehoben', an: false,
+		zustand: 'pruefen', zeile: 'Zugbindung womöglich aufgehoben', name: 'Zugbindung womöglich aufgehoben', stand: 'im DB Navigator prüfen', an: false,
 		grund: 'Anschluss in Ulm Hbf voraussichtlich nicht erreichbar. Zugbindung womöglich aufgehoben. Im DB Navigator nachsehen und unten bestätigen, wenn sie dort aufgehoben ist.',
 	});
-	assert.deepEqual(nachher.ticket, {zustand: 'aufgehoben', zeile: 'Zugbindung aufgehoben', grund: 'von Hand eingetragen: laut Bahn aufgehoben', an: true});
+	assert.deepEqual(nachher.ticket, {zustand: 'aufgehoben', zeile: 'Zugbindung aufgehoben', name: 'Zugbindung aufgehoben', stand: 'Fernzüge frei',
+		grund: 'von Hand eingetragen: laut Bahn aufgehoben', an: true});
 	assert.deepEqual(schalter, ERKLAERUNG_TEXTE.schalter);
 });
 
@@ -207,10 +208,11 @@ test('Untertitel und Texte wörtlich', () => {
 	assert.ok(app('schalter.js').includes(`<strong>${t.schalter.titel}</strong>`));
 	// Weitere Worte der Reiseseite, die dort im JSX stehen.
 	const seite = app('reise/[id]/page.js');
-	assert.ok(seite.includes(`<span>${t.bild.fernzuegeFrei}</span>`));
+	// Das Ticket nimmt Name und Stand wie die Reiseseite aus ticketAnsicht, nicht aus einem eigenen Wort.
+	assert.ok(seite.includes('{zusammen(ansicht.stand)}') && app('so-gehts/szenen.js').includes('{t.stand}'));
 	for (const wort of Object.values(t.bild.tendenz)) assert.ok(seite.includes(`'${wort}'`), wort);
 	// Mehr Worte braucht die Erklärung nicht: Alles andere sagen die Bausteine der Seiten.
-	assert.deepEqual(Object.keys(t.bild), ['neueReise', 'fernzuegeFrei', 'tendenz']);
+	assert.deepEqual(Object.keys(t.bild), ['neueReise', 'tendenz']);
 });
 
 // Ablauf des Abspielers: reiner Reducer, die Zeit kommt mit jedem Ereignis.
