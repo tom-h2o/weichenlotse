@@ -215,8 +215,12 @@ i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
 .start-leer h2 { margin: 1.4rem 0 .3rem; font-size: 1.6rem; font-weight: 700; color: inherit; }
 .start-leer .knopf { margin-top: .8rem; }
 .logo-gleis { display: block; height: min(11rem, 45vh); }
-.logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 40; }
+.logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 46; }
 .logo-gleis .alt { stroke: var(--weg); }
+.logo-gleis .schwellen { stroke-width: 70; stroke-dasharray: 12 14; stroke-dashoffset: -7; }
+.logo-gleis .mitte { stroke-width: 25; }
+.logo-gleis .luft { stroke: var(--grund); stroke-width: 53; }
+.logo-gleis .innen { stroke: var(--grund); stroke-width: 32; }
 .logo-gleis circle { fill: var(--lampe-gruen); }
 /* Schalter: ganze Zeile tippbar. An heißt gefüllt, aus heißt Umriss; Grün bleibt den Umstiegen. */
 .schalter-zeile {
@@ -384,16 +388,26 @@ a.karte, .tab, .rund { position: relative; }
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
 .kopf.gross .logo { width: min(2.1rem, 45px); height: min(2.1rem, 45px); margin-right: min(.6rem, 12px); }
-.logo.gross { width: 7rem; height: 7rem; margin: 0; }
-.laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; }
-.laden p:first-of-type { font-weight: 700; font-size: 1.7rem; margin-top: 1rem; }
+.logo.gross { width: min(7rem, 40vw); height: min(7rem, 40vw); margin: 0; }
+.laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; container-type: inline-size; }
+/* Die Tafel mit dem Gruß (app/laden.js): Blätter wie an der Ankunft, hier mit fester Breite. Ein Blatt ist 0,8 em breit,
+   der Abstand 0,06 em: Die längste Reihe (--blaetter) füllt höchstens die Breite, bei jeder Schriftgröße. */
+.gruss { display: flex; flex-direction: column; align-items: center; gap: .12em; margin: 1.2rem 0 .5rem; font-weight: 700; font-size: min(2.1rem, 46px, calc(100cqw / var(--blaetter) / .86)); line-height: 1; }
+.gruss-reihe { display: flex; gap: .06em; }
+.gruss .fb-blatt { width: .8em; padding: .1em 0 .06em; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .gruss .fb-vorn { display: none; } }
+/* Während die Anmeldung geprüft wird (anmelden/tor.js): Die schlichte Warteseite des Pakets pforte-auth weicht dem
+   Ladebildschirm. Zeigt das Paket eine Meldung (kein Zugang, nicht erreichbar), weicht der Ladebildschirm ihr. */
+.tor > [role="status"]:not(.laden) { display: none !important; }
+.tor:has(> main) > .laden { display: none; }
+main:has(> .tor) + footer { display: none; }
 .logo.bewegt .logo-weg { stroke-dasharray: 1; animation: logo-weg 1.6s cubic-bezier(.6, 0, .2, 1) infinite; }
 .logo.bewegt .logo-licht { animation: logo-licht 1.6s ease-out infinite; }
 .logo.bewegt .logo-hof { transform-box: fill-box; transform-origin: center; animation: logo-hof 1.6s ease-out infinite; }
 @keyframes logo-weg { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
 @keyframes logo-licht { 0%, 45% { opacity: .15; } 60%, 100% { opacity: 1; } }
 @keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .logo.bewegt .logo-weg, .logo.bewegt .logo-licht, .logo.bewegt .logo-hof { animation: none; } }
 
 /* ---------- Die Reiseseite ---------- */
 /* Bei großer Schrift rückt der Stand unter die Strecke, statt sie zu zerdrücken. */

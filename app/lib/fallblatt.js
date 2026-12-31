@@ -35,3 +35,50 @@ export function fallblattDauer(alt, neu) {
 		return blaetter ? verzug + blaetter * BLATT_MS : 0;
 	}));
 }
+
+// ---------- Der Gruß auf dem Ladebildschirm (app/laden.js) ----------
+// Eine Tafel aus Blättern, die auf „HALLO“ und den Vornamen blättert. Flott: Der Ladebildschirm ist oft nach einer Sekunde weg.
+
+export const BUCHSTABE_MS = 90;
+export const BUCHSTABE_VERSATZ_MS = 45;
+// So lange steht die leere Tafel, bevor das erste Blatt fällt.
+export const GRUSS_VORLAUF_MS = 100;
+// So viele Blätter hat eine Reihe höchstens. Mit mehr würden sie auf einem schmalen Bildschirm zu klein.
+export const GRUSS_HOECHSTENS = 11;
+
+// Was unter der Tafel steht.
+export const WARTE_TEXT = {laden: 'Verbindungen werden geprüft …', anmelden: 'Anmeldung wird geprüft …'};
+
+const GRUSS = 'Hallo';
+const gross = (text) => text.toLocaleUpperCase('de');
+
+// Der Vorname, wenn er auf die Tafel passt. Ein längerer bleibt weg, statt abgeschnitten zu werden.
+function vorname(name) {
+	const erster = (name ?? '').trim().split(/\s+/)[0];
+	return erster && [...gross(erster)].length <= GRUSS_HOECHSTENS ? erster : null;
+}
+
+// Die Reihen der Tafel, in Großbuchstaben. Ohne Namen (beim allerersten Start) nur der Gruß.
+export const gruss = (name) => [GRUSS, vorname(name)].filter(Boolean).map(gross);
+
+// Derselbe Gruß als Text, für VoiceOver.
+export const grussText = (name) => [GRUSS, vorname(name)].filter(Boolean).join(' ');
+
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ';
+const BLAETTER = 4;
+
+// Die Blätter, die fallen, bis der Buchstabe dasteht: höchstens vier, in der Reihenfolge der Tafel (vor T kommen Q, R, S).
+export function buchstabenFolge(ziel) {
+	const i = ABC.indexOf(ziel);
+	return i < 0 ? [ziel] : [...ABC.slice(Math.max(0, i - BLAETTER + 1), i + 1)];
+}
+
+// Je Reihe und Blatt: das Zeichen, seine Blätter und nach wie vielen Millisekunden das erste fällt. Von links nach rechts
+// eines nach dem anderen, die zweite Reihe schließt an die erste an.
+export function grussPlan(zeilen) {
+	let n = 0;
+	return zeilen.map((zeile) => [...zeile].map((zeichen) => ({zeichen, folge: buchstabenFolge(zeichen), verzug: GRUSS_VORLAUF_MS + BUCHSTABE_VERSATZ_MS * n++})));
+}
+
+// Wie lange es dauert, bis der Gruß steht.
+export const grussDauer = (zeilen) => Math.max(0, ...grussPlan(zeilen).flat().map(({folge, verzug}) => verzug + folge.length * BUCHSTABE_MS));

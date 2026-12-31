@@ -1,12 +1,16 @@
 'use client';
 import {useState} from 'react';
 import {abmelden} from '../../lib/zugang-browser.js';
+import {namenVergessen} from '../namemerken.js';
 
 export function Abmelden() {
 	const [stand, setStand] = useState(null);
 	const los = async () => {
 		setStand('laeuft');
-		try { await abmelden(); } catch { setStand('fehler'); }
+		try {
+			await abmelden();
+			namenVergessen();
+		} catch { setStand('fehler'); }
 	};
 	return (
 		<div className="trenner">
