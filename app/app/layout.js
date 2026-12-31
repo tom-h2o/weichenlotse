@@ -3,7 +3,7 @@ import './stil.css';
 import {Laden} from './laden.js';
 import Rollen from './rollen.js';
 import {FrischHalten} from './aktion.js';
-import {QUELLEN_LEGENDE} from '../lib/deutung.js';
+import {QUELLEN_LEGENDE, LEGENDE_TITEL} from '../lib/deutung.js';
 
 export const metadata = {
 	title: 'Weichenlotse',
@@ -26,8 +26,9 @@ export default function Layout({children}) {
 					<Suspense fallback={<main><Laden /></main>}>
 						<main>{children}</main>
 						<footer>
-							Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards).
-							{' '}{QUELLEN_LEGENDE} Alle Angaben ohne Gewähr.
+							<p>Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards). Alle Angaben ohne Gewähr.</p>
+							{/* Die Legende braucht man einmal: Sie klappt auf, statt auf jeder Seite ausgeschrieben zu stehen. */}
+							<details><summary className="zeile-auf"><span>{LEGENDE_TITEL}</span></summary><p>{QUELLEN_LEGENDE}</p></details>
 						</footer>
 					</Suspense>
 				</div>

@@ -56,7 +56,7 @@ export function Benachrichtigungen() {
 		</>
 	);
 	if (stand === 'fehlt') return <p className="leise">Dieser Browser kann keine Benachrichtigungen.</p>;
-	if (stand === 'gesperrt') return <p className="leise">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts: erst Mitteilungen, dann Weichenlotse.</p>;
+	if (stand === 'gesperrt') return <p className="hinweis-kasten">Benachrichtigungen sind für diese App gesperrt. Freigeben in den Einstellungen des Geräts: erst Mitteilungen, dann Weichenlotse.</p>;
 	return (
 		<>
 			{stand === 'an' && <p className="stark">Auf diesem Gerät eingeschaltet.</p>}

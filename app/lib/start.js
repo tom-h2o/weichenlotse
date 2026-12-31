@@ -16,6 +16,8 @@ const beginn = (r) => ms(r.abfahrt) - BEOBACHTUNG_VORLAUF_MS;
 const MIT_MINUTEN = new Set(['sicher', 'knapp', 'gefährdet']);
 function schildText({minuten: min, wort}) {
 	if (min && wort === 'zu spät') return `${min} zu spät`;
+	// Auf der Reiseseite steht „Rückfrage oben“ daneben. Hier steht das Wort allein: „offen“ hieße alles Mögliche.
+	if (wort === 'offen') return 'Frage offen';
 	return min && MIT_MINUTEN.has(wort) ? `${wort}, ${min}` : wort;
 }
 

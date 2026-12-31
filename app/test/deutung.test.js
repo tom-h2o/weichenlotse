@@ -9,7 +9,7 @@ import {
 	HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile, WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile,
 	woandersVerlauf, woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel, spuren, umstiegBild,
 	weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile,
-	alternativenRest, vorhersageBild, EIGENE_RECHNUNG
+	alternativenRest, vorhersageBild, EIGENE_RECHNUNG, woandersTexteMitBus, WOANDERS_ZUSATZ, LEGENDE_TITEL
 } from '../lib/deutung.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
 import {fortschritt} from '../lib/halt.js';
@@ -935,7 +935,10 @@ test('zwischenhalteText: Einzahl und Mehrzahl, mit und ohne Richtung', () => {
 
 test('Ich bin woanders: Knopf und Blatt', () => {
 	assert.equal(WOANDERS_KNOPF, 'Ich bin woanders');
-	assert.deepEqual(woandersTexte, {titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
+	// Unter der Überschrift „Am Bahnhof“ heißt das Feld „Bahnhof“: Zweimal dasselbe Wort sagt nicht, was hineingehört.
+	assert.deepEqual([woandersTexte.bahnhofLabel, woandersTexteMitBus.bahnhofLabel], ['Bahnhof', 'Bahnhof oder Haltestelle']);
+	assert.deepEqual([WOANDERS_ZUSATZ, LEGENDE_TITEL], ['Zug oder Bahnhof berichtigen', 'Was die Zeichen an den Zeiten heißen']);
+	assert.deepEqual(woandersTexte, {titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', bahnhofLabel: 'Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
 		eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen'});
 	assert.equal(woandersFehler, 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.');
 	// Hat sich die Reise zwischen Runde und Speichern geändert: kein Satz über die Auskunft.

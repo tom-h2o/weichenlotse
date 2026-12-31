@@ -43,6 +43,10 @@ main { overflow-wrap: break-word; max-width: 36rem; margin: 0 auto; padding: 0 1
 main:not(:has(> .kopf)) { padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
 footer { max-width: 36rem; margin: 2rem auto 0; padding: 1rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); color: var(--leise); font-size: .8rem; }
 body:has(.leiste) footer { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+footer p { margin: 0; }
+footer details > p { margin-top: .4rem; }
+/* Die Legende der Zeichen: eine Zeile zum Aufklappen, leise wie die Fußzeile, mit einer Tippfläche von mindestens 44 px. */
+footer .zeile-auf { min-height: 44px; border-bottom: 0; color: inherit; }
 a { color: inherit; text-underline-offset: .18em; }
 /* Kurze Texte in großer oder enger Zeile trennen lange Wörter mit Strich. Fließtext nur, wo eine Abfrage die enge Zeile kennt (Strecke, Reise auf der Startseite). */
 h1, h2:not(.teil h2), h3, th, button:not(.schalter-zeile, .aufklapper, .antworten button), .knopf, .gross, .haltfeld label, .eintrag, .entschaedigung > .leise { hyphens: auto; }
@@ -232,6 +236,8 @@ i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
 .antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
 /* Anderer Zug, eingetippt: Feld und Knopf in einer Zeile, das Feld wächst, der Knopf bleibt fest */
 .zug-eingabe { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Die Beschriftung über dem Feld, dicht daran: Der Abstand zur Zeile darunter gehört dem Knopf. */
+.zug-eingabe label { flex-basis: 100%; margin-bottom: -6px; font-weight: 600; }
 .zug-eingabe input[type=text] { flex: 1 1 min(7rem, 100%); min-width: 0; min-height: 48px; }
 .zug-eingabe button { flex: 0 1 auto; padding-inline: 1rem; }
 
@@ -804,8 +810,6 @@ dl.werte dt { font-size: .85rem; color: var(--leise); }
 dl.werte dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Ich bin woanders: leiser Knopf unten auf der Reise, im Blatt zwei Formulare, die Auswahl und die Verbindungen */
-.woanders-knopf { margin: .4rem 0 0; }
-.woanders-knopf .textknopf { margin-top: 0; }
 .woanders-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
 .woanders-form input[type=text], .woanders-form input:not([type]) { min-height: 48px; }
 .woanders-wahl { display: grid; gap: .6rem; margin: .65rem 0; }

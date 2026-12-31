@@ -188,7 +188,7 @@ export default async function WoandersInhalt({id, suche = {}, imBlatt = false}) 
 				<BahnhofSuche imBlatt={imBlatt} className="karte woanders-form" action={`/reise/${id}/woanders`}
 					knopf={woandersSeite.zeigen} warten={woandersSeite.sucht}>
 					<HaltFeld key={amBahnhof?.id ?? 'leer'} id="woanders-bahnhof" felder={{halt: 'bahnhof', ort: null}}
-						name={amBahnhof?.name ?? a.text} halt={amBahnhof?.id ?? ''} beschriftung={t.amBahnhof} />
+						name={amBahnhof?.name ?? a.text} halt={amBahnhof?.id ?? ''} beschriftung={t.bahnhofLabel} />
 				</BahnhofSuche>
 				{sucheFehlt && <p className="karte fehler" role="status">{woandersFehler}</p>}
 				{s.live && !sucheFehlt && !bahnhof && a.text.length >= 2 && <p className="karte leise">{woandersSeite.keinBahnhof}</p>}

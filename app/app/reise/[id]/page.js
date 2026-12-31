@@ -13,7 +13,7 @@ import {vorabendGilt} from '../../../lib/vorabend.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {strecke, streckeGeplant, verbindung} from '../../../lib/strecke.js';
-import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF} from '../../../lib/deutung.js';
+import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF, WOANDERS_ZUSATZ} from '../../../lib/deutung.js';
 import {Versatz} from '../../teile.js';
 import {Ankunft, Satz} from '../../ansage.js';
 import {Strecke, Umstieg, Verbindung, Zugzeile} from '../../strecke.js';
@@ -225,8 +225,10 @@ export default async function Reise({params, searchParams}) {
 								</div>
 							</Formular>
 							<Formular key={lage.frage.schluessel} className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
-								<input name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
-									placeholder={frage.feld} aria-label={frage.feldLabel} maxLength={40} />
+								{/* Die Beschriftung steht sichtbar über dem Feld: Der Platzhalter verschwindet beim Tippen. */}
+								<label htmlFor="frage-zug">{frage.feldLabel}</label>
+								<input id="frage-zug" name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
+									placeholder={frage.feld} maxLength={40} />
 								<Knopf className="zweit">{frage.uebernehmen}</Knopf>
 							</Formular>
 						</>
@@ -281,11 +283,11 @@ export default async function Reise({params, searchParams}) {
 			<Einstiege reise={reise} />
 			<NeuBerechnen id={id} stand={uhr(lage.zeit)} />
 			<nav className="liste" aria-label="Mehr zur Reise">
+				{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
+				<Link href={`/reise/${id}/woanders`} scroll={false}><span><strong>{WOANDERS_KNOPF}</strong><span className="leise">{WOANDERS_ZUSATZ}</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
 			</nav>
-			{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
-			<p className="woanders-knopf"><Link className="textknopf" href={`/reise/${id}/woanders`} scroll={false}>{WOANDERS_KNOPF}</Link></p>
 			<Leiste aktiv="reisen" />
 		</>
 	);

@@ -227,14 +227,17 @@ export function ZUG_FEHLT_TEXT(eingabe, bahnhof, waehlbar = true) {
 	return `${zugKurz(eingabe)} fährt in keiner gefundenen Verbindung${bahnhof ? ` ab ${bahnhof}` : ''}.${waehlbar ? ' Wähle unten.' : ''}`;
 }
 
-// „Ich bin woanders“: Knopf auf der Reiseseite, das Blatt, und was nach einer Korrektur dasteht.
+// „Ich bin woanders“: die Zeile unter „Mehr“ auf der Reiseseite (Name und leiser Zusatz), das Blatt, und was nach einer
+// Korrektur dasteht. bahnhofLabel: das Feld unter der Überschrift amBahnhof.
 export const WOANDERS_KNOPF = 'Ich bin woanders';
+export const WOANDERS_ZUSATZ = 'Zug oder Bahnhof berichtigen';
 export const woandersTexte = {
-	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
+	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', bahnhofLabel: 'Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
 	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
 };
 // Auf einer Reise mit letzter Meile kann man auch im Bus sitzen oder an einer Haltestelle stehen.
-export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
+export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', bahnhofLabel: 'Bahnhof oder Haltestelle',
+	feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
 export const KONTINGENT_LEER = 'Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht.';
 export const woandersKontingent = `${KONTINGENT_LEER} Dein Plan bleibt, wie er ist.`;
@@ -834,6 +837,8 @@ export function suchpauseText(lage) {
 
 // Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
 export const QUELLEN = {db: 'Bahn', transitous: 'Transitous', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+// Die Zeile in der Fußzeile, hinter der die Legende aufklappt.
+export const LEGENDE_TITEL = 'Was die Zeichen an den Zeiten heißen';
 export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Transitous“ ist Echtzeit von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
 
 // Jeder Zwischenhalt trägt sein eigenes Zeichen, auch wenn es mit dem des Zugs übereinstimmt. Alte Halte ohne Quelle: null.

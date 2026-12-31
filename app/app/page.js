@@ -38,7 +38,7 @@ export default async function Start() {
 			{gefahren.map((z) => <Reisezeile key={z.id} z={z} />)}
 			{/* Ankunft, Anschluss und „morgen“ stimmen nur, solange sie frisch sind. Gerechnet wird dabei nichts. */}
 			{laufend.length + geplant.length > 0 && <Auffrischen sekunden={laufend.length ? 60 : 600} />}
-			<Leiste aktiv="reisen" gefuellt />
+			<Leiste aktiv="reisen" gefuellt ohneNeu={!reisen.length} />
 		</>
 	);
 }
