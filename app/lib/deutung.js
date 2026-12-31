@@ -62,6 +62,9 @@ export const umstiegBild = (lage, i) => bildVon(lage.plan[i].umstieg, umstiegFal
 // Dasselbe ohne Lage, für die gebuchte Verbindung: Dort gibt es nur die Vorhersage.
 export const vorhersageBild = (u) => bildVon(u, u.verpasst ? 'verpasst' : u.ausfall ? 'ausfall' : 'stufe');
 
+// Das Wort unter den Minuten, wenn der Anschluss schon weg ist oder war: am Umstieg und im Rückblick.
+export const ZU_SPAET = 'zu spät';
+
 function bildVon(u, fall) {
 	const zuSpaet = u.pufferMin < 0;
 	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort, eigen = false} = {}) => {
@@ -69,7 +72,7 @@ function bildVon(u, fall) {
 		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz, eigen,
 			sprich: n == null ? sprich : `${n} ${n === 1 ? 'Minute' : 'Minuten'}${zuSpaet ? ' ' : ', '}${sprich}`};
 	};
-	if (fall === 'verpasst') return zuSpaet ? bild('zu spät', 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
+	if (fall === 'verpasst') return zuSpaet ? bild(ZU_SPAET, 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
 	if (fall === 'ausfall') return bild('fällt aus', 'kreuz', {minuten: false, sprich: 'Anschluss fällt aus'});
 	const stufe = stufeVon(u);
 	if (fall === 'unklar' || (fall === 'stufe' && !ZEICHEN[stufe])) return bild('unklar', null, {minuten: false});
@@ -77,7 +80,7 @@ function bildVon(u, fall) {
 	if (fall !== 'stufe') return bild(fall, fall === 'geschafft' ? 'haken' : null, {notiz: AUSGANG_NOTIZ[fall] ?? null, minuten: !zuSpaet});
 	const notiz = [u.fussMin > 0 && `dazu ${u.fussMin} min zu Fuß`, ...vorhersageNotizen(u)].filter(Boolean).join(' · ') || null;
 	const eigen = u.lautBahn === false;
-	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, eigen, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz, eigen});
+	return zuSpaet ? bild(ZU_SPAET, 'kreuz', {notiz, eigen, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz, eigen});
 }
 
 // Auf welcher Spur jeder Zug des Plans fährt: 0, was gebucht ist (auch wenn man früher aussteigt), 1, was davon abweicht.

@@ -524,6 +524,8 @@ section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid
 .wechsel-zug strong { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
 .wechsel-zug > b { font-size: 1.25rem; white-space: nowrap; }
 .wechsel-zug > b small { font-size: 1rem; }
+.wechsel-zug > b { text-align: right; }
+.wechsel-zug > b em { display: block; font-size: 1rem; font-style: normal; font-weight: 600; white-space: normal; }
 
 /* Ein Zeichen: Ampel mit einer Lampe, Kreuz oder Haken. */
 .signal { flex: none; fill: none; }

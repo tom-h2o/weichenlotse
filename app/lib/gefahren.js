@@ -79,12 +79,17 @@ function abweichungVon(zuege, ursprung, eintrag) {
 
 // ---------- Der große Block ----------
 
+// Um wie viel man einen Zug verpasst hat: die Minuten ohne Minus, dazu spaet. Das Wort „zu spät“ steht dann darunter,
+// wie am Umstieg der Reiseseite. Sonst keine Minuten.
+const zuSpaet = (min) => min < 0 ? {minuten: minText(-min), spaet: true} : {minuten: null, spaet: false};
+
 // Der gebuchte Zug an der ersten Abweichung.
 function gebuchterZug({d, zug, gekuerzt, haltFehlt, bruch}, ort, gebucht) {
 	const wort = haltFehlt ? 'gebucht, hielt dort nicht' : bruch === 'ausfall' ? 'gebucht, fiel aus' : bruch ? 'gebucht, war weg'
 		: !gekuerzt && !gleicherHalt(zug.von, ort) ? `gebucht ab ${zug.von.name}` : 'gebucht';
 	const min = bruch === 'umstieg' ? gebucht.zuege[d - 1]?.umstieg?.tatsaechlich : null;
-	return {text: gekuerzt || haltFehlt ? `${zug.zug} bis ${zug.nach.name}` : `${zug.zug} ${uhr(zug.planAb)}`, wort, zeichen: bruch ? 'kreuz' : null, minuten: min?.startsWith('−') ? min : null};
+	const fehlen = min?.startsWith('−') ? -Number.parseInt(min.slice(1), 10) : 0;
+	return {text: gekuerzt || haltFehlt ? `${zug.zug} bis ${zug.nach.name}` : `${zug.zug} ${uhr(zug.planAb)}`, wort, zeichen: bruch ? 'kreuz' : null, ...zuSpaet(fehlen)};
 }
 
 // Der Zug des Plans, den man an einer späteren Stelle nicht mehr nahm. Er kann selbst schon gewählt gewesen sein.
@@ -94,16 +99,16 @@ function verlassenerZug({plan, gefahren}, ursprung) {
 	const p = plan[gekuerzt ? gefahren.length - 1 : gefahren.length]?.p;
 	if (!p) return null;
 	const wort = ursprung.some((u) => gleicheFahrt(p, u)) ? 'gebucht' : 'gewählt';
-	if (gekuerzt) return {text: `${p.zug} bis ${p.nach.name}`, wort, zeichen: null, minuten: null};
+	if (gekuerzt) return {text: `${p.zug} bis ${p.nach.name}`, wort, zeichen: null, minuten: null, spaet: false};
 	const grund = davor?.umstieg?.ausfall || (!davor && p.ausfall) ? 'fiel aus' : davor?.umstieg?.verpasst ? 'war weg' : null;
 	const min = grund === 'war weg' ? umstiegMin(davor, p) : 0;
-	return {text: `${p.zug} ${uhr(p.planAb)}`, wort: [wort, grund].filter(Boolean).join(', '), zeichen: grund ? 'kreuz' : null, minuten: min < 0 ? minText(min) : null};
+	return {text: `${p.zug} ${uhr(p.planAb)}`, wort: [wort, grund].filter(Boolean).join(', '), zeichen: grund ? 'kreuz' : null, ...zuSpaet(min)};
 }
 
 function genommenerZug(f, davor, ende) {
-	if (!f) return ende === 'anders' ? {text: 'Anderer Zug', wort: 'genommen', zeichen: 'haken', minuten: null} : null;
+	if (!f) return ende === 'anders' ? {text: 'Anderer Zug', wort: 'genommen', zeichen: 'haken', minuten: null, spaet: false} : null;
 	const min = davor && verbunden(davor, f) ? umstiegMin(davor.p, f.p) : -1;
-	return {text: `${f.p.zug} ${uhr(abVon(f.p))}`, ...(f.angenommen ? {wort: 'angenommen', zeichen: null} : {wort: 'genommen', zeichen: 'haken'}), minuten: min >= 0 ? minText(min) : null};
+	return {text: `${f.p.zug} ${uhr(abVon(f.p))}`, ...(f.angenommen ? {wort: 'angenommen', zeichen: null} : {wort: 'genommen', zeichen: 'haken'}), minuten: min >= 0 ? minText(min) : null, spaet: false};
 }
 
 // ---------- Die Strecke ----------
@@ -172,15 +177,21 @@ function streckeVon({fahrt, zuege, stelle, ursprung, eintrag, gebucht, ankunft, 
 
 // ---------- Der Satz ----------
 
+// Mit der gebuchten Fahrt angekommen, ohne Riss: um wie viele Minuten später (0: wie gebucht). Sonst null.
+function mitGebuchterFahrt({fahrt, eintrag, reise, ankunft}) {
+	const d = abweichungVomGebuchten(reise.abschnitte, reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte);
+	if (fahrt.ende || d >= 0 || eintrag?.bruch) return null;
+	const min = minuten(ankunft, reise.ankunft);
+	return min > WIE_GEBUCHT_MIN ? min : 0;
+}
+
 function satzVon({zuege, stelle, fahrt, eintrag, gebucht, reise, ankunft, ort}) {
 	const angekommen = `um ${uhr(ankunft)} in ${ort} angekommen`;
 	if (fahrt.ende === 'angenommen') return `Du bist vermutlich ${angekommen}`;
 	const d = abweichungVomGebuchten(reise.abschnitte, reise.planUrsprung?.length ? reise.planUrsprung : reise.abschnitte);
 	const genommen = zuege[stelle?.bei ?? d]?.p;
-	if (d < 0 && !fahrt.ende && !eintrag?.bruch) {
-		const min = minuten(ankunft, reise.ankunft);
-		return min > WIE_GEBUCHT_MIN ? `Du bist mit der gebuchten Fahrt ${min} min später angekommen` : 'Du bist wie gebucht angekommen';
-	}
+	const spaeter = mitGebuchterFahrt({fahrt, eintrag, reise, ankunft});
+	if (spaeter != null) return spaeter ? `Du bist mit der gebuchten Fahrt ${spaeter} min später angekommen` : 'Du bist wie gebucht angekommen';
 	if (d < 0 || !genommen) return `Du bist ${angekommen}`;
 	const {mit} = woerter(genommen.zug);
 	// Aus den Zeilen von gebuchtAnsicht: Sie schließt die gebuchte Fahrt einer beendeten Reise vorher ab.
@@ -211,7 +222,8 @@ export function rueckblick({reise, protokoll = [], letzteLage = null}) {
 	const wissen = {fahrt, zuege, stelle, ursprung, eintrag, gebucht, reise, ankunft, ort};
 
 	const versatz = minuten(ankunft, reise.ankunft);
-	const abstand = versatz === 0 ? 'wie geplant' : `${spaeterFrueher(versatz)} als geplant`;
+	// Sagt der Satz den Abstand schon („24 min später“), steht neben der Zeit, was geplant war: nicht dieselbe Zahl noch einmal.
+	const abstand = mitGebuchterFahrt(wissen) ? `geplant ${uhr(reise.ankunft)}` : versatz === 0 ? 'wie geplant' : `${spaeterFrueher(versatz)} als geplant`;
 	const mitGebucht = gebucht.ergebnis.zeilen.find((x) => x.label === MIT_GEBUCHT && x.zeit)?.zeit;
 	return {
 		satz: satzVon(wissen),

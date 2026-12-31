@@ -2,7 +2,7 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen, EIGENE_RECHNUNG} from '../lib/deutung.js';
+import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen, EIGENE_RECHNUNG, ZU_SPAET} from '../lib/deutung.js';
 import {Abweichung, AmHalt, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, UmstiegSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
@@ -306,13 +306,14 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 // ---------- Rückblick ----------
 
 // Ein Zug im Block „Umgestiegen in“: Zeichen, Zug mit Wort, Minuten. Ohne Zeichen bleibt dessen Platz leer.
-const WechselZug = ({text, wort, zeichen, minuten}) => {
+// spaet: Um so viele Minuten war der Zug schon weg. Dann steht „zu spät“ unter der Zahl, wie am Umstieg der Reiseseite.
+const WechselZug = ({text, wort, zeichen, minuten, spaet}) => {
 	const [zahl, einheit] = minuten?.split(' ') ?? [];
 	return (
 		<>
 			<span className="wechsel-zeichen"><Signal zeichen={zeichen} /></span>
 			<p><strong>{text}</strong> <span className="leise">{wort}</span></p>
-			{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}
+			{zahl && <b><UmstiegSymbol />{zahl}<small aria-hidden="true"> {einheit}</small><span className="sr-only"> {zahl === '1' ? 'Minute' : 'Minuten'} </span>{spaet && <em>{ZU_SPAET}</em>}</b>}
 		</>
 	);
 };

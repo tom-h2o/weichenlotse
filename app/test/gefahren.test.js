@@ -5,6 +5,7 @@ import {GEFAHRENE, gefahrene} from './gefahrene.js';
 import {zustand, frageRE2, S} from './zustaende.js';
 import {z} from './fixtures.js';
 import {rueckblick} from '../lib/gefahren.js';
+import {ZU_SPAET, umstiegBild} from '../lib/deutung.js';
 import {woerter} from '../lib/verkehr.js';
 
 const blick = ({reise, protokoll, lage}, mehr = {}) => rueckblick({reise, protokoll, letzteLage: lage, ...mehr});
@@ -62,14 +63,17 @@ test('Strecke: die gefahrenen Züge, ohne Ankunft keine', () => {
 test('Block: gebuchter Zug weg, genommener mit Haken, Weiche mit Prellbock', () => {
 	const w = block('riss_gewechselt');
 	assert.deepEqual([w.ueberschrift, w.ort], ['Umgestiegen in', 'Stuttgart Hbf']);
-	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '−8 min'});
-	assert.deepEqual(w.genommen, {text: 'IC 8 15:40', wort: 'genommen', zeichen: 'haken', minuten: '17 min'});
+	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '8 min', spaet: true});
+	// Das Wort dazu kommt aus derselben Quelle wie am Umstieg der Reiseseite.
+	assert.equal(ZU_SPAET, 'zu spät');
+	assert.equal(umstiegBild(zustand('nicht_erreichbar').lage, 0).wort, ZU_SPAET);
+	assert.deepEqual(w.genommen, {text: 'IC 8 15:40', wort: 'genommen', zeichen: 'haken', minuten: '17 min', spaet: false});
 	assert.deepEqual(w.weiche, {von: 0, nach: 1, stumpf: 'rot', blass: false});
 });
 
 test('Block: Ausfall, und die Züge danach auf der rechten Spur', () => {
 	const {zeilen} = zurueck('ausfall_gewechselt'), w = zeilen.find((x) => x.art === 'wechsel');
-	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, fiel aus', zeichen: 'kreuz', minuten: null});
+	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, fiel aus', zeichen: 'kreuz', minuten: null, spaet: false});
 	assert.deepEqual(zeilen.map((x) => x.spur), [0, 0, 0, 1, 1]);
 });
 
@@ -77,8 +81,8 @@ test('Block: Wer früher aussteigt, hat nichts verpasst, auch wenn es später ri
 	for (const name of ['frueher_abgewichen', 'spaeter_gerissen']) {
 		const w = block(name);
 		assert.deepEqual([w.ueberschrift, w.ort], ['Umgestiegen in', 'Frankfurt(Main) Flughafen Fernbf']);
-		assert.deepEqual(w.gebucht, {text: 'ICE 1 bis Stuttgart Hbf', wort: 'gebucht', zeichen: null, minuten: null}, name);
-		assert.deepEqual(w.genommen, {text: 'ICE 9 14:15', wort: 'genommen', zeichen: 'haken', minuten: '15 min'});
+		assert.deepEqual(w.gebucht, {text: 'ICE 1 bis Stuttgart Hbf', wort: 'gebucht', zeichen: null, minuten: null, spaet: false}, name);
+		assert.deepEqual(w.genommen, {text: 'ICE 9 14:15', wort: 'genommen', zeichen: 'haken', minuten: '15 min', spaet: false});
 		assert.equal(w.weiche.stumpf, 'blass', name);
 	}
 });
@@ -87,7 +91,7 @@ test('Block: Hielt der gebuchte Zug dort nicht, steht das dabei', () => {
 	const g = gefahrene('frueher_abgewichen'), e = g.reise.zustand.gebuchtFahrt;
 	const zuege = e.zuege.map((p, i) => i ? p : {...p, haltFehlt: true, ersatz: {name: 'Frankfurt(Main) Flughafen Fernbf', an: p.an}});
 	const r = blick({...g, reise: {...g.reise, zustand: {...g.reise.zustand, gebuchtFahrt: {...e, zuege, bruch: {index: 0, art: 'ausfall', bahnhof: S.C, ab: z(120), offen: false}}}}});
-	assert.deepEqual(bloecke(r)[0].gebucht, {text: 'ICE 1 bis Stuttgart Hbf', wort: 'gebucht, hielt dort nicht', zeichen: 'kreuz', minuten: null});
+	assert.deepEqual(bloecke(r)[0].gebucht, {text: 'ICE 1 bis Stuttgart Hbf', wort: 'gebucht, hielt dort nicht', zeichen: 'kreuz', minuten: null, spaet: false});
 	assert.match(r.satz, /^Ab Frankfurt/);
 });
 
@@ -102,7 +106,7 @@ test('Block: schon der erste Zug anders, danach zurück in die gebuchte Fahrt', 
 test('Block: von einem anderen Bahnhof', () => {
 	const {zeilen} = zurueck('umweg'), w = zeilen.find((x) => x.art === 'wechsel');
 	assert.deepEqual([w.ueberschrift, w.ort], ['Ab', 'Hamburg-Altona']);
-	assert.deepEqual(w.gebucht, {text: 'ICE 5 14:20', wort: 'gebucht ab Hamburg Hbf', zeichen: null, minuten: null});
+	assert.deepEqual(w.gebucht, {text: 'ICE 5 14:20', wort: 'gebucht ab Hamburg Hbf', zeichen: null, minuten: null, spaet: false});
 	assert.equal(w.genommen.minuten, null);
 	assert.deepEqual(zeilen.filter((x) => x.art === 'umstieg').map((x) => [x.ort, x.weiche && [x.weiche.von, x.weiche.nach]]), [['Berlin Hbf', [1, 0]], ['Leipzig Hbf', null]]);
 });
@@ -119,8 +123,8 @@ test('Noch einmal abgewichen: ein kompakter Umstieg mit Weiche, kein zweiter gro
 test('Angenommen: blass weiter, der verpasste Zug nie als gefahren', () => {
 	const {zeilen, ankunft} = zurueck('angenommen'), w = zeilen.find((x) => x.art === 'wechsel');
 	assert.deepEqual([w.ueberschrift, w.ort], ['Ab', 'Stuttgart Hbf'], '„Umgestiegen“ ist nicht bestätigt');
-	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '−10 min'});
-	assert.deepEqual(w.genommen, {text: 'RE 4 15:45', wort: 'angenommen', zeichen: null, minuten: '20 min'});
+	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '10 min', spaet: true});
+	assert.deepEqual(w.genommen, {text: 'RE 4 15:45', wort: 'angenommen', zeichen: null, minuten: '20 min', spaet: false});
 	assert.deepEqual(w.weiche, {von: 0, nach: 1, stumpf: 'rot', blass: true});
 	assert.deepEqual(zeilen.filter((x) => x.art === 'zug').map((x) => [x.p.zug, x.blass]), [['ICE 1', false], ['RE 4', true]]);
 	const ziel = zeilen.at(-1);
@@ -138,7 +142,7 @@ test('Angenommen ohne gemerkte Züge: Das Gleis endet am Riss', () => {
 
 test('Angenommen nach „Anderer Zug“: der gebuchte Zug ohne Kreuz, denn er war nicht weg', () => {
 	const w = block('anderer_zug');
-	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht', zeichen: null, minuten: null});
+	assert.deepEqual(w.gebucht, {text: 'RE 2 15:15', wort: 'gebucht', zeichen: null, minuten: null, spaet: false});
 	assert.deepEqual([w.genommen.text, w.genommen.wort, w.weiche.stumpf, w.weiche.blass], ['RE 4 15:45', 'angenommen', 'blass', true]);
 });
 
@@ -149,7 +153,7 @@ test('„Anderer Zug“ und bestätigt angekommen: der Block nennt keinen Namen'
 	assert.equal(arten(r.zeilen), 'start zug wechsel ziel');
 	const [w] = bloecke(r);
 	assert.deepEqual([w.gebucht.wort, w.gebucht.zeichen], ['gebucht', null]);
-	assert.deepEqual(w.genommen, {text: 'Anderer Zug', wort: 'genommen', zeichen: 'haken', minuten: null});
+	assert.deepEqual(w.genommen, {text: 'Anderer Zug', wort: 'genommen', zeichen: 'haken', minuten: null, spaet: false});
 });
 
 test('„Anderer Zug“ eingetippt und übernommen, der neue heißt wie der verpasste: er steht als gefahren da', () => {
@@ -184,7 +188,7 @@ test('Erst abgewichen, dann einen Anschluss verpasst und nie geantwortet: zwei B
 	assert.equal(arten(r.zeilen), 'start zug wechsel zug wechsel zug ziel');
 	const [erster, zweiter] = bloecke(r);
 	assert.deepEqual([erster.ort, erster.genommen.wort, erster.weiche.blass], ['Hamburg-Altona', 'genommen', false]);
-	assert.deepEqual(zweiter.gebucht, {text: 'ICE 7 16:35', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '−3 min'});
+	assert.deepEqual(zweiter.gebucht, {text: 'ICE 7 16:35', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '3 min', spaet: true});
 	assert.deepEqual([zweiter.ort, zweiter.genommen.text, zweiter.genommen.minuten, zweiter.weiche], ['Berlin Hbf', 'RE 99 16:50', '12 min', {von: 1, nach: 1, stumpf: 'rot', blass: true}]);
 	assert.equal(arten(mit({wahl: null}).zeilen), 'start zug wechsel zug wechsel ziel');
 	// Der verpasste Zug war nicht gebucht, sondern unterwegs gewählt.
@@ -215,7 +219,7 @@ test('Angenommen in einer alten Reise ohne mitverfolgte gebuchte Fahrt: Der Riss
 	const g = gefahrene('angenommen'), {gebuchtFahrt, ...ohne} = g.reise.zustand;
 	const r = blick({...g, reise: {...g.reise, zustand: ohne}});
 	assert.equal(arten(r.zeilen), 'start zug wechsel zug ziel');
-	assert.deepEqual(bloecke(r)[0].gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '−10 min'});
+	assert.deepEqual(bloecke(r)[0].gebucht, {text: 'RE 2 15:15', wort: 'gebucht, war weg', zeichen: 'kreuz', minuten: '10 min', spaet: true});
 	assert.equal(r.gebuchtWort, null);
 });
 
@@ -238,6 +242,8 @@ test('Früher ausgestiegen und zu Fuß ans Ziel: kein Block ohne Zug', () => {
 test('Ankunft: Zeit, Ort und Abstand zum Plan', () => {
 	assert.deepEqual(zurueck('riss_gewechselt').ankunft, {zeit: '16:09', ort: 'Tübingen Hbf', neben: '9 min später als geplant', angenommen: false});
 	assert.equal(zurueck('gehalten').ankunft.neben, 'wie geplant');
+	// Sagt der Satz den Abstand schon („24 min später“), steht neben der Zeit, was geplant war, statt derselben Zahl noch einmal.
+	assert.deepEqual([zurueck('gehalten_spaet').satz, zurueck('gehalten_spaet').ankunft.neben], ['Du bist mit der gebuchten Fahrt 24 min später angekommen', 'geplant 16:00']);
 	assert.equal(zurueck('frueher_abgewichen').ankunft.neben, '30 min früher als geplant');
 	assert.equal(zurueck('angenommen').ankunft.neben, 'vermutlich, 30 min später als geplant');
 	assert.equal(zurueck('ohne_ankunft').ankunft, null);
