@@ -2,7 +2,7 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
+import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen, EIGENE_RECHNUNG} from '../lib/deutung.js';
 import {Abweichung, AmHalt, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, UmstiegSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
@@ -135,13 +135,17 @@ export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link =
 
 // ---------- Umstieg ----------
 
-// Minuten, Wort und Zeichen. Vorgelesen wird der ganze Satz.
+// Minuten, Wort und Zeichen. Vorgelesen wird der ganze Satz. Hat die App selbst gerechnet, steht das als Schild unter
+// dem Wort, wie „Transitous“ am Zug; VoiceOver liest es mit.
 function Stand({bild}) {
 	const [zahl, einheit] = bild.minuten?.split(' ') ?? [];
 	return (
 		<div className="umstieg-stand">
-			<span aria-hidden="true">{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
-			<span className="sr-only">{bild.sprich}</span>
+			<span>
+				<span aria-hidden="true">{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
+				<span className="sr-only">{bild.sprich}</span>
+				{bild.eigen && <span className="quelle">{EIGENE_RECHNUNG}</span>}
+			</span>
 			<Signal zeichen={bild.zeichen} />
 		</div>
 	);

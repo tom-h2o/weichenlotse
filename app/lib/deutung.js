@@ -48,23 +48,25 @@ function umstiegFall(lage, i) {
 	return u.ausfall ? 'ausfall' : 'stufe';
 }
 const AUSGANG_NOTIZ = {geschafft: 'laut deiner Antwort', offen: 'Rückfrage oben'};
-// Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst.
-const vorhersageNotizen = (u) => [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
+// Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst. Dass die App selbst gerechnet hat, steht als Schild
+// am Stand (eigen), wie „Transitous“ am Zug; Push und Verlauf sagen es im Satz (kopf).
+export const EIGENE_RECHNUNG = 'eigene Rechnung';
+const vorhersageNotizen = (u) => [u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
 
 // Das Zeichen neben dem Wort: eine einzige leuchtende Lampe, ein Kreuz oder ein Haken. Unbekannt: keins.
 const ZEICHEN = {sicher: 'gruen', knapp: 'gelb', gefaehrdet: 'rot', nicht_erreichbar: 'kreuz'};
 
 // Der Umstieg im Bild: Minuten ohne Vorzeichen, ein Wort, ein Zeichen, und alles in einem Satz für VoiceOver (sprich).
-// „zu spät“ steht nur für eine Minuszahl.
+// „zu spät“ steht nur für eine Minuszahl. eigen: Die Vorhersage hat die App gerechnet, nicht die Bahn.
 export const umstiegBild = (lage, i) => bildVon(lage.plan[i].umstieg, umstiegFall(lage, i));
 // Dasselbe ohne Lage, für die gebuchte Verbindung: Dort gibt es nur die Vorhersage.
 export const vorhersageBild = (u) => bildVon(u, u.verpasst ? 'verpasst' : u.ausfall ? 'ausfall' : 'stufe');
 
 function bildVon(u, fall) {
 	const zuSpaet = u.pufferMin < 0;
-	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort} = {}) => {
+	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort, eigen = false} = {}) => {
 		const n = zeigen && u.pufferMin != null ? Math.abs(u.pufferMin) : null;
-		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz,
+		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz, eigen,
 			sprich: n == null ? sprich : `${n} ${n === 1 ? 'Minute' : 'Minuten'}${zuSpaet ? ' ' : ', '}${sprich}`};
 	};
 	if (fall === 'verpasst') return zuSpaet ? bild('zu spät', 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
@@ -74,7 +76,8 @@ function bildVon(u, fall) {
 	// Saß man trotz Minus im Zug, waren die Minuten falsch: Dann steht nur der Ausgang da.
 	if (fall !== 'stufe') return bild(fall, fall === 'geschafft' ? 'haken' : null, {notiz: AUSGANG_NOTIZ[fall] ?? null, minuten: !zuSpaet});
 	const notiz = [u.fussMin > 0 && `dazu ${u.fussMin} min zu Fuß`, ...vorhersageNotizen(u)].filter(Boolean).join(' · ') || null;
-	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz});
+	const eigen = u.lautBahn === false;
+	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, eigen, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz, eigen});
 }
 
 // Auf welcher Spur jeder Zug des Plans fährt: 0, was gebucht ist (auch wenn man früher aussteigt), 1, was davon abweicht.

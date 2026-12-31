@@ -9,7 +9,7 @@ import {
 	HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile, WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile,
 	woandersVerlauf, woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel, spuren, umstiegBild,
 	weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile,
-	alternativenRest, vorhersageBild
+	alternativenRest, vorhersageBild, EIGENE_RECHNUNG
 } from '../lib/deutung.js';
 import {frageSchluessel} from '../lib/rueckfrage.js';
 import {fortschritt} from '../lib/halt.js';
@@ -1269,7 +1269,18 @@ test('umstiegBild: jede Zeile der Tabelle', () => {
 	assert.deepEqual(bild(lageVon('gefaehrdet')), ['3 min', 'gefährdet', 'rot', '3 Minuten, gefährdet']);
 	assert.deepEqual(bild(lageVon('knapp')), ['5 min', 'knapp', 'gelb', '5 Minuten, knapp']);
 	assert.deepEqual(bild(lageVon('sicher')), ['15 min', 'sicher', 'gruen', '15 Minuten, sicher']);
-	assert.equal(umstiegBild(lageVon('sicher'), 0).notiz, '(eigene Rechnung)');
+	// „eigene Rechnung“ ist ein Schild am Stand, kein Zusatz in der Notiz mehr. Push und Verlauf sagen es weiter im Satz.
+	assert.deepEqual([umstiegBild(lageVon('sicher'), 0).notiz, umstiegBild(lageVon('sicher'), 0).eigen], [null, true]);
+	assert.equal(EIGENE_RECHNUNG, 'eigene Rechnung');
+	assert.equal(umstiegBild(lageVon('ausfall_anschluss'), 0).eigen, false, 'ohne Minuten gibt es keine eigene Rechnung');
+	assert.equal(kopf(lageVon('gefaehrdet')).text.endsWith('(eigene Rechnung)'), true);
+	const u = {pufferMin: 3, stufe: 'gefaehrdet', bahnhof: {name: 'X'}};
+	assert.deepEqual([vorhersageBild({...u, lautBahn: false, trend: true}).notiz, vorhersageBild({...u, lautBahn: false, trend: true}).eigen], ['gerechnet mit wachsender Verspätung', true]);
+	assert.deepEqual([vorhersageBild({...u, lautBahn: true}).eigen, vorhersageBild({...u, lautBahn: null}).eigen, vorhersageBild(u).eigen], [false, false, false]);
+	assert.equal(vorhersageBild({...u, lautBahn: false, verpasst: true}).eigen, false, 'Was schon geschehen ist, ist keine Rechnung');
+	for (const {name, lage} of mitLage) {
+		lage.plan.forEach((p, i) => { if (p.umstieg) { const b = umstiegBild(lage, i); assert.equal(typeof b.eigen, 'boolean', name); assert.doesNotMatch(b.notiz ?? '', /eigene Rechnung/, name); } });
+	}
 	assert.match(umstiegBild(lageVon('bus'), 0).notiz, /^dazu 4 min zu Fuß/);
 	const trend = umstiegBild(mitUmstieg(lageVon('bus'), 0, {trend: true}), 0);
 	assert.equal(trend.notiz, 'dazu 4 min zu Fuß · gerechnet mit wachsender Verspätung');

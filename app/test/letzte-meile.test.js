@@ -135,6 +135,7 @@ const uhrVon = (min) => new Date(z(min)).toLocaleTimeString('de-DE', {hour: '2-d
 test('Texte des Umstiegs und der Empfehlung nennen den Fußweg', () => {
 	assert.equal(umstiegBild(lage(), 0).minuten, '13 min');
 	assert.equal(umstiegBild(lage(8), 0).notiz, 'dazu 4 min zu Fuß', 'kein „eigene Rechnung“: Zu Bussen gibt es nie eine Bahn-Prognose');
+	assert.equal(umstiegBild(lage(8), 0).eigen, false);
 	assert.equal(empfehlung(berechneUm(60)).text, 'Bis Bahnhof C sitzen bleiben, dann 4 min zu Fuß zum Bus 932.');
 	assert.equal(empfehlung(berechneUm(60, 8)).text, 'Bis Bahnhof C sitzen bleiben, dann zügig in Bus 932. 5 min, dazu 4 min zu Fuß.');
 	assert.equal(empfehlung(berechneUm(60, 12)).text, 'In Bahnhof C zügig zum Bus 932. 1 min zum Umsteigen, dazu 4 min zu Fuß.');

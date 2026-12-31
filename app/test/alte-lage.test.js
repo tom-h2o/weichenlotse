@@ -46,6 +46,7 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		const bild = umstiegBild(l, 0), stelle = weiterStelle(l), wege = auswege(l), rest = alternativenRest(l), an = ankunftZeilen(l);
 		assert.deepEqual(spuren(l.plan, undefined), l.plan.map(() => 0), name);
 		assert.equal(stelle?.weiter ?? null, null, `${name}: Die Weiterfahrt kennt eine alte Lage nicht`);
+		assert.equal(typeof bild.eigen, 'boolean', name);
 		assert.equal(sonstZeile(l), null, name);
 		assert.equal(sonstZiel(l), null, name);
 		assert.ok(an.zeit && an.ort, name);
