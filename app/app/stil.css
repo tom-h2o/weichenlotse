@@ -437,6 +437,11 @@ section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid
 @media (prefers-color-scheme: dark) { .hell { --grund: #eceee9; } }
 /* Der Rahmen liegt innen: Um die Karte herum ist Blau, dunkel auf Blau sähe man ihn kaum. */
 .hell > summary:focus-visible { outline-offset: -4px; border-radius: 8px; }
+/* Plan B, solange der Plan noch hält: nur ein Umriss in der Schriftfarbe des Blocks. Weiß ist die Fläche erst, wenn er reißt. */
+.verbindung.umriss { border: 1.5px solid var(--text); border-radius: 8px; }
+.verbindung.umriss > summary:focus-visible { outline-offset: -4px; border-radius: 8px; }
+/* Gilt eine Verbindung erst unter einer Bedingung, leuchtet ihre Lampe nur halb. */
+.verbindung.gedimmt .signal { opacity: .5; }
 
 .gleis { position: absolute; top: 0; bottom: 0; left: calc(var(--x1) - var(--strich) / 2); width: var(--strich); background: var(--gleis); }
 .gleis.spur1 { left: calc(var(--x2) - var(--strich) / 2); }

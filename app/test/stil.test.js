@@ -23,6 +23,15 @@ test('body setzt keine px-Größe', () => {
 	assert.doesNotMatch(regel('body'), /px/);
 });
 
+// Plan B, solange der Plan noch hält: ein Umriss in der Schriftfarbe des Blocks, keine weiße Fläche.
+test('Verbindung im Umriss und gedimmte Lampe', () => {
+	assert.match(regel('.verbindung.umriss'), /1\.5px solid var\(--text\)/);
+	assert.match(regel('.verbindung.umriss'), /border-radius:\s*8px/);
+	assert.doesNotMatch(regel('.verbindung.umriss'), /background/);
+	assert.match(regel('.verbindung.gedimmt .signal'), /opacity:\s*\.5/);
+	assert.match(regel('.verbindung.umriss > summary:focus-visible'), /outline-offset:\s*-\d+px/);
+});
+
 // Um die weiße Karte herum ist Blau, und der dunkle Rahmen wäre darauf kaum zu sehen.
 test('Fokus auf der hellen Verbindung liegt innen, auf ihrem Weiß', () => {
 	assert.match(regel('.hell > summary:focus-visible'), /outline-offset:\s*-\d+px/);

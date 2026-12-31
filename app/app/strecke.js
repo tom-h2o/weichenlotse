@@ -168,22 +168,27 @@ function Gleisschild({wort, seite, link}) {
 // Der Anker einer Verbindung in der Liste: Kennungen enthalten Leerzeichen und Zeichen, die in keine Adresse gehören.
 const ankerVon = (id) => `v-${String(id).replace(/[^\p{L}\d]+/gu, '-')}`;
 
+const gesperrtVon = (o, zeichen) => !o.erlaubt && !zeichen;
+
 // Eine Verbindung: eine Zeile, die beim Antippen alles Weitere zeigt. knoepfe(o, einzelheiten): fertige Formulare.
 // anker: „Sonst …“ springt zu dieser Zeile; nur in der Liste, damit kein Anker doppelt vorkommt.
 export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null, anker = false}) {
-	const {hell, zeichen, titel, dann, unter, an, versatz, hinweis} = zeile;
+	const {hell, umriss, gedimmt, zeichen, titel, dann, unter, an, versatz, hinweis} = zeile;
+	const klassen = [hell && 'hell', umriss && 'umriss', gedimmt && 'gedimmt', gesperrtVon(o, zeichen) && 'gesperrt'].filter(Boolean);
 	const {ausstieg, eigen, details, auch, fuss} = einzelheiten;
-	const gesperrt = !o.erlaubt && !zeichen;
+	const gesperrt = gesperrtVon(o, zeichen);
 	return (
-		<details id={anker ? ankerVon(o.id) : undefined} className={`verbindung${hell ? ' hell' : ''}${gesperrt ? ' gesperrt' : ''}`}>
+		<details id={anker ? ankerVon(o.id) : undefined} className={['verbindung', ...klassen].join(' ')}>
 			<summary>
 				<Signal zeichen={zeichen} />
 				<span className="verbindung-text">
-					<span><strong>{titel}</strong>{dann && <span> {dann}</span>}<span className="leise">{unter}</span></span>
+					<span><strong>{titel}</strong>{dann && <span> {dann}</span>}{!hinweis?.zuerst && <span className="leise">{unter}</span>}</span>
 					<span className="verbindung-an"><span className="sr-only">Ankunft </span><strong>{an}</strong> <span className="leise">{versatz}</span></span>
 					{/* Unter den erlaubten nennt die Überschrift den Ausstieg, hier die Zeile. */}
 					{gesperrt && ausstieg && <span className="ganz leise">{ausstieg}</span>}
-					{hinweis && <span className={`ganz ${hinweis.stark ? 'stark' : 'leise'}`}>{hinweis.text}</span>}
+					{/* Gilt sie erst unter einer Bedingung, steht die vor Ampelwort und Puffer, in der Farbe des Textes. */}
+					{hinweis?.zuerst && <><span className="ganz">{hinweis.text}</span><span className="ganz leise">{unter}</span></>}
+					{hinweis && !hinweis.zuerst && <span className="ganz leise">{hinweis.text}</span>}
 				</span>
 			</summary>
 			<div className="verbindung-mehr">

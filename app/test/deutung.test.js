@@ -1474,22 +1474,25 @@ test('auswege: Steht die vorgeschlagene nur als „auch“ an einem anderen Bahn
 test('verbindungZeile: vorgeschlagen, gesperrt, ersetzt', () => {
 	const zeile = (name, k = 0) => { const l = lageVon(name), a = auswege(l), o = a.optionen[k]; return verbindungZeile(o, l, {vorgeschlagen: o.id === a.vorgeschlagen}); };
 	const re4 = zeile('nicht_erreichbar');
-	assert.deepEqual(re4, {hell: true, zeichen: 'gruen', titel: `RE 4 um ${uhr(z(165))}`, dann: null, unter: `sicher, 22 min, Gleis ${lageVon('nicht_erreichbar').alternativen[0].abschnitte[0].halte[0].gleis}`,
+	assert.deepEqual(re4, {hell: true, umriss: false, gedimmt: false, zeichen: 'gruen', titel: `RE 4 um ${uhr(z(165))}`, dann: null, unter: `sicher, 22 min, Gleis ${lageVon('nicht_erreichbar').alternativen[0].abschnitte[0].halte[0].gleis}`,
 		an: uhr(z(210)), versatz: '+30 min', hinweis: re4.hinweis});
-	assert.equal(re4.hinweis?.stark ?? false, false);
+	assert.equal(re4.hinweis?.zuerst ?? false, false);
 	assert.equal(zeile('nicht_erreichbar', 1).hell, false);
 	assert.equal(zeile('vorher').dann, 'dann ICE 1');
 	assert.equal(zeile('vorher').versatz, 'pünktlich');
 
 	const frei = zeile('nach_verpassen_frei');
-	assert.deepEqual([frei.hell, frei.zeichen, frei.hinweis], [true, 'gruen', {text: 'frei, sobald der Anschluss verpasst ist', stark: false}]);
+	assert.deepEqual([frei.hell, frei.zeichen, frei.hinweis], [true, 'gruen', {text: 'frei, sobald der Anschluss verpasst ist', zuerst: false}]);
+	assert.deepEqual([frei.umriss, frei.gedimmt], [false, false]);
 	assert.doesNotMatch(JSON.stringify(frei), /nicht erlaubt/);
 	const ersetzt = zeile('ersetzt');
-	assert.deepEqual([ersetzt.hell, ersetzt.zeichen, ersetzt.hinweis.stark], [false, 'gruen', true]);
+	// Ersetzt sie einen Zug des Tickets, steht die Bedingung zuerst und die Lampe halb: Grün hieße sonst „nimm den“.
+	assert.deepEqual([ersetzt.hell, ersetzt.umriss, ersetzt.zeichen, ersetzt.hinweis.zuerst, ersetzt.gedimmt], [false, false, 'gruen', true, true]);
 	assert.match(ersetzt.hinweis.text, /^Ersetzt deinen ICE 1/);
 
 	const l = lageVon('sicher'), gesperrt = verbindungZeile(l.alternativen[0], l);
-	assert.deepEqual([gesperrt.hell, gesperrt.zeichen, gesperrt.hinweis], [false, null, {text: 'Zugbindung gilt', stark: false}]);
+	assert.deepEqual([gesperrt.hell, gesperrt.zeichen, gesperrt.hinweis], [false, null, {text: 'Zugbindung gilt', zuerst: false}]);
+	assert.deepEqual([gesperrt.umriss, gesperrt.gedimmt], [false, false]);
 	assert.match(gesperrt.unter, /^nicht erlaubt, \d+ min/);
 	const o = l.weitere[0];
 	const ohneGleis = {...o, abschnitte: o.abschnitte.map(({halte, ...a}) => a)};

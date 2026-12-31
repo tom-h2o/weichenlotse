@@ -196,6 +196,20 @@ test('„Sonst“ nur am nächsten Umstieg und nur, wenn es dort weitergeht', ()
 test('Ausweg: am gerissenen oder gefährdeten Umstieg', () => {
 	const [riss] = nur(bau('nicht_erreichbar'), 'umstieg'), [gefahr] = nur(bau('gefaehrdet'), 'umstieg');
 	assert.deepEqual([riss.ausweg.titel, riss.ausweg.verbindungen.map((v) => v.zeile.hell)], ['Stattdessen', [true, false]]);
+	// Hell ist die Verbindung nur, wenn der Plan reißt. Hält er noch, steht Plan B im Umriss: Die weiße Fläche hieße „nimm die“.
+	const zeilen = (name) => bau(name).find((x) => x.ausweg).ausweg.verbindungen.map((v) => v.zeile);
+	assert.deepEqual(zeilen('gefaehrdet').map((x) => [x.hell, x.umriss]), [[false, true], [false, false]]);
+	assert.deepEqual(zeilen('nicht_erreichbar').map((x) => [x.hell, x.umriss]), [[true, false], [false, false]]);
+	assert.deepEqual(zeilen('zwei_gefaehrdet').flatMap((x) => [x.hell]).includes(true), false);
+	const re9 = zeilen('vorher')[1];
+	assert.deepEqual([re9.hinweis.zuerst, re9.gedimmt, re9.hell, re9.umriss], [true, true, false, false]);
+	assert.equal(zeilen('nach_verpassen_frei')[0].hinweis.zuerst, false);
+	// Keine Zeile ist zugleich hell und im Umriss.
+	for (const {name, lage, reise, jetzt} of ZUSTAENDE.filter((x) => x.lage)) {
+		for (const z of strecke(lage, {ursprung: reise.planUrsprung, jetzt})) {
+			for (const v of z.ausweg?.verbindungen ?? []) assert.ok(!(v.zeile.hell && v.zeile.umriss), name);
+		}
+	}
 	assert.equal(riss.ausweg.verbindungen[0].einzelheiten.knopf.text, 'Die nehme ich');
 	assert.equal(riss.ausweg.verbindungen[0].o.id, lageVon('nicht_erreichbar').ankunft.weiter.optionId);
 	assert.equal(gefahr.ausweg.titel, 'Falls es nicht klappt');

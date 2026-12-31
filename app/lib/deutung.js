@@ -591,24 +591,29 @@ export function alternativeZeilen(o, lage) {
 }
 
 // Eine Verbindung als Zeile. vorgeschlagen: die, die Satz und Push nennen (ankunft.weiter oder planB). Hell steht sie,
-// wenn die App sie empfiehlt: nicht den Regionalzug, der erst nach aufgehobener Zugbindung gilt. Ist sie erst nach dem
-// verpassten Anschluss frei, steht genau das da, nicht „nicht erlaubt“.
+// wenn der Plan reißt und die App sie empfiehlt: nicht den Regionalzug, der erst nach aufgehobener Zugbindung gilt. Hält
+// der Plan noch (gefährdet), steht Plan B nur im Umriss: Die weiße Fläche hieße „nimm die“, der Satz sagt das Gegenteil.
+// Ist sie erst nach dem verpassten Anschluss frei, steht genau das da, nicht „nicht erlaubt“.
+// hinweis.zuerst und gedimmt: Sie ersetzt einen Zug des Tickets. Die Bedingung steht dann vor der Ampel, die Lampe halb.
 export function verbindungZeile(o, lage, {vorgeschlagen = false} = {}) {
 	const w = vorgeschlagen ? lage.ankunft.weiter ?? lage.ankunft.planB : null;
 	const bald = Boolean(w?.nachVerpassenFrei);
 	const [erster, ...danach] = o.abschnitte;
 	const stufe = stufeVon(o), gleis = erster.halte?.[0]?.gleis;
 	const wort = o.erlaubt || bald ? STUFE_WORT[stufe] ?? stufe : 'nicht erlaubt';
+	const empfohlen = vorgeschlagen && !w?.ersetzt, reisst = Boolean(lage.ankunft.weiter);
+	const zuerst = !bald && Boolean(o.vermerk && o.erlaubt && o.ersetzt);
 	return {
-		hell: vorgeschlagen && !w?.ersetzt,
+		hell: empfohlen && reisst,
+		umriss: empfohlen && !reisst,
+		gedimmt: zuerst,
 		zeichen: o.erlaubt || bald ? ZEICHEN[stufe] ?? null : null,
 		titel: `${erster.zug} um ${uhr(erster.ab ?? erster.planAb)}`,
 		dann: danach.length ? `dann ${danach.map((a) => a.zug).join(', ')}` : null,
 		unter: `${wort}, ${pufferText({pufferMin: o.pufferMin, fussMin: o.pufferFussMin})}${gleis ? `, Gleis ${gleis}` : ''}`,
 		an: uhr(o.ankunft),
 		versatz: versatzText(o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan)),
-		hinweis: bald ? {text: FREI_NACH_VERPASSEN, stark: false}
-			: o.vermerk ? {text: o.vermerk, stark: Boolean(o.erlaubt && o.ersetzt)} : null,
+		hinweis: bald ? {text: FREI_NACH_VERPASSEN, zuerst: false} : o.vermerk ? {text: o.vermerk, zuerst} : null,
 	};
 }
 
