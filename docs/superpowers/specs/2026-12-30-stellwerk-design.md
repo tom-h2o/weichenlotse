@@ -98,7 +98,7 @@ Welche Spur ein Zug hat, entscheidet eine reine Funktion in `lib/deutung.js`: Li
 | `--text` | `#14191a` | `#eceee9` | Text, Hauptknopf, Schilder |
 | `--leise` | `#4c554f` | `#a3aca5` | Nebentext |
 | `--linie` | `#c9cfc3` | `#28302d` | Trennlinien |
-| `--gleis` | `#14191a` | `#8a958f` | Gleis vor dir |
+| `--gleis` | `#14191a` | `#c9d0ca` | Gleis vor dir (Nachtrag 31.12.2026: im Dunklen heller, vorher `#8a958f`, damit es sich vom gefahrenen Weg abhebt) |
 | `--weg` | `#aab1a6` | `#4a534f` | Gleis hinter dir |
 | `--umstieg` | `#1d3a5f` | `#1f4a7c` | Fläche der Umstiege |
 | `--umstieg-leise` | `#c9d6e6` | `#d3e0ef` | Nebentext darauf |
@@ -145,12 +145,15 @@ Reihenfolge:
 10. Anhängen, „Neu berechnen“, Verlauf, Ticket ändern, „Ich bin woanders“.
 11. Fußzeile mit Quellen und „Alle Angaben ohne Gewähr“, Leiste.
 
+**Nachtrag 31.12.2026** (siehe `2026-12-31-erster-bildschirm-design.md`): Das Ticket ist an beiden Stellen (5 und 8) dieselbe aufklappbare Zeile, „Zugbindung gilt“ mit dem Stand leise darunter; den großen Block gibt es nicht mehr. Aufgeklappt ist sie von selbst nur, solange die Zugbindung zu prüfen ist und davon die Ankunft abhängt. „Ich bin woanders“ ist die erste Zeile unter „Mehr“. In der Fußzeile klappt die Legende der Zeichen auf.
+
 ### Ankunft
 
 Links die große Zeit, rechts daneben zwei Zeilen, darunter leise der Rest. Alle Texte aus `ankunftsKarte`.
 
 - Zeile 1: „an Konstanz“. Zeile 2: „pünktlich“ oder „geplant 22:45, +32 min“. **„geplant“ steht immer vor der Abweichung**, damit niemand die Minuten auf die große Zeit aufschlägt. Anders als im Bild: Dort steht nur „frühestens, +32 min“.
 - „frühestens“ steht klein über der großen Zeit. Ist die Ankunft offen, steht dort „offen“.
+- **Nachtrag 31.12.2026** (siehe `2026-12-31-erster-bildschirm-design.md`): Ist der Anschluss voraussichtlich nicht erreichbar und noch nicht verpasst, steht dort „voraussichtlich“, und darunter „17:55, falls du den RE 2 noch bekommst“. „frühestens“ bleibt für das, was feststeht.
 - Darunter, je wenn vorhanden: `unter` („mit gewählter Verbindung“, „falls du im RE 2 sitzt“, „… noch nicht gewählt“), `fallsFrei`, Tendenz, Ladefehler.
 - Die Plakette („Anschluss knapp in Karlsruhe“) entfällt: Der Satz und der Umstiegsblock sagen es. `kopf()` bleibt für Push und Verlauf unverändert.
 - `planB` („Falls es nicht klappt: …“) rückt in den Umstiegsblock.
@@ -207,6 +210,7 @@ Welche Verbindung vorn steht, entscheidet wie bisher die Rechnung (`ankunft.weit
   - Sie kommt nur aus Verbindungen, die ohnehin gefunden sind. Es wird nichts zusätzlich gesucht. Gibt es keine, oder kennt eine alte Lage das Feld nicht, entfällt die Zeile.
 - **Gefährdet, nicht erreichbar, verpasst, Ausfall:** unter „Stattdessen“ (bei „gefährdet“: „Falls es nicht klappt“) bis zu drei Verbindungen ab diesem Bahnhof: zuerst die vorgeschlagene, dann erlaubte in der Ordnung von `lage.alternativen`. Bei „gefährdet“ nur solche, die nach dem gefährdeten Anschluss abfahren: Wer ihn verpasst, hat jeden früheren Zug auch verpasst.
 - **Hell** ist die vorgeschlagene Verbindung, also `ankunft.weiter`, bei „gefährdet“ `ankunft.planB`. Drei Fälle:
+- **Nachtrag 31.12.2026** (siehe `2026-12-31-erster-bildschirm-design.md`): Hell ist die vorgeschlagene Verbindung nur, wenn der Plan reißt. Bei „gefährdet“ steht sie im Umriss: Der Vorschlag ist erkennbar, der Blick bleibt beim gebuchten Anschluss. Steht ein Hinweis vor den Angaben (Ersatz für den gebuchten Fernzug), ist die Lampe gedimmt.
 
 | Vorgeschlagene Verbindung | Zeile |
 |---|---|
