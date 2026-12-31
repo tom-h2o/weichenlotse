@@ -394,7 +394,8 @@ export function ankunftsKarte(lage) {
 		// „voraussichtlich“, und darunter, wann man mit dem gebuchten Zug ankäme.
 		const gebucht = empfehlung(lage).anlass === 'nicht_erreichbar' ? nichtErreichbar(lage)?.zug.zug : null;
 		rechts = {art: gebucht ? 'voraussichtlich' : 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
-		const letzter = lage.plan?.at(-1), mitGebuchtem = letzter?.an ?? letzter?.planAn;
+		// Am Ziel, nicht am letzten Halt: Endet die Reise mit einem Fußweg, zählt er mit, wie bei jeder anderen Ankunft.
+		const letzter = lage.plan?.at(-1), mitGebuchtem = letzter && ankunftAmZiel(letzter);
 		if (gebucht && mitGebuchtem) fallsErreicht = `${uhr(mitGebuchtem)}, falls du ${woerter(gebucht).den} noch bekommst`;
 		if (a.weiter) {
 			const w = a.weiter;

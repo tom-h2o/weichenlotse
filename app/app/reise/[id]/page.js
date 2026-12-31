@@ -24,6 +24,7 @@ import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
+import {TicketZeile} from './ticketzeile.js';
 import {Knopf} from '../../knopf.js';
 import {Formular} from '../../aktion.js';
 
@@ -102,16 +103,14 @@ function TicketInhalt({id, t, zustand, bindung}) {
 
 // Das Ticket: eine Zeile zum Aufklappen, über der Strecke (oben), wenn es zählt, sonst darunter. Kräftig der Name, leise der
 // Stand. Offen steht sie nur da, wenn hinter dem Schalter eine schnellere Verbindung wartet; was du danach von Hand auf- oder
-// zuklappst, bleibt über das Neuladen jeder Minute stehen (das Attribut open ändert sich dabei nicht).
+// zuklappst, bleibt stehen (siehe TicketZeile).
 function Ticket({id, t, ansicht, bindung}) {
 	if (ansicht.zielErreicht || ohneZugbindung(t)) return <p className="zeile-fest">{ansicht.zeile}</p>;
 	return (
-		<details className={`ticket${ansicht.voll ? ' oben' : ''}`} aria-label="Ticket" open={ansicht.offen || undefined}>
-			<summary className="zeile-auf">
-				<span><strong>{zusammen(ansicht.name)}</strong>{ansicht.stand && <span className="leise">{zusammen(ansicht.stand)}</span>}</span>
-			</summary>
+		<TicketZeile className={`ticket${ansicht.voll ? ' oben' : ''}`} offen={ansicht.offen}
+			kopf={<span><strong>{zusammen(ansicht.name)}</strong>{ansicht.stand && <span className="leise">{zusammen(ansicht.stand)}</span>}</span>}>
 			<TicketInhalt id={id} t={t} zustand={ticketZustand(t)} bindung={bindung} />
-		</details>
+		</TicketZeile>
 	);
 }
 

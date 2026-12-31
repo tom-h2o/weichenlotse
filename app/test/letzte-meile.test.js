@@ -148,6 +148,24 @@ test('Texte des Umstiegs und der Empfehlung nennen den Fußweg', () => {
 });
 function berechneUm(min, versp = 0) { return lage(versp, {jetzt: um(min)}); }
 
+test('Ankunft „falls du … noch bekommst“: mit dem Fußweg am Ende, und „die U6“', () => {
+	// Endet die Reise mit einem Fußweg, ist man erst danach am Ziel. Die Zeile darf nichts Früheres versprechen als „geplant“ daneben.
+	const mitWeg = (zug) => {
+		const r = reiseBus();
+		const abschnitte = [r.abschnitte[0], {...r.abschnitte[1], zug, fussDanachMin: 9}];
+		return lage(15, {jetzt: um(60), r: {...r, abschnitte, planUrsprung: abschnitte, ankunft: z(159)}, l: laeufeBus(15).map((x, i) => i ? {...x, zug} : x)});
+	};
+	const bus = mitWeg('Bus 932');
+	assert.equal(empfehlung(bus).anlass, 'nicht_erreichbar');
+	assert.equal(ankunftsKarte(bus).fallsErreicht, `${uhrVon(159)}, falls du den Bus 932 noch bekommst`);
+	// Ohne Fußweg bleibt es die Ankunft des Busses.
+	assert.equal(ankunftsKarte(berechneUm(60, 15)).fallsErreicht, `${uhrVon(150)}, falls du den Bus 932 noch bekommst`);
+	assert.equal(ankunftsKarte(mitWeg('U6')).fallsErreicht, `${uhrVon(159)}, falls du die U6 noch bekommst`);
+	// Eine alte Lage ohne Zeiten am letzten Abschnitt: keine Zeile, statt „Invalid Date“.
+	const ohneZeit = {...bus, plan: bus.plan.map((p, i) => i === bus.plan.length - 1 ? {...p, an: undefined, planAn: undefined} : p)};
+	assert.equal(ankunftsKarte(ohneZeit).fallsErreicht, null);
+});
+
 test('„Ich bin woanders“: der Fußweg bis zum Einstieg steht dabei', () => {
 	const zeile = (v) => woandersVerbindungZeilen(v, {erlaubt: true, vermerk: null}, null, 'L');
 	assert.equal(zeile(planBus()).umstiege, 'ohne Umstieg · 4 min zu Fuß bis zum Einstieg');

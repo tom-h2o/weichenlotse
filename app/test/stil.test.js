@@ -82,6 +82,20 @@ test('Schild „eigene Rechnung“ am Umstieg: bricht in großer Schrift um, sta
 	assert.match(regel('.umstieg-stand > span'), /min-width:\s*0/);
 });
 
+test('Ticketzeile: Auf und zu gehört nach dem ersten Bild der Person, nicht der Rechnung', () => {
+	// Hinge das Attribut open an der Lage, klappte die Zeile unter dem Finger zu, sobald der Handschalter umgelegt ist:
+	// Der Schalter verschwände, und mit ihm der Fokus.
+	const seite = readFileSync(new URL('../app/reise/[id]/page.js', import.meta.url), 'utf8');
+	assert.doesNotMatch(seite, /<details[^>]*open=\{ansicht\.offen/);
+	assert.match(seite, /<TicketZeile className=\{`ticket\$\{ansicht\.voll \? ' oben' : ''\}`\} offen=\{ansicht\.offen\}/);
+	const zeile = readFileSync(new URL('../app/reise/[id]/ticketzeile.js', import.meta.url), 'utf8');
+	assert.match(zeile, /^'use client';/);
+	// Anfangs wie die Lage es sagt; wird sie später offen gebraucht, geht sie auf; zu macht sie nur die Person.
+	assert.match(zeile, /useState\(offen\)/);
+	assert.match(zeile, /if \(offen\) setAuf\(true\)/);
+	assert.match(zeile, /<details className=\{className\} aria-label="Ticket" open=\{auf\} onToggle=\{\(e\) => setAuf\(e\.currentTarget\.open\)\}>/);
+});
+
 test('Kopfleiste: „Start – Ziel“ bricht nach dem Strich um und trennt keine kurzen Namen', () => {
 	// Der Strich hängt am ersten Namen: geschütztes Leerzeichen davor, gewöhnliches danach.
 	assert.equal(reiseTitel('Köln Hbf', 'Tübingen Hbf'), 'Köln Hbf\u00a0– Tübingen Hbf');
