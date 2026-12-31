@@ -14,6 +14,8 @@ export const HakenSymbol = () => <Symbol dick={2.4}><path d="M5 12.5l4.5 4.5L19 
 // Pfeile sind gezeichnet: Die Schrift enthält keine.
 const PFEILE = {rechts: 'M4 12h15M13 6l6 6-6 6', hoch: 'M12 20V5M6 11l6-6 6 6', runter: 'M12 4v15M6 13l6 6 6-6'};
 export const PfeilSymbol = ({richtung = 'rechts'}) => <Symbol dick={2.2}><path d={PFEILE[richtung]} /></Symbol>;
+// Umsteigen: zwei Pfeile gegeneinander. Steht vor den Minuten eines Umstiegs und sagt, was die Zahl ist.
+export const UmstiegSymbol = () => <Symbol dick={2.2}><path d="M4 8h16M15.5 4 20 8l-4.5 4M20 16H4M8.5 12 4 16l4.5 4" /></Symbol>;
 
 // Bleibt beim Scrollen oben stehen, auf deckendem Grund. Die Linie darunter macht das Stylesheet.
 // stand: {text, alt}, von wann die Daten sind; alte fallen auf.

@@ -211,3 +211,29 @@ test('Was nicht im Plan steht, bleibt lesbar: leise statt durchsichtig', () => {
 	assert.deepEqual(r.filter((x) => /opacity/.test(x.inhalt)).map((x) => x.selektor), []);
 	assert.ok(r.some((x) => /color: var\(--leise\)/.test(x.inhalt)));
 });
+
+test('Umsteige-Zeichen: gezeichnet, vor den Minuten jedes Umstiegs', () => {
+	const rahmen = readFileSync(new URL('../app/rahmen.js', import.meta.url), 'utf8');
+	const strecke = readFileSync(new URL('../app/strecke.js', import.meta.url), 'utf8');
+	assert.match(rahmen, /export const UmstiegSymbol = \(\) => <Symbol/);
+	// In Stand, dem einen Baustein für die Minuten (Umstieg groß und kompakt, gebuchte Fahrt), und im Wechsel des Rückblicks.
+	assert.equal(strecke.match(/\{zahl && <b><UmstiegSymbol \/>\{zahl\}/g)?.length, 2);
+	// Es wächst mit der Zahl.
+	assert.match(regel('.umstieg-stand b svg, .wechsel-zug > b svg'), /width:\s*\.\d+em;\s*height:\s*\.\d+em/);
+	// Wo es bei sehr großer Schrift nicht mehr neben die Zahl passt, fehlt es: Sonst stünde es allein in einer Zeile oder ragte über den Rand.
+	assert.match(css, /@container \(max-width: 7rem\) \{\s*\.umstieg-stand b svg, \.wechsel-zug > b svg \{ display: none; \}\s*\}/);
+});
+
+test('Bahnhofspunkt: auf der Spur des Gleises, in der Zeile des Namens, in jedem blauen Kopf', () => {
+	const strecke = readFileSync(new URL('../app/strecke.js', import.meta.url), 'utf8');
+	// Ohne Gleis kein Punkt.
+	assert.match(strecke, /const Knoten = \(\{spur\}\) => spur == null \? null : <i className="knoten" \/>;/);
+	// Umstieg groß und kompakt, „anders weiter“ und der Wechsel im Rückblick.
+	assert.equal(strecke.match(/<span className="ort"><Knoten spur=\{(z\.)?spur\} \/>\{z\.ort\}<\/span>/g)?.length, 4);
+	assert.match(regel('.ort'), /position:\s*relative/);
+	assert.match(regel('.knoten'), /left:\s*calc\(var\(--x\) - var\(--rinne\)\)/);
+	assert.match(regel('.knoten'), /background:\s*var\(--gleis\)/);
+	// „Umsteigen in“ bleibt die leise Zeile darüber, der Name bleibt groß.
+	assert.match(regel('.umstieg-kopf h2 > span:first-child'), /color:\s*var\(--leise\)/);
+	assert.equal(regel('.umstieg-kopf h2 span'), '');
+});

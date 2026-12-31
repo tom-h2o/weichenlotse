@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
 import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
 import {Abweichung, Zeit, Quelle} from './teile.js';
-import {PfeilSymbol, WeiterSymbol} from './rahmen.js';
+import {PfeilSymbol, UmstiegSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
 import Aufklapper from './aufklapper.js';
 import Sprung from './sprung.js';
@@ -16,6 +16,9 @@ const X = [26, 50];
 
 // Ein Stück Gleis über die ganze Höhe seiner Zeile. spur null: Hier führt keins weiter.
 const Gleis = ({spur, art = ''}) => spur == null ? null : <i className={`gleis spur${spur}${art && ` ${art}`}`} />;
+
+// Der Bahnhof als Punkt auf dem Gleis, in der Zeile seines Namens. Ohne Gleis kein Punkt.
+const Knoten = ({spur}) => spur == null ? null : <i className="knoten" />;
 
 // Der Querstrich am Anfang und am Ende der Reise.
 const Quer = ({spur}) => spur == null ? null : <i className={`quer spur${spur}`} />;
@@ -137,7 +140,7 @@ function Stand({bild}) {
 	const [zahl, einheit] = bild.minuten?.split(' ') ?? [];
 	return (
 		<div className="umstieg-stand">
-			<span aria-hidden="true">{zahl && <b>{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
+			<span aria-hidden="true">{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
 			<span className="sr-only">{bild.sprich}</span>
 			<Signal zeichen={bild.zeichen} />
 		</div>
@@ -248,7 +251,7 @@ function UmstiegGross({z, link, jetzt, knoepfe}) {
 	const {an, ab, spur} = z;
 	return (
 		<li className="blau">
-			<Teil className="umstieg-kopf"><Gleis spur={spur} /><h2><span>Umsteigen in </span>{z.ort}</h2></Teil>
+			<Teil className="umstieg-kopf"><Gleis spur={spur} /><h2><span>Umsteigen in </span><span className="ort"><Knoten spur={spur} />{z.ort}</span></h2></Teil>
 			<Teil className="umstieg-weg">
 				<Gleis spur={spur} art="fussweg" />
 				{z.schilder
@@ -275,7 +278,7 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 			<svg className={`gleis spur${z.spur} punkte`} viewBox="0 0 9 40" aria-hidden="true">{[7, 20, 33].map((y) => <circle key={y} cx="4.5" cy={y} r="3.2" />)}</svg>
 			<Gleis spur={z.spur} art="unten" />
 			<div>
-				<h2><span className="sr-only">Umsteigen in </span>{z.ort}</h2>
+				<h2><span className="sr-only">Umsteigen in </span><span className="ort"><Knoten spur={z.spur} />{z.ort}</span></h2>
 				<p>an {an.zeit}{an.gleis && ` Gleis ${an.gleis}`}</p>
 				<p>ab {ab.zeit}{ab.gleis && ` Gleis ${ab.gleis}`}</p>
 				{z.notiz && <p className="leise">{z.notiz}</p>}
@@ -300,7 +303,7 @@ const WechselZug = ({text, wort, zeichen, minuten}) => {
 		<>
 			<span className="wechsel-zeichen"><Signal zeichen={zeichen} /></span>
 			<p><strong>{text}</strong> <span className="leise">{wort}</span></p>
-			{zahl && <b>{zahl}<small> {einheit}</small></b>}
+			{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}
 		</>
 	);
 };
@@ -308,7 +311,7 @@ const WechselZug = ({text, wort, zeichen, minuten}) => {
 // Wo man von der gebuchten Fahrt abwich: oben der gebuchte Zug, die Weiche führt zum genommenen.
 const Wechsel = ({z}) => (
 	<li className="blau">
-		<Teil className="umstieg-kopf"><Gleis spur={z.spur} /><h2><span>{z.ueberschrift} </span>{z.ort}</h2></Teil>
+		<Teil className="umstieg-kopf"><Gleis spur={z.spur} /><h2><span>{z.ueberschrift} </span><span className="ort"><Knoten spur={z.spur} />{z.ort}</span></h2></Teil>
 		{z.gebucht && <Teil className="wechsel-zug"><Gleis spur={z.spur} /><WechselZug {...z.gebucht} /></Teil>}
 		<Teil className={`wechsel-zug${z.weiche.blass ? ' blass' : ''}`}>
 			<WeicheBild {...z.weiche} />
@@ -360,7 +363,7 @@ const ZEILEN = {
 	},
 	block: ({z, jetzt, knoepfe}) => (
 		<li className="blau">
-			<Teil className="umstieg-kopf"><Gleis spur={z.spur} /><h2><span>{z.ueberschrift} </span>{z.ort}</h2></Teil>
+			<Teil className="umstieg-kopf"><Gleis spur={z.spur} /><h2><span>{z.ueberschrift} </span><span className="ort"><Knoten spur={z.spur} />{z.ort}</span></h2></Teil>
 			<Grund text={z.grund} spur={z.spur} />
 			<Darunter z={z} jetzt={jetzt} knoepfe={knoepfe} />
 		</li>

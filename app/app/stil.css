@@ -475,7 +475,7 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 /* Umstieg, groß: Bahnhof, zwei Gleisschilder, Minuten mit Wort und Ampel. Passt es nicht nebeneinander, untereinander. */
 .umstieg-kopf { padding-block: 14px 10px; }
 .umstieg-kopf h2 { font-size: 1.65rem; font-weight: 700; line-height: 1.15; color: inherit; }
-.umstieg-kopf h2 span { display: block; margin-bottom: 2px; font-size: 1rem; font-weight: 400; color: var(--leise); }
+.umstieg-kopf h2 > span:first-child { display: block; margin-bottom: 2px; font-size: 1rem; font-weight: 400; color: var(--leise); }
 .umstieg-weg { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 8px; padding-bottom: 10px; }
 .umstieg-weg > .leise { flex-basis: 100%; }
 .gleisschilder { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -491,6 +491,12 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 .umstieg-stand b { display: block; font-size: 1.9rem; line-height: 1.05; }
 .umstieg-stand b small { font-size: 1.05rem; }
 .umstieg-stand em { font-style: normal; font-weight: 600; }
+/* Das Umsteige-Zeichen vor den Minuten sagt, was die Zahl ist. Es wächst mit ihr. */
+.umstieg-stand b svg, .wechsel-zug > b svg { width: .8em; height: .8em; margin-right: .16em; vertical-align: -.06em; }
+/* Der Bahnhof als Punkt auf dem Gleis, mitten in der ersten Zeile seines Namens (halbe Zeilenhöhe). */
+.ort { position: relative; display: block; }
+.knoten { position: absolute; top: .575em; left: calc(var(--x) - var(--rinne)); width: 19px; height: 19px; margin: -9.5px 0 0 -9.5px; border-radius: 50%; background: var(--gleis); }
+.kompakt .knoten { top: .6em; }
 .grund { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; }
 .sonst a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 48px; color: inherit; text-decoration: none; }
 .sonst svg { flex: none; width: 20px; height: 20px; }
@@ -558,6 +564,10 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 	.umstieg-stand { margin-left: 0; text-align: left; }
 	.verbindung-an { text-align: left; }
 	.verbindung-an .leise { display: inline; }
+}
+/* Sehr große Schrift: Das Umsteige-Zeichen passt nicht mehr neben die Zahl. Dann fehlt es. */
+@container (max-width: 7rem) {
+	.umstieg-stand b svg, .wechsel-zug > b svg { display: none; }
 }
 
 /* Der Laufweg eines Zugs, aufklappbar. Die ganze Zeile ist der Knopf, ohne das Aussehen der übrigen Knöpfe. */

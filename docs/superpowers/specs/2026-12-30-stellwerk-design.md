@@ -177,6 +177,8 @@ Der große Block zeigt von oben nach unten: „Umsteigen in“ und den Bahnhof; 
 - Fehlt ein Gleis, steht im Schild „–“, bei beiden fehlenden entfällt die Schilderreihe und die Zeiten stehen als Text („an 21:32, ab 21:37“). Kompakt fällt nur die Gleisangabe weg.
 - Bei Fußweg zur Haltestelle steht „dazu 4 min zu Fuß“ in der Notiz, bei eigener Rechnung und Trend die heutigen Notizen.
 - Lange Gleisangaben („Fern 7“) machen das Schild breiter, die Schrift bleibt.
+- **Umsteige-Zeichen** (Nachtrag): Vor den Minuten eines Umstiegs steht ein gezeichnetes Zeichen, zwei Pfeile gegeneinander. Es sagt, was die Zahl ist. Es steht überall, wo Umsteigeminuten groß stehen: im großen und im kompakten Umstieg, in der gebuchten Verbindung und im Rückblick. Ohne Minuten („fällt aus“) fehlt es. Auf dem Schild der Startseite steht es nicht: Das Schild ist selbst das Zeichen für den Umstieg, und sein Text bräche sonst früher um. Wo es bei sehr großer Schrift nicht mehr neben die Zahl passt, fehlt es.
+- **Bahnhofspunkt** (Nachtrag): Der Bahnhof ist ein voller Punkt auf dem Gleis, in der Zeile seines Namens, in der Farbe des Gleises. Er steht in jedem blauen Kopf mit Gleis: Umstieg groß und kompakt, „Ab …“ und im Rückblick. Er ist kein Spurwechsel: Das Gleis läuft gerade durch ihn hindurch.
 
 | Lage (erste zutreffende gilt) | Minuten | Wort | Zeichen |
 |---|---|---|---|
