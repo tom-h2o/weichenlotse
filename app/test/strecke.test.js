@@ -135,6 +135,9 @@ test('Gerissen, und die Frage nach der Weiterfahrt ist offen: Der verpasste Zug 
 	assert.ok(nur(spaeter, 'zug').every((zeile) => zeile.vermerk === null));
 	assert.deepEqual([spaeter.at(-1).gleis, spaeter.at(-1).halt], [null, null]);
 	assert.ok(bau('rueckfrage').at(-1).gleis, 'Hält der Plan noch, bleibt sein Gleis stehen');
+	// Schickt der Satz noch zum gebuchten Zug, steht am Ziel „voraussichtlich“.
+	assert.equal(bau('nicht_erreichbar').at(-1).davor, 'voraussichtlich');
+	assert.equal(bau('verpasst').at(-1).davor, 'frühestens');
 });
 
 test('Schild ohne Liniennummer: die Art, nie die falsche', () => {

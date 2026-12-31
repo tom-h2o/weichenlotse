@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, abschnittLage, stellenImLauf, uebernehmen, tafelStarts, tafelAufVerbindungen, planLage} from '../lib/lage.js';
-import {ankunftsKarte, empfehlung, handlung, umstiegBild, alternativeZeilen, alternativenLeer, nurBisBahnhof, kopf, frageAnsicht, antwortZeile, gebuchtAnsicht, woandersVerlauf, woandersVerbindungZeilen, fahrtenZeile, umstiegBeimAnhaengen} from '../lib/deutung.js';
+import {ankunftsKarte, ankunftZeilen, empfehlung, handlung, umstiegBild, alternativeZeilen, alternativenLeer, nurBisBahnhof, kopf, frageAnsicht, antwortZeile, gebuchtAnsicht, woandersVerlauf, woandersVerbindungZeilen, fahrtenZeile, umstiegBeimAnhaengen} from '../lib/deutung.js';
 import {meldungen, BUS_MELDEN_AB_MIN} from '../lib/melden.js';
 import {fragenMerken, zugFinden} from '../lib/rueckfrage.js';
 import {korrekturQuelle, korrekturPlan} from '../lib/woanders.js';
@@ -109,6 +109,7 @@ test('kein Bus mehr am Betriebstag: Satz ohne Rechte, Knopf bis zum Bahnhof', ()
 	assert.equal(nurBisBahnhof(l), 'Nur bis Bahnhof C planen');
 	const k = ankunftsKarte(l);
 	assert.equal(k.rechts.art, 'offen');
+	assert.deepEqual([k.fallsErreicht, ankunftZeilen(l).davor], [null, null], 'Fährt heute nichts mehr, steht keine Uhrzeit da');
 	assert.match(k.unter, /^Heute fährt kein Bus mehr bis Bahnhof L\. Erst wieder .*: Bus 914 ab Bahnhof C, an /);
 	// Ganz ohne Treffer dasselbe, ohne den nächsten Tag.
 	const leer = lage(15, {s: suchen()});
@@ -138,6 +139,8 @@ test('Texte des Umstiegs und der Empfehlung nennen den Fußweg', () => {
 	assert.equal(empfehlung(berechneUm(60, 8)).text, 'Bis Bahnhof C sitzen bleiben, dann zügig in Bus 932. 5 min, dazu 4 min zu Fuß.');
 	assert.equal(empfehlung(berechneUm(60, 12)).text, 'In Bahnhof C zügig zum Bus 932. 1 min zum Umsteigen, dazu 4 min zu Fuß.');
 	assert.match(empfehlung(berechneUm(60, 15)).text, /^In Bahnhof C zum Bus 932 gehen\. Ist er weg: Bus 914 um /);
+	assert.match(ankunftsKarte(berechneUm(60, 15)).fallsErreicht, /^\d\d:\d\d, falls du den Bus 932 noch bekommst$/);
+	assert.equal(ankunftZeilen(berechneUm(60, 15)).davor, 'voraussichtlich');
 	assert.equal(fahrtenZeile([{zug: 'RE 1'}, {zug: 'Bus 913', nach: 'Schubartstr.', fussDanachMin: 9}]), 'RE 1, dann Bus 913 bis Schubartstr., dann 9 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, 4, 'Göppingen'), '13 min Umstieg in Göppingen, dazu 4 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, undefined, 'Göppingen'), '17 min Umstieg in Göppingen');

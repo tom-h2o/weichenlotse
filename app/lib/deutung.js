@@ -369,7 +369,7 @@ export function ankunftsKarte(lage) {
 	const a = lage.ankunft;
 	const geplatzt = Boolean(a.geplatzt);
 	const gewaehlt = !geplatzt && (lage.plan ?? []).some((p) => p.gewaehlt);
-	let rechts, unter = null;
+	let rechts, unter = null, fallsErreicht = null;
 	if (!geplatzt) {
 		rechts = {art: gewaehlt ? 'gewaehlt' : 'erwartet', zeit: a.erwartet ?? null};
 		if (gewaehlt) unter = 'mit gewählter Verbindung';
@@ -381,7 +381,12 @@ export function ankunftsKarte(lage) {
 		const w = a.weiter;
 		unter = `${keinBusMehr(lage)}${w ? ` Erst wieder ${tag(w.erster.ab)} um ${uhr(w.erster.ab)}: ${w.zuege.join(', ')} ab ${w.bahnhof.name}, an ${uhr(w.ankunft)}.` : ''}`;
 	} else if (a.weiter || a.erwartet) {
-		rechts = {art: 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
+		// Schickt der Satz noch zum gebuchten Zug, ist die Zeit der Weiterfahrt eine Vorhersage und keine Untergrenze:
+		// „voraussichtlich“, und darunter, wann man mit dem gebuchten Zug ankäme.
+		const gebucht = empfehlung(lage).anlass === 'nicht_erreichbar' ? nichtErreichbar(lage)?.zug.zug : null;
+		rechts = {art: gebucht ? 'voraussichtlich' : 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
+		const letzter = lage.plan?.at(-1), mitGebuchtem = letzter?.an ?? letzter?.planAn;
+		if (gebucht && mitGebuchtem) fallsErreicht = `${uhr(mitGebuchtem)}, falls du ${woerter(gebucht).den} noch bekommst`;
 		if (a.weiter) {
 			const w = a.weiter;
 			unter = `mit ${w.zuege.join(', ')} ab ${w.bahnhof.name} ${uhr(w.erster.ab)} · noch nicht gewählt${w.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : ''}`;
@@ -396,10 +401,10 @@ export function ankunftsKarte(lage) {
 		? `${b.erster.zug} um ${uhr(b.erster.ab)}, an ${uhr(b.ankunft)}`
 		: `frühestens ${uhr(b.ankunft)}`}${mit(b.abweichungMin)}`;
 	// „geplant“ nur, wenn die große Zeit in der angezeigten Uhrzeit abweicht oder offen ist; „pünktlich“ nur bei bekanntem
-	// Versatz 0 und nie neben „frühestens“.
+	// Versatz 0 und nie neben „frühestens“ oder „voraussichtlich“.
 	const offen = rechts.art === 'offen' || rechts.zeit == null;
 	const geplantZeigen = a.plan != null && (offen || uhr(rechts.zeit) !== uhr(a.plan));
-	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens';
+	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens' && rechts.art !== 'voraussichtlich';
 	// Über der großen Zeit steht die Rechnung: geplant, darunter die Abweichung, darunter groß das Ergebnis.
 	// So liest niemand die Abweichung als Zuschlag auf die große Zeit.
 	const min = a.abweichungMin;
@@ -418,19 +423,20 @@ export function ankunftsKarte(lage) {
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
 		unter,
+		fallsErreicht,
 		planB: !geplatzt && a.planB ? planB(a.planB) : null,
 		fallsFrei: a.fallsFrei ? `Falls die Zugbindung aufgehoben ist: ${a.fallsFrei.zuege}, an ${uhr(a.fallsFrei.ankunft)}${mit(a.fallsFrei.abweichungMin)}` : null,
 		tendenz: a.tendenz === 'wächst' || a.tendenz === 'schrumpft' ? a.tendenz : null,
 	};
 }
 
-// Die Ankunft auf der Reiseseite: die große Zeit, „frühestens“ davor, der Ort und daneben, was geplant war. „geplant“
-// steht immer vor der Abweichung: So schlägt sie niemand auf die große Zeit auf.
+// Die Ankunft auf der Reiseseite: die große Zeit, „frühestens“ oder „voraussichtlich“ davor, der Ort und daneben, was
+// geplant war. „geplant“ steht immer vor der Abweichung: So schlägt sie niemand auf die große Zeit auf.
 export function ankunftZeilen(lage) {
 	const {rechts, planZeile} = ankunftsKarte(lage);
 	const offen = rechts.art === 'offen' || !rechts.zeit;
 	return {
-		davor: rechts.art === 'fruehestens' && !offen ? 'frühestens' : null,
+		davor: offen ? null : {fruehestens: 'frühestens', voraussichtlich: 'voraussichtlich'}[rechts.art] ?? null,
 		zeit: offen ? 'offen' : uhr(rechts.zeit),
 		ort: lage.reiseziel ?? lage.plan.at(-1).nach.name,
 		neben: [planZeile?.geplant, planZeile?.abweichung?.text].filter(Boolean).join(', ') || null,
@@ -519,7 +525,7 @@ export function handlung(lage) {
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
 	const zweit = anlass === 'nicht_erreichbar';
-	return {optionId: option.id, zug, text: zweit ? `Ist ${woerter(nichtErreichbar(lage)?.zug.zug).er} weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
+	return {optionId: option.id, zug, text: zweit ? `Gleich ${zug} nehmen` : `${zug} nehmen`, zweit};
 }
 
 // Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.

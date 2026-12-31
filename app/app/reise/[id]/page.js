@@ -244,6 +244,7 @@ export default async function Reise({params, searchParams}) {
 			<Ankunft {...ankunft}>
 				<div className="leise">
 					{karte.unter && <p>{zusammen(karte.unter)}</p>}
+					{karte.fallsErreicht && <p>{zusammen(karte.fallsErreicht)}</p>}
 					{karte.fallsFrei && <p>{karte.fallsFrei}</p>}
 					{karte.tendenz && <p>{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</p>}
 				</div>

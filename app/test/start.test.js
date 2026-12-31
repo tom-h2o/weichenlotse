@@ -71,7 +71,7 @@ test('Satz und Ankunft: dieselben Worte wie auf der Reiseseite', () => {
 		assert.ok(f.ankunft.oben, name);
 	}
 	const ankunft = (name) => Object.values(eine(name).laufend[0].ankunft);
-	assert.deepEqual(ankunft('nicht_erreichbar'), ['geplant 16:00, frühestens', '16:30']);
+	assert.deepEqual(ankunft('nicht_erreichbar'), ['geplant 16:00, voraussichtlich', '16:30']);
 	assert.deepEqual(ankunft('ausfall_start'), ['frühestens', '16:00']);
 	assert.deepEqual(ankunft('keine_weiterfahrt'), ['geplant 16:00', 'offen']);
 });

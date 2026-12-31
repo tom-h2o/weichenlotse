@@ -205,14 +205,15 @@ test('standZeile: immer der Stand, alt erst über der Schwelle, Fehler ohne Roht
 
 test('ankunftsKarte: nicht erreichbar', () => {
 	const k = ankunftsKarte(lageMit(reise(), laeufe(16)));
-	assert.equal(k.rechts.art, 'fruehestens');
+	assert.equal(k.rechts.art, 'voraussichtlich');
+	assert.equal(k.fallsErreicht, `${uhr(z(180))}, falls du den RE 2 noch bekommst`);
 	assert.equal(k.rechts.zeit, z(210));
 	assert.equal(k.versatzMin, 30);
 	assert.equal(k.unter, 'mit RE 4 ab Bahnhof C ' + uhr(z(165)) + ' · noch nicht gewählt');
 	assert.equal(k.planB, null);
 
 	const q22 = ankunftsKarte(lageMit(reise(false), laeufe(16), sucheQ22()));
-	assert.equal(q22.rechts.art, 'fruehestens');
+	assert.equal(q22.rechts.art, 'voraussichtlich');
 	assert.ok(q22.unter.endsWith(', nach verpasstem Anschluss frei'), q22.unter);
 	assert.equal(q22.unter, 'mit IC 7 ab Bahnhof C ' + uhr(z(150)) + ' · noch nicht gewählt, nach verpasstem Anschluss frei');
 
@@ -626,7 +627,7 @@ test('handlung: verpasst', () => {
 test('handlung: nicht erreichbar und Ausfall', () => {
 	// Der Satz schickt zuerst zum RE 2: Der Knopf ist der zweite Weg und sagt das.
 	const nicht = handlung(lageMit(reise(), laeufe(16)));
-	assert.equal(nicht.text, 'Ist er weg: RE 4 nehmen');
+	assert.equal(nicht.text, 'Gleich RE 4 nehmen');
 	assert.equal(nicht.zweit, true);
 	const fall = laeufe(0);
 	fall[0] = {...fall[0], ausfall: true};
@@ -1365,9 +1366,44 @@ test('planAnzeige: danach, die Züge hinter der Weiche', () => {
 test('ankunftZeilen: große Zeit und was daneben steht', () => {
 	const geplant = `geplant ${uhr(z(180))}`;
 	assert.deepEqual(ankunftZeilen(lageVon('sicher')), {davor: null, zeit: uhr(z(180)), ort: 'Tübingen Hbf', neben: 'pünktlich'});
-	assert.deepEqual(ankunftZeilen(lageVon('nicht_erreichbar')), {davor: 'frühestens', zeit: uhr(z(210)), ort: 'Tübingen Hbf', neben: `${geplant}, +30 min`});
+	assert.deepEqual(ankunftZeilen(lageVon('nicht_erreichbar')), {davor: 'voraussichtlich', zeit: uhr(z(210)), ort: 'Tübingen Hbf', neben: `${geplant}, +30 min`});
 	assert.deepEqual(ankunftZeilen(lageVon('keine_weiterfahrt')), {davor: null, zeit: 'offen', ort: 'Tübingen Hbf', neben: geplant});
 	assert.equal(ankunftZeilen({...lageVon('bus'), reiseziel: 'Schlossallee'}).ort, 'Schlossallee');
+});
+
+test('Ankunft: „voraussichtlich“, solange der Satz noch zum gebuchten Zug schickt, sonst „frühestens“', () => {
+	const karte = ankunftsKarte(lageVon('nicht_erreichbar'));
+	assert.equal(karte.rechts.art, 'voraussichtlich');
+	assert.equal(karte.fallsErreicht, `${uhr(z(180))}, falls du den RE 2 noch bekommst`);
+	assert.equal(karte.puenktlich, false);
+	// Für jeden erfundenen Zustand: Das Wort folgt dem Anlass des Satzes, und die zweite Zeile steht nur neben „voraussichtlich“.
+	for (const {name, lage} of mitLage) {
+		const {davor} = ankunftZeilen(lage), {anlass} = empfehlung(lage), k = ankunftsKarte(lage);
+		if (davor) assert.equal(davor, anlass === 'nicht_erreichbar' ? 'voraussichtlich' : 'frühestens', name);
+		assert.equal(Boolean(k.fallsErreicht), davor === 'voraussichtlich', name);
+		assert.doesNotMatch(k.fallsErreicht ?? '', /undefined|NaN|Invalid/, name);
+		if (davor === 'voraussichtlich') assert.equal(k.puenktlich, false, name);
+	}
+	for (const name of ['verpasst', 'verpasst_nein', 'ausfall_start', 'ausfall_anschluss', 'vorher', 'halt_fehlt', 'weiter_frage']) assert.equal(ankunftZeilen(lageVon(name)).davor, 'frühestens', name);
+	for (const name of ['nach_verpassen_frei', 'ersetzt', 'spaeterer_riss', 'zweiter_riss']) assert.equal(ankunftZeilen(lageVon(name)).davor, 'voraussichtlich', name);
+	// Eine offene Rückfrage oder ein Plan, der hält: keine zweite Zeile.
+	for (const name of ['rueckfrage', 'weiter_frage', 'sicher', 'gefaehrdet', 'keine_weiterfahrt']) assert.equal(ankunftsKarte(lageVon(name)).fallsErreicht, null, name);
+	// Die gebuchte Ankunft ist verspätet: Die zweite Zeile nennt die erwartete, nicht die geplante.
+	const l = lageVon('nicht_erreichbar');
+	const spaet = {...l, plan: l.plan.map((p, i) => i === l.plan.length - 1 ? {...p, an: z(187)} : p)};
+	assert.equal(ankunftsKarte(spaet).fallsErreicht, `${uhr(z(187))}, falls du den RE 2 noch bekommst`);
+	// Alte Lage ohne erwartete Ankunft am Abschnitt: die geplante. Ohne beide: keine Zeile.
+	const ohne = (felder) => ({...l, plan: l.plan.map((p, i) => i === l.plan.length - 1 ? {...p, ...felder} : p)});
+	assert.equal(ankunftsKarte(ohne({an: null})).fallsErreicht, `${uhr(z(180))}, falls du den RE 2 noch bekommst`);
+	assert.equal(ankunftsKarte(ohne({an: null, planAn: null})).fallsErreicht, null);
+});
+
+test('handlung: Der zweite Weg heißt „Gleich … nehmen“, der einzige „… nehmen“', () => {
+	assert.deepEqual([handlung(lageVon('nicht_erreichbar')).text, handlung(lageVon('nicht_erreichbar')).zweit], ['Gleich RE 4 nehmen', true]);
+	assert.deepEqual([handlung(lageVon('verpasst')).text, handlung(lageVon('verpasst')).zweit], ['RE 4 nehmen', false]);
+	assert.equal(handlung(lageVon('zweiter_riss')).text, 'Gleich RE 6 nehmen');
+	// Der Satz bleibt, wie er ist.
+	assert.match(empfehlung(lageVon('nicht_erreichbar')).text, /Ist er weg: RE 4 um /);
 });
 
 test('laufwegText und zugVorbei', () => {

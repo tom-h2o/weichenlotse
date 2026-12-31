@@ -36,9 +36,11 @@ test('alte Lagen: was die Reiseseite daraus deutet', () => {
 		assert.ok(ansicht.name, name);
 		assert.equal(typeof karte.geplantZeigen, 'boolean', name);
 		assert.equal(typeof karte.puenktlich, 'boolean', name);
+		assert.ok(karte.fallsErreicht === null || typeof karte.fallsErreicht === 'string', name);
+		assert.doesNotMatch(karte.fallsErreicht ?? '', /Invalid/, name);
 		const letzter = l.plan.at(-1);
 		const antwort = antwortZeile({fragen: {k: {art: 'umstieg', zug: letzter.zug}}, antworten: {k: 'ja'}}, l);
-		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
+		const texte = [k.text, karte.unter, karte.planB, karte.fallsFrei, karte.fallsErreicht, rat.text, rat.zusatz, bindung?.erklaerung, bindung?.deine.label, bindung?.deine.wert, bindung?.bahn.label, bindung?.bahn.wert, ansicht.zeile, h?.text, antwort?.text, plan.vorschlag, alternativenLeer(l), ...plan.abschnitte.map((a) => a.vermerk)].filter(Boolean).join(' ');
 		assert.doesNotMatch(texte, /undefined|NaN|geplatzt/, name);
 		// Gleis, Umstieg und Ausweg.
 		const bild = umstiegBild(l, 0), stelle = weiterStelle(l), wege = auswege(l), rest = alternativenRest(l), an = ankunftZeilen(l);
