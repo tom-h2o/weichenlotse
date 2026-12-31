@@ -48,33 +48,39 @@ function umstiegFall(lage, i) {
 	return u.ausfall ? 'ausfall' : 'stufe';
 }
 const AUSGANG_NOTIZ = {geschafft: 'laut deiner Antwort', offen: 'Rückfrage oben'};
-// Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst.
-const vorhersageNotizen = (u) => [u.lautBahn === false && '(eigene Rechnung)', u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
+// Wie sicher die Vorhersage ist, die Bahn nennt sie nicht immer selbst. Dass die App selbst gerechnet hat, steht als Schild
+// am Stand (eigen), wie „Transitous“ am Zug; Push und Verlauf sagen es im Satz (kopf).
+export const EIGENE_RECHNUNG = 'eigene Rechnung';
+const vorhersageNotizen = (u) => [u.trend && 'gerechnet mit wachsender Verspätung'].filter(Boolean);
 
 // Das Zeichen neben dem Wort: eine einzige leuchtende Lampe, ein Kreuz oder ein Haken. Unbekannt: keins.
 const ZEICHEN = {sicher: 'gruen', knapp: 'gelb', gefaehrdet: 'rot', nicht_erreichbar: 'kreuz'};
 
 // Der Umstieg im Bild: Minuten ohne Vorzeichen, ein Wort, ein Zeichen, und alles in einem Satz für VoiceOver (sprich).
-// „zu spät“ steht nur für eine Minuszahl.
+// „zu spät“ steht nur für eine Minuszahl. eigen: Die Vorhersage hat die App gerechnet, nicht die Bahn.
 export const umstiegBild = (lage, i) => bildVon(lage.plan[i].umstieg, umstiegFall(lage, i));
 // Dasselbe ohne Lage, für die gebuchte Verbindung: Dort gibt es nur die Vorhersage.
 export const vorhersageBild = (u) => bildVon(u, u.verpasst ? 'verpasst' : u.ausfall ? 'ausfall' : 'stufe');
 
+// Das Wort unter den Minuten, wenn der Anschluss schon weg ist oder war: am Umstieg und im Rückblick.
+export const ZU_SPAET = 'zu spät';
+
 function bildVon(u, fall) {
 	const zuSpaet = u.pufferMin < 0;
-	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort} = {}) => {
+	const bild = (wort, zeichen, {notiz = null, minuten: zeigen = true, sprich = wort, eigen = false} = {}) => {
 		const n = zeigen && u.pufferMin != null ? Math.abs(u.pufferMin) : null;
-		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz,
+		return {minuten: n == null ? null : `${n} min`, wort, zeichen, notiz, eigen,
 			sprich: n == null ? sprich : `${n} ${n === 1 ? 'Minute' : 'Minuten'}${zuSpaet ? ' ' : ', '}${sprich}`};
 	};
-	if (fall === 'verpasst') return zuSpaet ? bild('zu spät', 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
+	if (fall === 'verpasst') return zuSpaet ? bild(ZU_SPAET, 'kreuz', {sprich: 'zu spät, verpasst'}) : bild('verpasst', 'kreuz');
 	if (fall === 'ausfall') return bild('fällt aus', 'kreuz', {minuten: false, sprich: 'Anschluss fällt aus'});
 	const stufe = stufeVon(u);
 	if (fall === 'unklar' || (fall === 'stufe' && !ZEICHEN[stufe])) return bild('unklar', null, {minuten: false});
 	// Saß man trotz Minus im Zug, waren die Minuten falsch: Dann steht nur der Ausgang da.
 	if (fall !== 'stufe') return bild(fall, fall === 'geschafft' ? 'haken' : null, {notiz: AUSGANG_NOTIZ[fall] ?? null, minuten: !zuSpaet});
 	const notiz = [u.fussMin > 0 && `dazu ${u.fussMin} min zu Fuß`, ...vorhersageNotizen(u)].filter(Boolean).join(' · ') || null;
-	return zuSpaet ? bild('zu spät', 'kreuz', {notiz, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz});
+	const eigen = u.lautBahn === false;
+	return zuSpaet ? bild(ZU_SPAET, 'kreuz', {notiz, eigen, sprich: 'zu spät, voraussichtlich nicht erreichbar'}) : bild(STUFE_WORT[stufe], ZEICHEN[stufe], {notiz, eigen});
 }
 
 // Auf welcher Spur jeder Zug des Plans fährt: 0, was gebucht ist (auch wenn man früher aussteigt), 1, was davon abweicht.
@@ -221,14 +227,17 @@ export function ZUG_FEHLT_TEXT(eingabe, bahnhof, waehlbar = true) {
 	return `${zugKurz(eingabe)} fährt in keiner gefundenen Verbindung${bahnhof ? ` ab ${bahnhof}` : ''}.${waehlbar ? ' Wähle unten.' : ''}`;
 }
 
-// „Ich bin woanders“: Knopf auf der Reiseseite, das Blatt, und was nach einer Korrektur dasteht.
+// „Ich bin woanders“: die Zeile unter „Mehr“ auf der Reiseseite (Name und leiser Zusatz), das Blatt, und was nach einer
+// Korrektur dasteht. bahnhofLabel: das Feld unter der Überschrift amBahnhof.
 export const WOANDERS_KNOPF = 'Ich bin woanders';
+export const WOANDERS_ZUSATZ = 'Zug oder Bahnhof berichtigen';
 export const woandersTexte = {
-	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
+	titel: 'Wo bist du?', imZug: 'Im Zug', amBahnhof: 'Am Bahnhof', bahnhofLabel: 'Bahnhof', feldLabel: 'Zug', feld: 'z. B. RE 4',
 	eingestiegen: 'Eingestiegen in', uebernehmen: 'Übernehmen',
 };
 // Auf einer Reise mit letzter Meile kann man auch im Bus sitzen oder an einer Haltestelle stehen.
-export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
+export const woandersTexteMitBus = {...woandersTexte, imZug: 'Im Zug oder Bus', amBahnhof: 'Am Bahnhof oder an der Haltestelle', bahnhofLabel: 'Bahnhof oder Haltestelle',
+	feldLabel: 'Zug oder Bus', feld: 'z. B. RE 4 oder 932'};
 export const woandersFehler = 'Die Fahrplanauskunft antwortet gerade nicht. Dein Plan bleibt, wie er ist.';
 export const KONTINGENT_LEER = 'Das Tageskontingent der Verbindungssuche (Transitous) ist aufgebraucht. Ab 0 Uhr wird wieder gesucht.';
 export const woandersKontingent = `${KONTINGENT_LEER} Dein Plan bleibt, wie er ist.`;
@@ -369,7 +378,7 @@ export function ankunftsKarte(lage) {
 	const a = lage.ankunft;
 	const geplatzt = Boolean(a.geplatzt);
 	const gewaehlt = !geplatzt && (lage.plan ?? []).some((p) => p.gewaehlt);
-	let rechts, unter = null;
+	let rechts, unter = null, fallsErreicht = null;
 	if (!geplatzt) {
 		rechts = {art: gewaehlt ? 'gewaehlt' : 'erwartet', zeit: a.erwartet ?? null};
 		if (gewaehlt) unter = 'mit gewählter Verbindung';
@@ -381,7 +390,13 @@ export function ankunftsKarte(lage) {
 		const w = a.weiter;
 		unter = `${keinBusMehr(lage)}${w ? ` Erst wieder ${tag(w.erster.ab)} um ${uhr(w.erster.ab)}: ${w.zuege.join(', ')} ab ${w.bahnhof.name}, an ${uhr(w.ankunft)}.` : ''}`;
 	} else if (a.weiter || a.erwartet) {
-		rechts = {art: 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
+		// Schickt der Satz noch zum gebuchten Zug, ist die Zeit der Weiterfahrt eine Vorhersage und keine Untergrenze:
+		// „voraussichtlich“, und darunter, wann man mit dem gebuchten Zug ankäme.
+		const gebucht = empfehlung(lage).anlass === 'nicht_erreichbar' ? nichtErreichbar(lage)?.zug.zug : null;
+		rechts = {art: gebucht ? 'voraussichtlich' : 'fruehestens', zeit: a.erwartet ?? a.weiter.ankunft};
+		// Am Ziel, nicht am letzten Halt: Endet die Reise mit einem Fußweg, zählt er mit, wie bei jeder anderen Ankunft.
+		const letzter = lage.plan?.at(-1), mitGebuchtem = letzter && ankunftAmZiel(letzter);
+		if (gebucht && mitGebuchtem) fallsErreicht = `${uhr(mitGebuchtem)}, falls du ${woerter(gebucht).den} noch bekommst`;
 		if (a.weiter) {
 			const w = a.weiter;
 			unter = `mit ${w.zuege.join(', ')} ab ${w.bahnhof.name} ${uhr(w.erster.ab)} · noch nicht gewählt${w.nachVerpassenFrei ? ', nach verpasstem Anschluss frei' : ''}`;
@@ -396,10 +411,10 @@ export function ankunftsKarte(lage) {
 		? `${b.erster.zug} um ${uhr(b.erster.ab)}, an ${uhr(b.ankunft)}`
 		: `frühestens ${uhr(b.ankunft)}`}${mit(b.abweichungMin)}`;
 	// „geplant“ nur, wenn die große Zeit in der angezeigten Uhrzeit abweicht oder offen ist; „pünktlich“ nur bei bekanntem
-	// Versatz 0 und nie neben „frühestens“.
+	// Versatz 0 und nie neben „frühestens“ oder „voraussichtlich“.
 	const offen = rechts.art === 'offen' || rechts.zeit == null;
 	const geplantZeigen = a.plan != null && (offen || uhr(rechts.zeit) !== uhr(a.plan));
-	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens';
+	const puenktlich = a.abweichungMin === 0 && !offen && rechts.art !== 'fruehestens' && rechts.art !== 'voraussichtlich';
 	// Über der großen Zeit steht die Rechnung: geplant, darunter die Abweichung, darunter groß das Ergebnis.
 	// So liest niemand die Abweichung als Zuschlag auf die große Zeit.
 	const min = a.abweichungMin;
@@ -418,19 +433,20 @@ export function ankunftsKarte(lage) {
 		versatzMin: a.abweichungMin ?? null,
 		rechts,
 		unter,
+		fallsErreicht,
 		planB: !geplatzt && a.planB ? planB(a.planB) : null,
 		fallsFrei: a.fallsFrei ? `Falls die Zugbindung aufgehoben ist: ${a.fallsFrei.zuege}, an ${uhr(a.fallsFrei.ankunft)}${mit(a.fallsFrei.abweichungMin)}` : null,
 		tendenz: a.tendenz === 'wächst' || a.tendenz === 'schrumpft' ? a.tendenz : null,
 	};
 }
 
-// Die Ankunft auf der Reiseseite: die große Zeit, „frühestens“ davor, der Ort und daneben, was geplant war. „geplant“
-// steht immer vor der Abweichung: So schlägt sie niemand auf die große Zeit auf.
+// Die Ankunft auf der Reiseseite: die große Zeit, „frühestens“ oder „voraussichtlich“ davor, der Ort und daneben, was
+// geplant war. „geplant“ steht immer vor der Abweichung: So schlägt sie niemand auf die große Zeit auf.
 export function ankunftZeilen(lage) {
 	const {rechts, planZeile} = ankunftsKarte(lage);
 	const offen = rechts.art === 'offen' || !rechts.zeit;
 	return {
-		davor: rechts.art === 'fruehestens' && !offen ? 'frühestens' : null,
+		davor: offen ? null : {fruehestens: 'frühestens', voraussichtlich: 'voraussichtlich'}[rechts.art] ?? null,
 		zeit: offen ? 'offen' : uhr(rechts.zeit),
 		ort: lage.reiseziel ?? lage.plan.at(-1).nach.name,
 		neben: [planZeile?.geplant, planZeile?.abweichung?.text].filter(Boolean).join(', ') || null,
@@ -453,15 +469,24 @@ const NAH_MIN = 5;
 export const ZUGBINDUNG_NAH_MIN = ZUGBINDUNG_AB_MIN - NAH_MIN;
 const vonSchwelle = (min, t) => min > 0 ? `${versatz(min)} von ${schwelleVon(t)} min` : `${versatz(min)} min`;
 
-// Wie die Ticketkarte dasteht: die eine Zeile, und ob sie voll gezeigt wird. Es zählt der größere der beiden Werte.
+// Was leise neben dem Namen steht: wohin du schaust, was frei ist, wie weit es bis zur Schwelle noch ist.
+const TICKET_STAND = {pruefen: 'im DB Navigator prüfen', aufgehoben: 'Fernzüge frei'};
+
+// Wie das Ticket dasteht: als eine Zeile, über der Strecke (voll) oder darunter. Es zählt der größere der beiden Werte.
+// offen: Die Zeile steht aufgeklappt da, weil hinter dem Schalter eine schnellere Verbindung wartet.
 export function ticketAnsicht(lage) {
 	const t = lage.ticket;
-	if (t.zielErreicht) return {voll: false, zielErreicht: true, zeile: `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`};
+	if (t.zielErreicht) {
+		const zeile = `Ticketziel ${t.ziel} erreicht. Den Rest der Reise deckt dieses Ticket nicht ab.`;
+		return {voll: false, zielErreicht: true, zeile, name: zeile, stand: null, offen: false};
+	}
 	const zustand = ticketZustand(t);
 	const groesste = Math.max(t.eigeneVersp ?? -Infinity, t.bahnVersp ?? -Infinity);
 	const voll = zustand === 'pruefen' || zustand === 'aufgehoben' || (zustand === 'gilt' && groesste >= schwelleVon(t) - NAH_MIN);
-	const nah = zustand === 'gilt' && !voll && groesste > 0 ? ` · am Ticketziel ${vonSchwelle(groesste, t)}` : '';
-	return {voll, zielErreicht: false, zeile: `${TICKET_TEXT[zustand] ?? zustand}${nah}`};
+	const name = TICKET_TEXT[zustand] ?? zustand;
+	const nah = zustand === 'gilt' && groesste > 0 ? `jetzt ${versatz(groesste)}, fällt ab +${schwelleVon(t)} min` : null;
+	return {voll, zielErreicht: false, zeile: nah ? `${name} · ${nah}` : name, name, stand: nah ?? TICKET_STAND[zustand] ?? null,
+		offen: zustand === 'pruefen' && Boolean(lage.ankunft?.fallsFrei)};
 }
 
 // Die beiden Zahlen der Zugbindung: deine Ankunft und die Prognose der Bahn für den Zug des Tickets. Ohne Zugbindung: nichts.
@@ -510,7 +535,7 @@ export function handlung(lage) {
 	if (!option?.erlaubt) return null;
 	const {zug} = option.abschnitte[0];
 	const zweit = anlass === 'nicht_erreichbar';
-	return {optionId: option.id, zug, text: zweit ? `Ist ${woerter(nichtErreichbar(lage)?.zug.zug).er} weg: ${zug} nehmen` : `${zug} nehmen`, zweit};
+	return {optionId: option.id, zug, text: zweit ? `Gleich ${zug} nehmen` : `${zug} nehmen`, zweit};
 }
 
 // Die Zeile, wenn unter „Alternativen“ keine erlaubte steht; während einer Rückfrage immer. null: keine Zeile.
@@ -576,24 +601,29 @@ export function alternativeZeilen(o, lage) {
 }
 
 // Eine Verbindung als Zeile. vorgeschlagen: die, die Satz und Push nennen (ankunft.weiter oder planB). Hell steht sie,
-// wenn die App sie empfiehlt: nicht den Regionalzug, der erst nach aufgehobener Zugbindung gilt. Ist sie erst nach dem
-// verpassten Anschluss frei, steht genau das da, nicht „nicht erlaubt“.
+// wenn der Plan reißt und die App sie empfiehlt: nicht den Regionalzug, der erst nach aufgehobener Zugbindung gilt. Hält
+// der Plan noch (gefährdet), steht Plan B nur im Umriss: Die weiße Fläche hieße „nimm die“, der Satz sagt das Gegenteil.
+// Ist sie erst nach dem verpassten Anschluss frei, steht genau das da, nicht „nicht erlaubt“.
+// hinweis.zuerst und gedimmt: Sie ersetzt einen Zug des Tickets. Die Bedingung steht dann vor der Ampel, die Lampe halb.
 export function verbindungZeile(o, lage, {vorgeschlagen = false} = {}) {
 	const w = vorgeschlagen ? lage.ankunft.weiter ?? lage.ankunft.planB : null;
 	const bald = Boolean(w?.nachVerpassenFrei);
 	const [erster, ...danach] = o.abschnitte;
 	const stufe = stufeVon(o), gleis = erster.halte?.[0]?.gleis;
 	const wort = o.erlaubt || bald ? STUFE_WORT[stufe] ?? stufe : 'nicht erlaubt';
+	const empfohlen = vorgeschlagen && !w?.ersetzt, reisst = Boolean(lage.ankunft.weiter);
+	const zuerst = !bald && Boolean(o.vermerk && o.erlaubt && o.ersetzt);
 	return {
-		hell: vorgeschlagen && !w?.ersetzt,
+		hell: empfohlen && reisst,
+		umriss: empfohlen && !reisst,
+		gedimmt: zuerst,
 		zeichen: o.erlaubt || bald ? ZEICHEN[stufe] ?? null : null,
 		titel: `${erster.zug} um ${uhr(erster.ab ?? erster.planAb)}`,
 		dann: danach.length ? `dann ${danach.map((a) => a.zug).join(', ')}` : null,
 		unter: `${wort}, ${pufferText({pufferMin: o.pufferMin, fussMin: o.pufferFussMin})}${gleis ? `, Gleis ${gleis}` : ''}`,
 		an: uhr(o.ankunft),
 		versatz: versatzText(o.versatzMin ?? minuten(o.ankunft, lage.ankunft.plan)),
-		hinweis: bald ? {text: FREI_NACH_VERPASSEN, stark: false}
-			: o.vermerk ? {text: o.vermerk, stark: Boolean(o.erlaubt && o.ersetzt)} : null,
+		hinweis: bald ? {text: FREI_NACH_VERPASSEN, zuerst: false} : o.vermerk ? {text: o.vermerk, zuerst} : null,
 	};
 }
 
@@ -808,6 +838,8 @@ export function suchpauseText(lage) {
 
 // Woher eine Zeit stammt: das Zeichen hinter der Zeit, erklärt in der Fußzeile.
 export const QUELLEN = {db: 'Bahn', transitous: 'Transitous', geschaetzt: 'geschätzt', fahrplan: 'Fahrplan'};
+// Die Zeile in der Fußzeile, hinter der die Legende aufklappt.
+export const LEGENDE_TITEL = 'Was die Zeichen an den Zeiten heißen';
 export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Prognose der Deutschen Bahn. „Transitous“ ist Echtzeit von Transitous. „geschätzt“ ist aus den Halten davor und danach gerechnet. „Fahrplan“ heißt: ohne Echtzeit. „eigene Rechnung“ hat die App selbst gerechnet.';
 
 // Jeder Zwischenhalt trägt sein eigenes Zeichen, auch wenn es mit dem des Zugs übereinstimmt. Alte Halte ohne Quelle: null.
@@ -827,6 +859,9 @@ export function laufwegText(p, fahrt) {
 	if (fahrt?.naechster) return `Nächster Halt ${fahrt.naechster.name}, an ${uhr(fahrt.naechster.zeit)}`;
 	return anzahl > 2 ? zwischenhalteText(anzahl - 2, p.richtung) : `ohne Zwischenhalt${p.richtung ? `, Richtung ${p.richtung}` : ''}`;
 }
+
+// Der Titel einer Reise in der Kopfleiste. Der Strich hängt am ersten Namen: Umgebrochen wird danach, nicht davor.
+export const reiseTitel = (start, ziel) => `${start}\u00a0– ${ziel}`;
 
 // Hält in großer Schrift zusammen, was zusammengehört: „RE 5“, „Gleis 3“, „um 21:59“, „4 min“. Nur zum Anzeigen.
 export const zusammen = (text) => text.replace(/(?<![\p{L}\d])([A-ZÄÖÜ]{1,4}|Gleis|Fern|Bus|[Uu]m) (?=\d)|(?<=\d) (?=min\b)/gu, (_, wort = '') => `${wort}\u00a0`);

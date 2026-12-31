@@ -32,6 +32,12 @@ export async function nutzer() {
 }
 export const verlangt = async () => (await nutzer()).id;
 
+// Für den Gruß auf dem Ladebildschirm, bevor die Seite fertig ist. Ohne Zugang kein Name und keine Umleitung.
+export const bekannterName = async () => {
+	const z = await lesend();
+	return z.ok ? z.user.name : null;
+};
+
 // Für Seiten nur für Admins: Andere sehen eine 404, als gäbe es die Seite nicht.
 export async function verlangtAdmin() {
 	const {id, role} = await nutzer();

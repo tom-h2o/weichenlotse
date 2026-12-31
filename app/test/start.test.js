@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {z} from './fixtures.js';
 import {ZUSTAENDE, zustand, DREI, rechnen, grundDrei, laeufeDrei, suche, fahrt} from './zustaende.js';
 import {GEFAHRENE, gefahrene} from './gefahrene.js';
-import {ankunftZeilen, empfehlung, zusammen} from '../lib/deutung.js';
+import {ankunftZeilen, empfehlung, zusammen, umstiegBild} from '../lib/deutung.js';
 import {istAngenommen} from '../lib/rueckfrage.js';
 import {tagWort} from '../lib/zeit.js';
 import {startseite, zuLaden} from '../lib/start.js';
@@ -30,7 +30,7 @@ test('Fläche: knapp, ohne Satz, denn das Schild sagt es schon', () => {
 const GLEISE = {
 	nicht_erreichbar: ['Stuttgart Hbf: 8 min zu spät', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
 	verpasst_nein: ['Stuttgart Hbf: verpasst', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
-	rueckfrage: ['Stuttgart Hbf: offen', null, null, 'ICE 1', 'RE 2', 0, 0],
+	rueckfrage: ['Stuttgart Hbf: Frage offen', null, null, 'ICE 1', 'RE 2', 0, 0],
 	weiter_frage: ['Stuttgart Hbf: 10 min zu spät', 'kreuz', null, 'ICE 1', null, 0, 0],
 	ausfall_start: ['Göttingen: RE 5 fällt aus', 'kreuz', 'hinter', null, 'RE 7', 0, 1],
 	ausfall_anschluss: ['Stuttgart Hbf: fällt aus', 'kreuz', 'hinter', 'ICE 1', 'RE 4', 0, 0],
@@ -71,7 +71,7 @@ test('Satz und Ankunft: dieselben Worte wie auf der Reiseseite', () => {
 		assert.ok(f.ankunft.oben, name);
 	}
 	const ankunft = (name) => Object.values(eine(name).laufend[0].ankunft);
-	assert.deepEqual(ankunft('nicht_erreichbar'), ['geplant 16:00, frühestens', '16:30']);
+	assert.deepEqual(ankunft('nicht_erreichbar'), ['geplant 16:00, voraussichtlich', '16:30']);
 	assert.deepEqual(ankunft('ausfall_start'), ['frühestens', '16:00']);
 	assert.deepEqual(ankunft('keine_weiterfahrt'), ['geplant 16:00', 'offen']);
 });
@@ -87,10 +87,17 @@ test('Standort: im Zug, vor der Abfahrt, am Umstieg im Schild', () => {
 	assert.ok(hier('drei_umstiege') > .4 && hier('drei_umstiege') < .6);
 });
 
+test('Rückfrage: Das Schild sagt „Frage offen“, nicht nur „offen“', () => {
+	assert.equal(eine('rueckfrage').laufend[0].gleis.schild.text, 'Frage offen');
+	assert.equal(eine('knapp').laufend[0].gleis.schild.text, 'knapp, 5 min');
+	// Auf der Reiseseite bleibt es beim Wort „offen“, dort steht „Rückfrage oben“ daneben.
+	assert.equal(umstiegBild(zustand('rueckfrage').lage, 0).wort, 'offen');
+});
+
 test('Rückfrage: Eine gerade beantwortete Frage steht nicht mehr da', () => {
 	const {reise, lage} = zustand('rueckfrage');
 	const [f] = eine('rueckfrage', {reise: {zustand: {...reise.zustand, antworten: {[lage.frage.schluessel]: 'ja'}}}}).laufend;
-	assert.notEqual(f.gleis.schild?.text, 'offen');
+	assert.doesNotMatch(f.gleis.schild?.text ?? '', /offen/);
 	assert.doesNotMatch(f.satz ?? '', /Sitzt du/);
 });
 

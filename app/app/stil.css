@@ -19,7 +19,7 @@
 @media (prefers-color-scheme: dark) {
 	:root {
 		--grund: #0b0e0d; --leiste: #121615; --text: #eceee9; --leise: #a3aca5; --linie: #28302d;
-		--gleis: #8a958f; --weg: #4a534f;
+		--gleis: #c9d0ca; --weg: #4a534f;
 		--umstieg: #1f4a7c; --umstieg-leise: #d3e0ef; --umstieg-blass: #7f9fc2;
 		--stoerung: #ff8f86; --kreuz: #ffa39b;
 	}
@@ -43,6 +43,10 @@ main { overflow-wrap: break-word; max-width: 36rem; margin: 0 auto; padding: 0 1
 main:not(:has(> .kopf)) { padding-top: calc(env(safe-area-inset-top) + 1.5rem); }
 footer { max-width: 36rem; margin: 2rem auto 0; padding: 1rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); color: var(--leise); font-size: .8rem; }
 body:has(.leiste) footer { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+footer p { margin: 0; }
+footer details > p { margin-top: .4rem; }
+/* Die Legende der Zeichen: eine Zeile zum Aufklappen, leise wie die Fußzeile, mit einer Tippfläche von mindestens 44 px. */
+footer .zeile-auf { min-height: 44px; border-bottom: 0; color: inherit; }
 a { color: inherit; text-underline-offset: .18em; }
 /* Kurze Texte in großer oder enger Zeile trennen lange Wörter mit Strich. Fließtext nur, wo eine Abfrage die enge Zeile kennt (Strecke, Reise auf der Startseite). */
 h1, h2:not(.teil h2), h3, th, button:not(.schalter-zeile, .aufklapper, .antworten button), .knopf, .gross, .haltfeld label, .eintrag, .entschaedigung > .leise { hyphens: auto; }
@@ -63,12 +67,18 @@ p { margin: .4rem 0; }
 	position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .4rem;
 	margin: 0 -1rem .6rem; padding: calc(env(safe-area-inset-top) + .4rem) 1rem .4rem;
 	background: var(--grund); border-bottom: 1px solid var(--linie);
+	container-type: inline-size;
 }
 @supports (animation-timeline: scroll()) {
 	.kopf { border-bottom-color: transparent; animation: kopf-linie linear both; animation-timeline: scroll(); animation-range: 0 24px; }
 }
 @keyframes kopf-linie { to { background: var(--leiste); border-bottom-color: var(--linie); } }
-.kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere; }
+/* Getrennt wird erst ab zwölf Buchstaben, mit mindestens vier auf jeder Seite: „Tübingen“ bleibt ganz. */
+.kopf h1 { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; overflow-wrap: anywhere;
+	hyphenate-limit-chars: 12 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
+/* Nur, wo ein Name auf die Zeile passt: Schmaler als 7 rem (320 px mit der größten Schrift) muss er brechen, dann wieder mit
+   Trennstrich statt mittendrin ohne. Als Container Query an der Kopfleiste: Nur dort zählt rem in der eingestellten Schrift. */
+@container (max-width: 7rem) { .kopf h1 { hyphenate-limit-chars: auto; -webkit-hyphenate-limit-before: auto; -webkit-hyphenate-limit-after: auto; } }
 .kopf.gross h1 { font-size: min(1.7rem, 36px); }
 /* Knopf nur mit Symbol: ohne Fläche, 44 px zum Tippen. Links bündig mit dem Text, obwohl die Fläche größer ist. */
 .rund { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--text); }
@@ -205,8 +215,12 @@ i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
 .start-leer h2 { margin: 1.4rem 0 .3rem; font-size: 1.6rem; font-weight: 700; color: inherit; }
 .start-leer .knopf { margin-top: .8rem; }
 .logo-gleis { display: block; height: min(11rem, 45vh); }
-.logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 40; }
+.logo-gleis path { fill: none; stroke: var(--gleis); stroke-width: 46; }
 .logo-gleis .alt { stroke: var(--weg); }
+.logo-gleis .schwellen { stroke-width: 70; stroke-dasharray: 12 14; stroke-dashoffset: -7; }
+.logo-gleis .mitte { stroke-width: 25; }
+.logo-gleis .luft { stroke: var(--grund); stroke-width: 53; }
+.logo-gleis .innen { stroke: var(--grund); stroke-width: 32; }
 .logo-gleis circle { fill: var(--lampe-gruen); }
 /* Schalter: ganze Zeile tippbar. An heißt gefüllt, aus heißt Umriss; Grün bleibt den Umstiegen. */
 .schalter-zeile {
@@ -232,6 +246,8 @@ i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
 .antworten button { min-width: 0; padding-inline: .8rem; white-space: normal; overflow-wrap: anywhere; }
 /* Anderer Zug, eingetippt: Feld und Knopf in einer Zeile, das Feld wächst, der Knopf bleibt fest */
 .zug-eingabe { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Die Beschriftung über dem Feld, dicht daran: Der Abstand zur Zeile darunter gehört dem Knopf. */
+.zug-eingabe label { flex-basis: 100%; margin-bottom: -6px; font-weight: 600; }
 .zug-eingabe input[type=text] { flex: 1 1 min(7rem, 100%); min-width: 0; min-height: 48px; }
 .zug-eingabe button { flex: 0 1 auto; padding-inline: 1rem; }
 
@@ -372,16 +388,26 @@ a.karte, .tab, .rund { position: relative; }
 /* Logo und Ladebildschirm */
 .logo { width: 1.7rem; height: 1.7rem; flex: none; vertical-align: -.4rem; margin-right: .5rem; }
 .kopf.gross .logo { width: min(2.1rem, 45px); height: min(2.1rem, 45px); margin-right: min(.6rem, 12px); }
-.logo.gross { width: 7rem; height: 7rem; margin: 0; }
-.laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; }
-.laden p:first-of-type { font-weight: 700; font-size: 1.7rem; margin-top: 1rem; }
+.logo.gross { width: min(7rem, 40vw); height: min(7rem, 40vw); margin: 0; }
+.laden { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; container-type: inline-size; }
+/* Die Tafel mit dem Gruß (app/laden.js): Blätter wie an der Ankunft, hier mit fester Breite. Ein Blatt ist 0,8 em breit,
+   der Abstand 0,06 em: Die längste Reihe (--blaetter) füllt höchstens die Breite, bei jeder Schriftgröße. */
+.gruss { display: flex; flex-direction: column; align-items: center; gap: .12em; margin: 1.2rem 0 .5rem; font-weight: 700; font-size: min(2.1rem, 46px, calc(100cqw / var(--blaetter) / .86)); line-height: 1; }
+.gruss-reihe { display: flex; gap: .06em; }
+.gruss .fb-blatt { width: .8em; padding: .1em 0 .06em; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .gruss .fb-vorn { display: none; } }
+/* Während die Anmeldung geprüft wird (anmelden/tor.js): Die schlichte Warteseite des Pakets pforte-auth weicht dem
+   Ladebildschirm. Zeigt das Paket eine Meldung (kein Zugang, nicht erreichbar), weicht der Ladebildschirm ihr. */
+.tor > [role="status"]:not(.laden) { display: none !important; }
+.tor:has(> main) > .laden { display: none; }
+main:has(> .tor) + footer { display: none; }
 .logo.bewegt .logo-weg { stroke-dasharray: 1; animation: logo-weg 1.6s cubic-bezier(.6, 0, .2, 1) infinite; }
 .logo.bewegt .logo-licht { animation: logo-licht 1.6s ease-out infinite; }
 .logo.bewegt .logo-hof { transform-box: fill-box; transform-origin: center; animation: logo-hof 1.6s ease-out infinite; }
 @keyframes logo-weg { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
 @keyframes logo-licht { 0%, 45% { opacity: .15; } 60%, 100% { opacity: 1; } }
 @keyframes logo-hof { 0%, 50% { transform: scale(.6); opacity: 0; } 65% { opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .logo.bewegt * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .logo.bewegt .logo-weg, .logo.bewegt .logo-licht, .logo.bewegt .logo-hof { animation: none; } }
 
 /* ---------- Die Reiseseite ---------- */
 /* Bei großer Schrift rückt der Stand unter die Strecke, statt sie zu zerdrücken. */
@@ -393,21 +419,40 @@ a.karte, .tab, .rund { position: relative; }
 .satz { margin: 0; font-size: min(1.7rem, 46px); font-weight: 700; line-height: 1.14; text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
 .ansage p + p, .ansage .satz + p { margin-top: .5rem; }
 .ansage button, .gebucht button { max-width: 100%; overflow-wrap: anywhere; }
-section.ticket, .abzeile { overflow-wrap: anywhere; }
+.ticket, .abzeile { overflow-wrap: anywhere; }
 .ansage form { margin-top: .75rem; }
 .ansage .antwort-zeile + form { margin-top: 0; }
 .ankunft-oben { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 14px; margin: 1.1rem 0; overflow-wrap: anywhere; }
 .ankunft-oben p { margin: 0; }
 .ankunft-zeit { font-size: min(3.4rem, 96px, 27vw); font-weight: 700; line-height: 1; white-space: nowrap; }
 .ankunft-zeit small { display: block; white-space: normal; margin-bottom: 2px; font-size: .95rem; font-weight: 400; line-height: 1.2; color: var(--leise); }
+/* Fallblatt (app/fallblatt.js): die Ankunft der laufenden Reise auf Blättern, in der Farbe der Schrift wie der Hauptknopf.
+   Bewegt wird nur transform. Die Dauer eines Blatts kommt als --blatt-ms aus lib/fallblatt.js. */
+.fallblatt { display: inline-flex; align-items: center; gap: 2px; }
+.fb-blatt { position: relative; display: inline-block; padding: .06em .07em .02em; border-radius: 4px; background: var(--text); color: var(--grund); perspective: 3.5em; }
+.fb-blatt::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - .5px); height: 1px; background: var(--grund); opacity: .55; }
+.fb-halter { visibility: hidden; }
+.fb-lage { position: absolute; inset: 0; padding: inherit; border-radius: inherit; background: var(--text); }
+.fb-oben { clip-path: inset(0 0 50% 0); }
+.fb-unten { clip-path: inset(50% 0 0 0); }
+.fb-vorn { animation: fb-vorn calc(var(--blatt-ms) / 2) ease-in forwards; }
+.fb-runter { animation: fb-runter calc(var(--blatt-ms) / 2) ease-out calc(var(--blatt-ms) / 2) both; }
+@keyframes fb-vorn { to { transform: rotateX(-90deg); } }
+@keyframes fb-runter { from { transform: rotateX(90deg); } }
+@media (prefers-reduced-motion: reduce) { .fb-vorn, .fb-runter { animation: none; } }
 .ankunft-ort { flex: 1 1 8rem; min-width: 0; line-height: 1.25; hyphens: auto; }
 .ankunft-ort strong { display: block; font-weight: 600; font-size: 1.1rem; }
 .ankunft-oben > div, .ankunft-oben > .stoerung { flex-basis: 100%; }
 .zeile-fest { margin: 0; padding: .9rem 0; border-bottom: 1px solid var(--linie); }
-section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid var(--linie); }
-section.ticket .zeile-auf { border-bottom: 0; }
-.ticket-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; margin-top: 0; }
+/* Das Ticket der Reiseseite ist eine Zeile: kräftig der Name, darunter leise der Stand. Über der Strecke steht es dicht
+   zwischen Ankunft und Gleis, damit der Umstieg auf den ersten Bildschirm passt. */
+details.ticket .zeile-auf .leise { display: block; }
+details.ticket.oben { margin: 4px 0; }
 details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-bottom: 1px solid var(--linie); }
+/* So funktioniert's zeigt dieselbe Zeile aufgeklappt, als festen Kasten. */
+section.ticket { margin: 1rem 0; padding: .8rem 0 .3rem; border-block: 1px solid var(--linie); }
+.ticket-kopf { margin-top: 0; }
+.ticket-kopf .leise { display: block; }
 .verbindungen .verbindung { border-bottom: 1px solid var(--linie); }
 
 /* ---------- Die Strecke (app/strecke.js) ----------
@@ -432,6 +477,11 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 @media (prefers-color-scheme: dark) { .hell { --grund: #eceee9; } }
 /* Der Rahmen liegt innen: Um die Karte herum ist Blau, dunkel auf Blau sähe man ihn kaum. */
 .hell > summary:focus-visible { outline-offset: -4px; border-radius: 8px; }
+/* Plan B, solange der Plan noch hält: nur ein Umriss in der Schriftfarbe des Blocks. Weiß ist die Fläche erst, wenn er reißt. */
+.verbindung.umriss { border: 1.5px solid var(--text); border-radius: 8px; }
+.verbindung.umriss > summary:focus-visible { outline-offset: -4px; border-radius: 8px; }
+/* Gilt eine Verbindung erst unter einer Bedingung, leuchtet ihre Lampe nur halb. */
+.verbindung.gedimmt .signal { opacity: .5; }
 
 .gleis { position: absolute; top: 0; bottom: 0; left: calc(var(--x1) - var(--strich) / 2); width: var(--strich); background: var(--gleis); }
 .gleis.spur1 { left: calc(var(--x2) - var(--strich) / 2); }
@@ -514,6 +564,8 @@ details.ticket[open], details.gebucht[open] { padding-bottom: 1rem; border-botto
 .wechsel-zug strong { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
 .wechsel-zug > b { font-size: 1.25rem; white-space: nowrap; }
 .wechsel-zug > b small { font-size: 1rem; }
+.wechsel-zug > b { text-align: right; }
+.wechsel-zug > b em { display: block; font-size: 1rem; font-style: normal; font-weight: 600; white-space: normal; }
 
 /* Ein Zeichen: Ampel mit einer Lampe, Kreuz oder Haken. */
 .signal { flex: none; fill: none; }
@@ -612,6 +664,11 @@ div.wahl { display: flex; gap: .7rem; align-items: flex-start; padding: .6rem 0;
 /* Herkunft einer Zeit: Bahn, Transitous, geschätzt, Fahrplan. */
 /* Woher eine Zeit stammt: ein kleines Schild in leiser Farbe. */
 .quelle { display: inline-block; margin-left: .3rem; padding: 0 .2rem; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px; font-size: .72rem; font-weight: 400; line-height: 1.3; color: var(--leise); white-space: nowrap; vertical-align: .08em; }
+/* „eigene Rechnung“ am Umstieg: dasselbe Schild unter dem Stufenwort, mit Rand in der leisen Farbe des Blocks. */
+/* In großer Schrift bricht das Schild um: Als eine Zeile schöbe es Minuten und Lampe über den Rand. */
+.umstieg-stand > span { min-width: 0; }
+.umstieg-stand .quelle { display: block; width: fit-content; margin: .15rem 0 0 auto; border-color: var(--leise); vertical-align: baseline; white-space: normal; }
+@container (max-width: 19rem) { .umstieg-stand .quelle { margin-left: 0; } }
 /* Die Verspätung an einem Halt, klein hinter seiner Zeit. */
 .am-halt { margin-left: .4rem; font-size: .85em; font-weight: 600; white-space: nowrap; }
 .am-halt.spaet { color: var(--stoerung); }
@@ -789,8 +846,6 @@ dl.werte dt { font-size: .85rem; color: var(--leise); }
 dl.werte dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Ich bin woanders: leiser Knopf unten auf der Reise, im Blatt zwei Formulare, die Auswahl und die Verbindungen */
-.woanders-knopf { margin: .4rem 0 0; }
-.woanders-knopf .textknopf { margin-top: 0; }
 .woanders-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
 .woanders-form input[type=text], .woanders-form input:not([type]) { min-height: 48px; }
 .woanders-wahl { display: grid; gap: .6rem; margin: .65rem 0; }

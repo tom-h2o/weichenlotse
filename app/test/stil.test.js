@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { reiseTitel } from '../lib/deutung.js';
 
 const css = readFileSync(new URL('../app/stil.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 // Innerste Regeln, auch die in @media.
@@ -23,6 +24,15 @@ test('body setzt keine px-Größe', () => {
 	assert.doesNotMatch(regel('body'), /px/);
 });
 
+// Plan B, solange der Plan noch hält: ein Umriss in der Schriftfarbe des Blocks, keine weiße Fläche.
+test('Verbindung im Umriss und gedimmte Lampe', () => {
+	assert.match(regel('.verbindung.umriss'), /1\.5px solid var\(--text\)/);
+	assert.match(regel('.verbindung.umriss'), /border-radius:\s*8px/);
+	assert.doesNotMatch(regel('.verbindung.umriss'), /background/);
+	assert.match(regel('.verbindung.gedimmt .signal'), /opacity:\s*\.5/);
+	assert.match(regel('.verbindung.umriss > summary:focus-visible'), /outline-offset:\s*-\d+px/);
+});
+
 // Um die weiße Karte herum ist Blau, und der dunkle Rahmen wäre darauf kaum zu sehen.
 test('Fokus auf der hellen Verbindung liegt innen, auf ihrem Weiß', () => {
 	assert.match(regel('.hell > summary:focus-visible'), /outline-offset:\s*-\d+px/);
@@ -36,7 +46,7 @@ test('Fokus bleibt unter Kopfleiste und Leiste sichtbar', () => {
 // min(…rem, …px): Satz und Ankunft wachsen mit der Schrift, aber nur bis zu dieser Grenze.
 test('px-Schriftgrößen gibt es nur in der Verspätungskurve und als Obergrenze, sonst nur die 17px der Grundschrift', () => {
 	const falsch = regeln.filter(r => !r.selektor.includes('kurve') && /font(-size)?:[^;]*\dpx/.test(
-		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt.replace(/min\([\d.]+rem, \d+px(, \d+vw)?\)/g, '')));
+		r.selektor === 'html' ? r.inhalt.replace(/font-size:\s*17px\s*(;|$)/, '') : r.inhalt.replace(/min\([\d.]+rem, \d+px(, (\d+vw|calc\(100cqw \/ var\(--blaetter\) \/ \.86\)))?\)/g, '')));
 	assert.deepEqual(falsch.map(r => r.selektor), []);
 });
 
@@ -60,11 +70,138 @@ const HELL = {
 	'lampe-gruen': '#1fd07f', 'lampe-gelb': '#ffc400', 'lampe-rot': '#ff4a3d', 'lampe-aus': '#33424f', gehaeuse: '#0c1520',
 };
 const DUNKEL = {...HELL,
-	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#8a958f', weg: '#4a534f',
+	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#c9d0ca', weg: '#4a534f',
 	umstieg: '#1f4a7c', 'umstieg-leise': '#d3e0ef', 'umstieg-blass': '#7f9fc2', stoerung: '#ff8f86',
 	// Heller als im Hellen: Auf dem dunklen Blau ist das Kreuz-Rot auch Schrift.
 	kreuz: '#ffa39b',
 };
+test('Schild „eigene Rechnung“ am Umstieg: bricht in großer Schrift um, statt den Block über den Rand zu schieben', () => {
+	// Sonst ist ein Schild eine Zeile. Hier steht es unter den Minuten in einer schmalen Spalte.
+	assert.match(regel('.quelle'), /white-space:\s*nowrap/);
+	assert.match(regel('.umstieg-stand .quelle'), /white-space:\s*normal/);
+	assert.match(regel('.umstieg-stand > span'), /min-width:\s*0/);
+});
+
+test('Ticketzeile: Auf und zu gehört nach dem ersten Bild der Person, nicht der Rechnung', () => {
+	// Hinge das Attribut open an der Lage, klappte die Zeile unter dem Finger zu, sobald der Handschalter umgelegt ist:
+	// Der Schalter verschwände, und mit ihm der Fokus.
+	const seite = readFileSync(new URL('../app/reise/[id]/page.js', import.meta.url), 'utf8');
+	assert.doesNotMatch(seite, /<details[^>]*open=\{ansicht\.offen/);
+	assert.match(seite, /<TicketZeile className=\{`ticket\$\{ansicht\.voll \? ' oben' : ''\}`\} offen=\{ansicht\.offen\}/);
+	const zeile = readFileSync(new URL('../app/reise/[id]/ticketzeile.js', import.meta.url), 'utf8');
+	assert.match(zeile, /^'use client';/);
+	// Anfangs wie die Lage es sagt; wird sie später offen gebraucht, geht sie auf; zu macht sie nur die Person.
+	assert.match(zeile, /useState\(offen\)/);
+	assert.match(zeile, /if \(offen\) setAuf\(true\)/);
+	assert.match(zeile, /<details className=\{className\} aria-label="Ticket" open=\{auf\} onToggle=\{\(e\) => setAuf\(e\.currentTarget\.open\)\}>/);
+});
+
+test('Fallblatt: die Ankunft der Reiseseite auf Blättern, bewegt wird nur transform', () => {
+	// Nur die laufende Reise: Im Rückblick ändert sich nichts mehr, dort bleibt die Zeit Schrift.
+	const datei = (name) => readFileSync(new URL(`../app/${name}`, import.meta.url), 'utf8');
+	assert.match(datei('reise/[id]/page.js'), /<Ankunft \{\.\.\.ankunft\} blaetter>/);
+	assert.doesNotMatch(datei('reise/[id]/rueckblick/page.js'), /blaetter/);
+	assert.match(datei('ansage.js'), /blaetter && istUhrzeit\(zeit\) \? <Fallblatt zeit=\{zeit\} \/> : zeit/);
+	const blatt = datei('fallblatt.js');
+	assert.match(blatt, /^'use client';/);
+	// VoiceOver liest die Zeit als einen Text, die Blätter sind stumm.
+	assert.match(blatt, /<span className="sr-only">\{zeit\}<\/span>/);
+	assert.match(blatt, /className="fallblatt" aria-hidden="true"/);
+	// „Bewegung reduzieren“: Es blättert nichts, im Skript und im Stylesheet.
+	assert.match(blatt, /prefers-reduced-motion: reduce/);
+	assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.fb-vorn, \.fb-runter \{ animation: none; \}\s*\}/);
+	// Das Blatt in der Farbe der Schrift, die Ziffer in der des Grunds, wie der Hauptknopf.
+	assert.match(regel('.fb-blatt'), /background:\s*var\(--text\);\s*color:\s*var\(--grund\)/);
+	const bloecke = [...css.matchAll(/@keyframes\s+(fb-[\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
+	assert.deepEqual(bloecke.map(([, name]) => name), ['fb-vorn', 'fb-runter']);
+	for (const [, name, inhalt] of bloecke) {
+		for (const [, e] of inhalt.matchAll(/([\w-]+)\s*:/g)) assert.equal(e, 'transform', name);
+	}
+});
+
+test('Ladebildschirm: Logo und Tafel mit dem Gruß, auch während die Anmeldung geprüft wird', () => {
+	const datei = (name) => readFileSync(new URL(`../app/${name}`, import.meta.url), 'utf8');
+	const laden = datei('laden.js');
+	// Ohne Skript: Der Bildschirm steht, bevor die App im Browser läuft. Die Blätter fallen allein durch das Stylesheet.
+	assert.doesNotMatch(laden, /'use client'|useEffect|useState/);
+	assert.match(laden, /export function Laden\(\{name = null, text = WARTE_TEXT\.laden\}\)/);
+	// VoiceOver liest den Gruß als einen Text, die Blätter sind stumm.
+	assert.match(laden, /<span className="sr-only">\{grussText\(name\)\}<\/span>/);
+	assert.match(laden, /className="gruss-reihe" aria-hidden="true"/);
+	// Die App kennt den Namen aus dem Zugang, bevor die Seite fertig ist.
+	assert.match(datei('layout.js'), /<Suspense fallback=\{<main><Laden name=\{await bekannterName\(\)\} \/><\/main>\}>/);
+
+	// Während die Anmeldung geprüft wird, kennt ihn nur das Gerät: Die Startseite merkt ihn sich dort.
+	const tor = datei('anmelden/tor.js');
+	assert.match(tor, /<Laden name=\{name\} text=\{WARTE_TEXT\.anmelden\} \/>/);
+	assert.match(tor, /localStorage\.getItem\(NAME\)/);
+	assert.match(datei('page.js'), /<NameMerken name=\{name\} \/>/);
+	assert.match(datei('namemerken.js'), /^'use client';[\s\S]*localStorage\.setItem\(NAME, name\)/);
+	// Wer sich abmeldet, wird auf diesem Gerät nicht mehr mit Namen begrüßt.
+	assert.match(datei('zugang/abmelden.js'), /await abmelden\(\);\s*namenVergessen\(\);/);
+	assert.match(datei('namemerken.js'), /export const namenVergessen = \(\) => \{ try \{ localStorage\.removeItem\(NAME\); \}/);
+	// Die schlichte Warteseite des Pakets weicht dem Ladebildschirm; seine Meldungen (kein Zugang, nicht erreichbar) bleiben.
+	assert.match(css, /\.tor > \[role="status"\]:not\(\.laden\) \{ display: none !important; \}/);
+	assert.match(css, /\.tor:has\(> main\) > \.laden \{ display: none; \}/);
+	// Darauf verlässt sich das Stylesheet: So zeichnet das Paket Warten und Meldungen.
+	const paket = readFileSync(new URL('../node_modules/pforte-auth/dist/react.js', import.meta.url), 'utf8');
+	assert.match(paket, /_jsx\("div", \{ role: "status", lang: lang, style: styles\.page, children: t\.wait \}\)/);
+	assert.match(paket, /_jsxs\("main", \{ lang: currentTexts\(\)\.lang, style: styles\.page/);
+
+	// Die Tafel: Die längste Reihe füllt höchstens die Breite (0,8 em je Blatt, 0,06 em Abstand), bei jeder Schriftgröße.
+	assert.match(regel('.laden'), /container-type:\s*inline-size/);
+	assert.match(regel('.gruss'), /font-size:\s*min\(2\.1rem, 46px, calc\(100cqw \/ var\(--blaetter\) \/ \.86\)\)/);
+	assert.match(laden, /'--blaetter': Math\.max\(\.\.\.plan\.map\(\(reihe\) => reihe\.length\)\)/);
+	// Auch das Logo bleibt auf dem schmalsten Bildschirm mit der größten Schrift im Bild.
+	assert.match(regel('.logo.gross'), /width:\s*min\(7rem, 40vw\);\s*height:\s*min\(7rem, 40vw\)/);
+	// Unter dem Ladebildschirm steht keine Fußzeile, auch nicht während die Anmeldung geprüft wird.
+	assert.match(css, /main:has\(> \.tor\) \+ footer \{ display: none; \}/);
+	// „Bewegung reduzieren“ gilt auch für das Logo: so genau wie die Regeln, die es bewegen.
+	assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.logo\.bewegt \.logo-weg, \.logo\.bewegt \.logo-licht, \.logo\.bewegt \.logo-hof \{ animation: none; \} \}/);
+	assert.match(regel('.gruss-reihe'), /gap:\s*\.06em/);
+	assert.match(regel('.gruss .fb-blatt'), /width:\s*\.8em/);
+	// „Bewegung reduzieren“: Die fallenden Blätter fehlen, der Gruß steht sofort.
+	assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.gruss \.fb-vorn \{ display: none; \} \}/);
+});
+
+test('Leere Startseite: das Gleis als zwei Schienen mit Schwellen, das Logo bleibt eine Linie', () => {
+	const logo = readFileSync(new URL('../app/logo.js', import.meta.url), 'utf8');
+	const gleis = logo.slice(logo.indexOf('export const LogoGleis'));
+	// Wie das Piktogramm eines Gleises: zwei schmale Schienen, kräftige Schwellen in derselben Farbe, um jede Schiene etwas
+	// Luft. Je Gleis fünf Striche übereinander: Schwellen außen, Luft, Schienen, innen ausgespart, Schwellen in der Mitte.
+	assert.equal(gleis.match(/className="schwellen/g).length, 4);
+	assert.equal(gleis.match(/className="schwellen mitte/g).length, 2);
+	assert.equal(gleis.match(/className="luft"/g).length, 2);
+	assert.equal(gleis.match(/className="innen"/g).length, 2);
+	// Das Zeichen selbst (Logo) hat keine Schienen.
+	assert.doesNotMatch(logo.slice(0, logo.indexOf('// Nur das Gleis des Zeichens')), /schwellen|innen|luft/);
+	assert.ok(logo.indexOf('// Nur das Gleis des Zeichens') > logo.indexOf('export function Logo'));
+	assert.match(regel('.logo-gleis path'), /stroke-width:\s*46/);
+	assert.match(regel('.logo-gleis .schwellen'), /stroke-width:\s*70;\s*stroke-dasharray:\s*12 14/);
+	assert.doesNotMatch(regel('.logo-gleis .schwellen'), /opacity/);
+	assert.match(regel('.logo-gleis .mitte'), /stroke-width:\s*25/);
+	assert.match(regel('.logo-gleis .luft'), /stroke:\s*var\(--grund\);\s*stroke-width:\s*53/);
+	assert.match(regel('.logo-gleis .innen'), /stroke:\s*var\(--grund\);\s*stroke-width:\s*32/);
+});
+
+test('Kopfleiste: „Start – Ziel“ bricht nach dem Strich um und trennt keine kurzen Namen', () => {
+	// Der Strich hängt am ersten Namen: geschütztes Leerzeichen davor, gewöhnliches danach.
+	assert.equal(reiseTitel('Köln Hbf', 'Tübingen Hbf'), 'Köln Hbf\u00a0– Tübingen Hbf');
+	for (const seite of ['reise/[id]/page.js', 'reise/[id]/rueckblick/page.js', 'reise/[id]/ticket/page.js']) {
+		const text = readFileSync(new URL(`../app/${seite}`, import.meta.url), 'utf8');
+		assert.match(text, /<Kopf titel=\{reiseTitel\(reise\.start, reise\.ziel\)\}/, seite);
+	}
+	// Getrennt wird erst ab zwölf Buchstaben, mit mindestens vier auf jeder Seite: „Tübingen“ bleibt ganz.
+	const h1 = regel('.kopf h1');
+	assert.match(h1, /hyphenate-limit-chars:\s*12 4 4/);
+	assert.match(h1, /-webkit-hyphenate-limit-before:\s*4;\s*-webkit-hyphenate-limit-after:\s*4/);
+	// Nur, wo ein Name überhaupt auf die Zeile passt. Auf dem schmalsten Bildschirm mit der größten Schrift (6 rem breit)
+	// muss „Tübingen“ brechen: dann mit Trennstrich, nicht mittendrin ohne.
+	// Als Container Query an der Kopfleiste: Nur dort zählt rem in der eingestellten Schriftgröße.
+	assert.match(css, /@container \(max-width: 7rem\) \{\s*\.kopf h1 \{ hyphenate-limit-chars: auto; -webkit-hyphenate-limit-before: auto; -webkit-hyphenate-limit-after: auto; \}\s*\}/);
+	assert.match(regel('.kopf'), /container-type:\s*inline-size/);
+});
+
 // Die Variablen aus allen :root-Regeln, hell, und mit denen aus „prefers-color-scheme: dark“ überschrieben, dunkel.
 const DUNKEL_BLOCK = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/g;
 const lesen = (texte) => Object.fromEntries(texte.flatMap((t) => [...t.matchAll(/--([\w-]+):\s*([^;]+)/g)]).map(([, n, w]) => [n, w.trim()]));
@@ -156,7 +293,8 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
 	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke', '.tabelle']);
+	// Die Kopfleiste ist selbst angeheftet und hat nichts Festes in sich, der Ladebildschirm auch nicht.
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.kopf', '.laden', '.reiseflaeche', '.strecke', '.tabelle']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');

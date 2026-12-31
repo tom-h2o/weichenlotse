@@ -274,14 +274,14 @@ const Schalter = ({umlegen, tipp}) => (
 	<span className="schalter sg-schalter" style={bei(umlegen)}><i className="sg-knauf" /><i className="sg-schalter-an"><i className="sg-knauf" /></i><Tipp ein={tipp} /></span>
 );
 
-// Das Ticket, ausführlich wie auf der Reiseseite: Zeile, Grund, Handschalter. Damit die Szene auf einen Bildschirm passt,
+// Das Ticket, wie die aufgeklappte Zeile der Reiseseite: Name und Stand, Grund, Handschalter. Damit die Szene auf einen Bildschirm passt,
 // lässt das Bild die Werte der Zugbindung und die leise Zeile unter dem Schalter weg (der Grund sagt schon, was zu tun ist).
 // Es bleibt so groß wie mit dem alten Stand: So stehen der Schalter und die Zeilen darunter still.
 const Ticket = ({vorher, nachher, schalter, A}) => (
 	<section className="ticket">
 		<Wechsel als="div" art="folge" zeiten={[0, A.ticket]} werte={[vorher, nachher]} zeige={(t) => (
 			<>
-				<p className="ticket-kopf"><strong>{t.zeile}</strong>{t.zustand === 'aufgehoben' && <span>{B.fernzuegeFrei}</span>}</p>
+				<p className="ticket-kopf"><strong>{t.name}</strong>{t.stand && <span className="leise">{t.stand}</span>}</p>
 				{t.grund && <div className="leise">{t.grund}</div>}
 			</>
 		)} />

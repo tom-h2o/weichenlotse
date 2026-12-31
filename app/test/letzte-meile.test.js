@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {berechne, abschnittLage, stellenImLauf, uebernehmen, tafelStarts, tafelAufVerbindungen, planLage} from '../lib/lage.js';
-import {ankunftsKarte, empfehlung, handlung, umstiegBild, alternativeZeilen, alternativenLeer, nurBisBahnhof, kopf, frageAnsicht, antwortZeile, gebuchtAnsicht, woandersVerlauf, woandersVerbindungZeilen, fahrtenZeile, umstiegBeimAnhaengen} from '../lib/deutung.js';
+import {ankunftsKarte, ankunftZeilen, empfehlung, handlung, umstiegBild, alternativeZeilen, alternativenLeer, nurBisBahnhof, kopf, frageAnsicht, antwortZeile, gebuchtAnsicht, woandersVerlauf, woandersVerbindungZeilen, fahrtenZeile, umstiegBeimAnhaengen} from '../lib/deutung.js';
 import {meldungen, BUS_MELDEN_AB_MIN} from '../lib/melden.js';
 import {fragenMerken, zugFinden} from '../lib/rueckfrage.js';
 import {korrekturQuelle, korrekturPlan} from '../lib/woanders.js';
@@ -109,6 +109,7 @@ test('kein Bus mehr am Betriebstag: Satz ohne Rechte, Knopf bis zum Bahnhof', ()
 	assert.equal(nurBisBahnhof(l), 'Nur bis Bahnhof C planen');
 	const k = ankunftsKarte(l);
 	assert.equal(k.rechts.art, 'offen');
+	assert.deepEqual([k.fallsErreicht, ankunftZeilen(l).davor], [null, null], 'Fährt heute nichts mehr, steht keine Uhrzeit da');
 	assert.match(k.unter, /^Heute fährt kein Bus mehr bis Bahnhof L\. Erst wieder .*: Bus 914 ab Bahnhof C, an /);
 	// Ganz ohne Treffer dasselbe, ohne den nächsten Tag.
 	const leer = lage(15, {s: suchen()});
@@ -134,15 +135,36 @@ const uhrVon = (min) => new Date(z(min)).toLocaleTimeString('de-DE', {hour: '2-d
 test('Texte des Umstiegs und der Empfehlung nennen den Fußweg', () => {
 	assert.equal(umstiegBild(lage(), 0).minuten, '13 min');
 	assert.equal(umstiegBild(lage(8), 0).notiz, 'dazu 4 min zu Fuß', 'kein „eigene Rechnung“: Zu Bussen gibt es nie eine Bahn-Prognose');
+	assert.equal(umstiegBild(lage(8), 0).eigen, false);
 	assert.equal(empfehlung(berechneUm(60)).text, 'Bis Bahnhof C sitzen bleiben, dann 4 min zu Fuß zum Bus 932.');
 	assert.equal(empfehlung(berechneUm(60, 8)).text, 'Bis Bahnhof C sitzen bleiben, dann zügig in Bus 932. 5 min, dazu 4 min zu Fuß.');
 	assert.equal(empfehlung(berechneUm(60, 12)).text, 'In Bahnhof C zügig zum Bus 932. 1 min zum Umsteigen, dazu 4 min zu Fuß.');
 	assert.match(empfehlung(berechneUm(60, 15)).text, /^In Bahnhof C zum Bus 932 gehen\. Ist er weg: Bus 914 um /);
+	assert.match(ankunftsKarte(berechneUm(60, 15)).fallsErreicht, /^\d\d:\d\d, falls du den Bus 932 noch bekommst$/);
+	assert.equal(ankunftZeilen(berechneUm(60, 15)).davor, 'voraussichtlich');
 	assert.equal(fahrtenZeile([{zug: 'RE 1'}, {zug: 'Bus 913', nach: 'Schubartstr.', fussDanachMin: 9}]), 'RE 1, dann Bus 913 bis Schubartstr., dann 9 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, 4, 'Göppingen'), '13 min Umstieg in Göppingen, dazu 4 min zu Fuß');
 	assert.equal(umstiegBeimAnhaengen(17, undefined, 'Göppingen'), '17 min Umstieg in Göppingen');
 });
 function berechneUm(min, versp = 0) { return lage(versp, {jetzt: um(min)}); }
+
+test('Ankunft „falls du … noch bekommst“: mit dem Fußweg am Ende, und „die U6“', () => {
+	// Endet die Reise mit einem Fußweg, ist man erst danach am Ziel. Die Zeile darf nichts Früheres versprechen als „geplant“ daneben.
+	const mitWeg = (zug) => {
+		const r = reiseBus();
+		const abschnitte = [r.abschnitte[0], {...r.abschnitte[1], zug, fussDanachMin: 9}];
+		return lage(15, {jetzt: um(60), r: {...r, abschnitte, planUrsprung: abschnitte, ankunft: z(159)}, l: laeufeBus(15).map((x, i) => i ? {...x, zug} : x)});
+	};
+	const bus = mitWeg('Bus 932');
+	assert.equal(empfehlung(bus).anlass, 'nicht_erreichbar');
+	assert.equal(ankunftsKarte(bus).fallsErreicht, `${uhrVon(159)}, falls du den Bus 932 noch bekommst`);
+	// Ohne Fußweg bleibt es die Ankunft des Busses.
+	assert.equal(ankunftsKarte(berechneUm(60, 15)).fallsErreicht, `${uhrVon(150)}, falls du den Bus 932 noch bekommst`);
+	assert.equal(ankunftsKarte(mitWeg('U6')).fallsErreicht, `${uhrVon(159)}, falls du die U6 noch bekommst`);
+	// Eine alte Lage ohne Zeiten am letzten Abschnitt: keine Zeile, statt „Invalid Date“.
+	const ohneZeit = {...bus, plan: bus.plan.map((p, i) => i === bus.plan.length - 1 ? {...p, an: undefined, planAn: undefined} : p)};
+	assert.equal(ankunftsKarte(ohneZeit).fallsErreicht, null);
+});
 
 test('„Ich bin woanders“: der Fußweg bis zum Einstieg steht dabei', () => {
 	const zeile = (v) => woandersVerbindungZeilen(v, {erlaubt: true, vermerk: null}, null, 'L');

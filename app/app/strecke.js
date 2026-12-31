@@ -2,7 +2,7 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
+import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen, EIGENE_RECHNUNG, ZU_SPAET} from '../lib/deutung.js';
 import {Abweichung, AmHalt, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, UmstiegSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
@@ -105,9 +105,10 @@ const AbAn = ({wort, plan, ist, quelle, ort, gleis, href = null}) => (
 
 // Ein Zug: Schild, Abweichung, Störung, Laufweg. link: Adresse seiner Halte. zeiten: mit Abfahrt und Ankunft, wo kein
 // Umstieg sie schon nennt. fuss: mit dem Weg vom letzten Halt zum Ziel. etikett(p): fertige Vermerke, etwa an angehängten Zügen.
-export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false}) {
+// gemeldet: was die Prüfung am Vorabend an diesem Zug fand, solange es noch keine Echtzeit gibt.
+export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false, gemeldet = null}) {
 	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
-	const stoerung = zugStoerung(p), ohneDaten = zugOhneDaten(p);
+	const stoerung = gemeldet ?? zugStoerung(p), ohneDaten = zugOhneDaten(p);
 	return (
 		<div className="zugzeile">
 			<div className="zug-kopf">
@@ -135,13 +136,17 @@ export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link =
 
 // ---------- Umstieg ----------
 
-// Minuten, Wort und Zeichen. Vorgelesen wird der ganze Satz.
+// Minuten, Wort und Zeichen. Vorgelesen wird der ganze Satz. Hat die App selbst gerechnet, steht das als Schild unter
+// dem Wort, wie „Transitous“ am Zug; VoiceOver liest es mit.
 function Stand({bild}) {
 	const [zahl, einheit] = bild.minuten?.split(' ') ?? [];
 	return (
 		<div className="umstieg-stand">
-			<span aria-hidden="true">{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
-			<span className="sr-only">{bild.sprich}</span>
+			<span>
+				<span aria-hidden="true">{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}{bild.wort && <em>{bild.wort}</em>}</span>
+				<span className="sr-only">{bild.sprich}</span>
+				{bild.eigen && <span className="quelle">{EIGENE_RECHNUNG}</span>}
+			</span>
 			<Signal zeichen={bild.zeichen} />
 		</div>
 	);
@@ -168,22 +173,27 @@ function Gleisschild({wort, seite, link}) {
 // Der Anker einer Verbindung in der Liste: Kennungen enthalten Leerzeichen und Zeichen, die in keine Adresse gehören.
 const ankerVon = (id) => `v-${String(id).replace(/[^\p{L}\d]+/gu, '-')}`;
 
+const gesperrtVon = (o, zeichen) => !o.erlaubt && !zeichen;
+
 // Eine Verbindung: eine Zeile, die beim Antippen alles Weitere zeigt. knoepfe(o, einzelheiten): fertige Formulare.
 // anker: „Sonst …“ springt zu dieser Zeile; nur in der Liste, damit kein Anker doppelt vorkommt.
 export function Verbindung({o, zeile, einzelheiten, jetzt, knoepfe = null, anker = false}) {
-	const {hell, zeichen, titel, dann, unter, an, versatz, hinweis} = zeile;
+	const {hell, umriss, gedimmt, zeichen, titel, dann, unter, an, versatz, hinweis} = zeile;
+	const klassen = [hell && 'hell', umriss && 'umriss', gedimmt && 'gedimmt', gesperrtVon(o, zeichen) && 'gesperrt'].filter(Boolean);
 	const {ausstieg, eigen, details, auch, fuss} = einzelheiten;
-	const gesperrt = !o.erlaubt && !zeichen;
+	const gesperrt = gesperrtVon(o, zeichen);
 	return (
-		<details id={anker ? ankerVon(o.id) : undefined} className={`verbindung${hell ? ' hell' : ''}${gesperrt ? ' gesperrt' : ''}`}>
+		<details id={anker ? ankerVon(o.id) : undefined} className={['verbindung', ...klassen].join(' ')}>
 			<summary>
 				<Signal zeichen={zeichen} />
 				<span className="verbindung-text">
-					<span><strong>{titel}</strong>{dann && <span> {dann}</span>}<span className="leise">{unter}</span></span>
+					<span><strong>{titel}</strong>{dann && <span> {dann}</span>}{!hinweis?.zuerst && <span className="leise">{unter}</span>}</span>
 					<span className="verbindung-an"><span className="sr-only">Ankunft </span><strong>{an}</strong> <span className="leise">{versatz}</span></span>
 					{/* Unter den erlaubten nennt die Überschrift den Ausstieg, hier die Zeile. */}
 					{gesperrt && ausstieg && <span className="ganz leise">{ausstieg}</span>}
-					{hinweis && <span className={`ganz ${hinweis.stark ? 'stark' : 'leise'}`}>{hinweis.text}</span>}
+					{/* Gilt sie erst unter einer Bedingung, steht die vor Ampelwort und Puffer, in der Farbe des Textes. */}
+					{hinweis?.zuerst && <><span className="ganz">{hinweis.text}</span><span className="ganz leise">{unter}</span></>}
+					{hinweis && !hinweis.zuerst && <span className="ganz leise">{hinweis.text}</span>}
 				</span>
 			</summary>
 			<div className="verbindung-mehr">
@@ -297,13 +307,14 @@ function UmstiegKompakt({z, link, jetzt, knoepfe}) {
 // ---------- Rückblick ----------
 
 // Ein Zug im Block „Umgestiegen in“: Zeichen, Zug mit Wort, Minuten. Ohne Zeichen bleibt dessen Platz leer.
-const WechselZug = ({text, wort, zeichen, minuten}) => {
+// spaet: Um so viele Minuten war der Zug schon weg. Dann steht „zu spät“ unter der Zahl, wie am Umstieg der Reiseseite.
+const WechselZug = ({text, wort, zeichen, minuten, spaet}) => {
 	const [zahl, einheit] = minuten?.split(' ') ?? [];
 	return (
 		<>
 			<span className="wechsel-zeichen"><Signal zeichen={zeichen} /></span>
 			<p><strong>{text}</strong> <span className="leise">{wort}</span></p>
-			{zahl && <b><UmstiegSymbol />{zahl}<small> {einheit}</small></b>}
+			{zahl && <b><UmstiegSymbol />{zahl}<small aria-hidden="true"> {einheit}</small><span className="sr-only"> {zahl === '1' ? 'Minute' : 'Minuten'} </span>{spaet && <em>{ZU_SPAET}</em>}</b>}
 		</>
 	);
 };
@@ -347,7 +358,7 @@ const ZEILEN = {
 			{z.hier != null && <><Gleis spur={z.spur} art="gefahren" /><i className={`hier spur${z.spur}`} /></>}
 			{z.vergangen
 				? z.laufweg ? <Laufweg halte={z.p.halte} titel={zugVorbei(z.p)} jetzt={jetzt} link={link && `${link}/${z.i}`} /> : <p className="leise">{zugVorbei(z.p)}</p>
-				: <Zugzeile p={z.p} laufweg={z.laufweg} vermerk={z.vermerk} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
+				: <Zugzeile p={z.p} laufweg={z.laufweg} vermerk={z.vermerk} gemeldet={z.stoerung} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
 		</li>
 	),
 	umstieg: (props) => {

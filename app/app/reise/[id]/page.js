@@ -13,7 +13,7 @@ import {vorabendGilt} from '../../../lib/vorabend.js';
 import {zurueckAnbieten} from '../../../lib/woanders.js';
 import {uhr, tag} from '../../../lib/zeit.js';
 import {strecke, streckeGeplant, verbindung} from '../../../lib/strecke.js';
-import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF} from '../../../lib/deutung.js';
+import {ankunftsKarte, ankunftZeilen, empfehlung, zugbindungZeilen, ticketZustand, ticketAnsicht, ohneBeantworteteFrage, suchpauseText, handlung, alternativenRest, frageAnsicht, zugFehltZeile, antwortZeile, nachErlaubnis, gesperrtTitel, ausstiegZeit, standZeile, nurBisBahnhof, zusammen, WOANDERS_KNOPF, WOANDERS_ZUSATZ, reiseTitel} from '../../../lib/deutung.js';
 import {Versatz} from '../../teile.js';
 import {Ankunft, Satz} from '../../ansage.js';
 import {Strecke, Umstieg, Verbindung, Zugzeile} from '../../strecke.js';
@@ -24,6 +24,7 @@ import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
 import {ReiseLoeschen} from '../../loeschen.js';
 import {Handschalter} from '../../schalter.js';
+import {TicketZeile} from './ticketzeile.js';
 import {Knopf} from '../../knopf.js';
 import {Formular} from '../../aktion.js';
 
@@ -80,46 +81,36 @@ function Gebucht({g, id, jetzt, etikett, anbieten}) {
 	);
 }
 
-// Was zur Zugbindung zu sagen ist: Grund, die beiden Werte, Erklärung und Handschalter.
-// Steht das Ticket über der Strecke, sind die Zahlen zugeklappt: Darunter kommt der Umstieg, auf den es ankommt.
-function TicketInhalt({id, t, zustand, bindung, kurz = false}) {
-	const zahlen = bindung && (
-		<>
-			<dl className="werte">
-				{[bindung.deine, ...(bindung.bahnFehlt ? [] : [bindung.bahn])].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.wert}</dd></div>)}
-			</dl>
-			{bindung.bahnFehlt && <div className="leise">{bindung.bahnFehlt}</div>}
-			<div className="leise">{bindung.erklaerung}</div>
-		</>
-	);
+// Was zur Zugbindung zu sagen ist: Grund, bei „zu prüfen“ zuerst der Handschalter, die beiden Werte mit Erklärung.
+function TicketInhalt({id, t, zustand, bindung}) {
 	return (
 		<>
 			{t.grund && <div className="leise">{t.grund}</div>}
 			{zustand === 'pruefen' && <Handschalter id={id} an={!!t.handschalter} bitte="Einschalten, wenn der DB Navigator bei deiner Verbindung „Zugbindung aufgehoben“ zeigt." />}
-			{kurz && zahlen ? <details><summary className="zeile-auf"><span>So wird gerechnet</span></summary>{zahlen}</details> : zahlen}
+			{bindung && (
+				<>
+					<dl className="werte">
+						{[bindung.deine, ...(bindung.bahnFehlt ? [] : [bindung.bahn])].map((w) => <div key={w.label}><dt>{w.label}</dt><dd>{w.wert}</dd></div>)}
+					</dl>
+					{bindung.bahnFehlt && <div className="leise">{bindung.bahnFehlt}</div>}
+					<div className="leise">{bindung.erklaerung}</div>
+				</>
+			)}
 			{!ohneZugbindung(t) && zustand !== 'pruefen' && <Handschalter id={id} an={!!t.handschalter} />}
 		</>
 	);
 }
 
-// Das Ticket: ausführlich, nur wenn es zählt; sonst eine Zeile, zum Aufklappen, wenn es darunter etwas zu sehen gibt.
+// Das Ticket: eine Zeile zum Aufklappen, über der Strecke (oben), wenn es zählt, sonst darunter. Kräftig der Name, leise der
+// Stand. Offen steht sie nur da, wenn hinter dem Schalter eine schnellere Verbindung wartet; was du danach von Hand auf- oder
+// zuklappst, bleibt stehen (siehe TicketZeile).
 function Ticket({id, t, ansicht, bindung}) {
-	const zustand = ticketZustand(t);
-	const inhalt = <TicketInhalt id={id} t={t} zustand={zustand} bindung={bindung} kurz={ansicht.voll} />;
-	if (ansicht.voll) {
-		return (
-			<section className="ticket" aria-label="Ticket">
-				<p className="ticket-kopf"><strong>{ansicht.zeile}</strong>{zustand === 'aufgehoben' && <span>Fernzüge frei</span>}</p>
-				{inhalt}
-			</section>
-		);
-	}
 	if (ansicht.zielErreicht || ohneZugbindung(t)) return <p className="zeile-fest">{ansicht.zeile}</p>;
 	return (
-		<details className="ticket">
-			<summary className="zeile-auf"><span><strong>{zusammen(ansicht.zeile)}</strong></span></summary>
-			{inhalt}
-		</details>
+		<TicketZeile className={`ticket${ansicht.voll ? ' oben' : ''}`} offen={ansicht.offen}
+			kopf={<span><strong>{zusammen(ansicht.name)}</strong>{ansicht.stand && <span className="leise">{zusammen(ansicht.stand)}</span>}</span>}>
+			<TicketInhalt id={id} t={t} zustand={ticketZustand(t)} bindung={bindung} />
+		</TicketZeile>
 	);
 }
 
@@ -156,7 +147,7 @@ export default async function Reise({params, searchParams}) {
 	}
 	const lage = ohneBeantworteteFrage(letzte?.lage, reise.zustand?.antworten);
 	const dticket = await hatDeutschlandticket(person);
-	const kopf = (stand) => <Kopf titel={`${reise.start} – ${reise.ziel}`} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={stand} />;
+	const kopf = (stand) => <Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={stand} />;
 	const etikett = (p) => <Angehaengt zug={p} dticket={dticket} />;
 
 	if (!lage) {
@@ -181,7 +172,7 @@ export default async function Reise({params, searchParams}) {
 					)}
 				</section>
 				{fehler && <p className="hinweis-kasten stoerung">Die Daten ließen sich gerade nicht laden: {fehler}</p>}
-				<Strecke zeilen={streckeGeplant(reise.abschnitte)} titel="Plan" jetzt={jetzt} etikett={etikett} />
+				<Strecke zeilen={streckeGeplant(reise.abschnitte, vorabend)} titel="Plan" jetzt={jetzt} etikett={etikett} />
 				<Einstiege reise={reise} />
 				<nav className="liste" aria-label="Mehr zur Reise">
 					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
@@ -233,8 +224,10 @@ export default async function Reise({params, searchParams}) {
 								</div>
 							</Formular>
 							<Formular key={lage.frage.schluessel} className="zug-eingabe" action={zugEintippenAktion.bind(null, id, lage.frage.schluessel)}>
-								<input name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
-									placeholder={frage.feld} aria-label={frage.feldLabel} maxLength={40} />
+								{/* Die Beschriftung steht sichtbar über dem Feld: Der Platzhalter verschwindet beim Tippen. */}
+								<label htmlFor="frage-zug">{frage.feldLabel}</label>
+								<input id="frage-zug" name="zug" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" enterKeyHint="go"
+									placeholder={frage.feld} maxLength={40} />
 								<Knopf className="zweit">{frage.uebernehmen}</Knopf>
 							</Formular>
 						</>
@@ -249,9 +242,10 @@ export default async function Reise({params, searchParams}) {
 					)}
 				</section>
 			)}
-			<Ankunft {...ankunft}>
+			<Ankunft {...ankunft} blaetter>
 				<div className="leise">
 					{karte.unter && <p>{zusammen(karte.unter)}</p>}
+					{karte.fallsErreicht && <p>{zusammen(karte.fallsErreicht)}</p>}
 					{karte.fallsFrei && <p>{karte.fallsFrei}</p>}
 					{karte.tendenz && <p>{karte.tendenz === 'wächst' ? 'Verspätung steigt' : 'Verspätung sinkt'}</p>}
 				</div>
@@ -288,11 +282,11 @@ export default async function Reise({params, searchParams}) {
 			<Einstiege reise={reise} />
 			<NeuBerechnen id={id} stand={uhr(lage.zeit)} />
 			<nav className="liste" aria-label="Mehr zur Reise">
+				{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
+				<Link href={`/reise/${id}/woanders`} scroll={false}><span><strong>{WOANDERS_KNOPF}</strong><span className="leise">{WOANDERS_ZUSATZ}</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/rueckblick`}><span><strong>Verlauf</strong><span className="leise">Verspätungskurve, Entscheidungen, Entschädigung</span></span><WeiterSymbol /></Link>
 				<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
 			</nav>
-			{/* Solange die Reise beobachtet wird: Von hier öffnet sich das Blatt (siehe @blatt), direkt die volle Seite. */}
-			<p className="woanders-knopf"><Link className="textknopf" href={`/reise/${id}/woanders`} scroll={false}>{WOANDERS_KNOPF}</Link></p>
 			<Leiste aktiv="reisen" />
 		</>
 	);

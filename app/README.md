@@ -8,7 +8,7 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis, Flexpreis oder „Nur Nahverkehr“ (dann gilt es für alle Züge, und die App sucht nur Regionalzüge und S-Bahnen).
 3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist. Am Vorabend ab 19 Uhr prüft sie die Reise einmal und meldet sich nur bei einem Problem.
 4. **Startseite:** laufende Reisen mit Ankunft, waagerechtem Gleis und dem Umstieg, auf den es ankommt; darunter geplante und gefahrene.
-5. **Reiseseite:** ein Satz, was zu tun ist, die erwartete Ankunft und die Strecke von oben nach unten. Umstiege sind blaue Blöcke mit Minuten, Wort und Ampel. Reißt der Plan, zweigt dort eine Weiche zu den Auswegen ab, mit „Die nehme ich“. Darunter die Zugbindung mit Handschalter und weitere Alternativen ab den kommenden Halten.
+5. **Reiseseite:** ein Satz, was zu tun ist, die erwartete Ankunft und die Strecke von oben nach unten. Umstiege sind blaue Blöcke mit Minuten, Wort und Ampel. Reißt der Plan, zweigt dort eine Weiche zu den Auswegen ab, mit „Die nehme ich“. Darüber oder darunter die Zugbindung als Zeile mit Handschalter, darunter weitere Alternativen ab den kommenden Halten.
 6. **Rückblick:** dieselbe Strecke, wie sie gefahren wurde. Weichen stehen dort, wo man die gebuchte Fahrt verlassen hat. Aufklappen lassen sich Entschädigung, die gebuchte Fahrt, die Verspätungskurve und was die App wann angezeigt hat.
 
 ## Aufbau

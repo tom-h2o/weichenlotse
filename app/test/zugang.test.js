@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {kopf, anmelden, danachFertig} from './next-ersatz.js';
 const s = await import('../lib/speicher.js');
-const {nutzer, verlangtAdmin, kurzbefehlCode} = await import('../lib/zugang.js');
+const {nutzer, verlangtAdmin, kurzbefehlCode, bekannterName} = await import('../lib/zugang.js');
 const aktionen = await import('../app/aktionen.js');
 const {GET: halte} = await import('../app/api/halte/route.js');
 const {GET: stand} = await import('../app/api/stand/route.js');
@@ -61,6 +61,12 @@ test('Seiten: ohne Zugang zur Anmeldung, Adminseiten nur mit der Rolle admin', a
 	await assert.rejects(nutzer(), {ziel: '/anmelden'});
 	await danachFertig();
 	assert.equal((await s.personenUebersicht()).find((p) => p.person === 'chef').name, 'Name chef');
+});
+
+test('bekannterName: der Name für den Gruß beim Laden, ohne Zugang keiner und keine Umleitung', async () => {
+	assert.equal(await bekannterName(), 'Name anna');
+	anmelden(null);
+	assert.equal(await bekannterName(), null);
 });
 
 test('Schnittstellen: 401 ohne Zugang, /api/stand nur für Admins', async () => {

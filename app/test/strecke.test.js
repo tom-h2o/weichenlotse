@@ -135,6 +135,9 @@ test('Gerissen, und die Frage nach der Weiterfahrt ist offen: Der verpasste Zug 
 	assert.ok(nur(spaeter, 'zug').every((zeile) => zeile.vermerk === null));
 	assert.deepEqual([spaeter.at(-1).gleis, spaeter.at(-1).halt], [null, null]);
 	assert.ok(bau('rueckfrage').at(-1).gleis, 'Hält der Plan noch, bleibt sein Gleis stehen');
+	// Schickt der Satz noch zum gebuchten Zug, steht am Ziel „voraussichtlich“.
+	assert.equal(bau('nicht_erreichbar').at(-1).davor, 'voraussichtlich');
+	assert.equal(bau('verpasst').at(-1).davor, 'frühestens');
 });
 
 test('Schild ohne Liniennummer: die Art, nie die falsche', () => {
@@ -193,6 +196,20 @@ test('„Sonst“ nur am nächsten Umstieg und nur, wenn es dort weitergeht', ()
 test('Ausweg: am gerissenen oder gefährdeten Umstieg', () => {
 	const [riss] = nur(bau('nicht_erreichbar'), 'umstieg'), [gefahr] = nur(bau('gefaehrdet'), 'umstieg');
 	assert.deepEqual([riss.ausweg.titel, riss.ausweg.verbindungen.map((v) => v.zeile.hell)], ['Stattdessen', [true, false]]);
+	// Hell ist die Verbindung nur, wenn der Plan reißt. Hält er noch, steht Plan B im Umriss: Die weiße Fläche hieße „nimm die“.
+	const zeilen = (name) => bau(name).find((x) => x.ausweg).ausweg.verbindungen.map((v) => v.zeile);
+	assert.deepEqual(zeilen('gefaehrdet').map((x) => [x.hell, x.umriss]), [[false, true], [false, false]]);
+	assert.deepEqual(zeilen('nicht_erreichbar').map((x) => [x.hell, x.umriss]), [[true, false], [false, false]]);
+	assert.deepEqual(zeilen('zwei_gefaehrdet').flatMap((x) => [x.hell]).includes(true), false);
+	const re9 = zeilen('vorher')[1];
+	assert.deepEqual([re9.hinweis.zuerst, re9.gedimmt, re9.hell, re9.umriss], [true, true, false, false]);
+	assert.equal(zeilen('nach_verpassen_frei')[0].hinweis.zuerst, false);
+	// Keine Zeile ist zugleich hell und im Umriss.
+	for (const {name, lage, reise, jetzt} of ZUSTAENDE.filter((x) => x.lage)) {
+		for (const z of strecke(lage, {ursprung: reise.planUrsprung, jetzt})) {
+			for (const v of z.ausweg?.verbindungen ?? []) assert.ok(!(v.zeile.hell && v.zeile.umriss), name);
+		}
+	}
 	assert.equal(riss.ausweg.verbindungen[0].einzelheiten.knopf.text, 'Die nehme ich');
 	assert.equal(riss.ausweg.verbindungen[0].o.id, lageVon('nicht_erreichbar').ankunft.weiter.optionId);
 	assert.equal(gefahr.ausweg.titel, 'Falls es nicht klappt');
@@ -224,6 +241,23 @@ test('Ziel: dieselbe Zeit wie oben, in jedem Zustand', () => {
 	const {ankunft: {weiter}, alternativen} = lageVon('nicht_erreichbar');
 	assert.equal(bau('nicht_erreichbar').at(-1).gleis, alternativen.find((o) => o.id === weiter.optionId).abschnitte.at(-1).halte.at(-1).gleis, 'das Gleis der Weiterfahrt');
 	assert.equal(bau('nicht_erreichbar').at(-1).halt, null);
+});
+
+test('Vor der Beobachtung: Was die Prüfung am Vorabend an einem Zug fand, steht an diesem Zug', () => {
+	const {reise} = zustand('vor_beobachtung_problem');
+	const zuege = (probleme) => streckeGeplant(reise.abschnitte, probleme).filter((x) => x.art === 'zug').map((x) => [x.p.zug, x.stoerung]);
+	// Ausfall und fehlender Halt: derselbe Wortlaut wie während der Beobachtung.
+	assert.deepEqual(zuege(reise.zustand.vorabend.probleme), [['ICE 1', null], ['RE 2', 'fällt aus']]);
+	const [ice, re] = reise.abschnitte;
+	assert.deepEqual(zuege([{art: 'halt_fehlt', zug: 'ICE 1', planAb: ice.planAb, text: 'ICE 1 hält laut Bahn nicht in Stuttgart Hbf'}]),
+		[['ICE 1', 'Laut Bahn hält der Zug nicht in Stuttgart Hbf.'], ['RE 2', null]]);
+	// Ein gerissener Umstieg und eine frühere Abfahrt stehen nur im Satz darüber.
+	for (const art of ['umstieg', 'frueher']) assert.deepEqual(zuege([{art, zug: 'RE 2', planAb: re.planAb, text: 'x'}]), [['ICE 1', null], ['RE 2', null]], art);
+	// Derselbe Zugname an einem anderen Tag ist ein anderer Zug. Ohne Probleme: nichts.
+	assert.deepEqual(zuege([{art: 'ausfall', zug: 'RE 2', planAb: z(9999), text: 'RE 2 fällt aus'}]), [['ICE 1', null], ['RE 2', null]]);
+	assert.deepEqual(zuege(undefined), [['ICE 1', null], ['RE 2', null]]);
+	// Das Gleis bleibt gerade: Vor der Beobachtung gibt es keine Weiche.
+	assert.ok(streckeGeplant(reise.abschnitte, reise.zustand.vorabend.probleme).every((zeile) => zeile.spur === 0 && !zeile.weiche));
 });
 
 test('Vor der Beobachtung: Planzeiten, alle Umstiege kompakt', () => {

@@ -278,7 +278,7 @@ test('Internationales Ticket: +30 hebt nichts auf, +60 schon, und die Texte nenn
 	assert.equal(um(30).ticket.grund, null);
 	assert.equal(um(56).ticket.grund, 'Kurz davor: +56 Minuten, ab 60 fällt die Zugbindung');
 	assert.equal(um(60).ticket.zustand, 'aufgehoben');
-	assert.equal(ticketAnsicht(um(30)).zeile, 'Zugbindung gilt · am Ticketziel +30 von 60 min');
+	assert.equal(ticketAnsicht(um(30)).zeile, 'Zugbindung gilt · jetzt +30, fällt ab +60 min');
 	assert.match(zugbindungZeilen(um(56)).erklaerung, /ab \+60 am Ticketziel, weil dein Ticket über die Grenze geht/);
 	assert.equal('schwelle' in lage().ticket, false, 'Inland: Die Lage bleibt, wie sie war');
 });

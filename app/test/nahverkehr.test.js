@@ -72,7 +72,7 @@ test('Überholt der nächste Zug diesen, steht nichts von „-20 min später“ 
 test('Keine Zugbindung: ein Zustand, eine Zeile, keine Meldung, auch bei Ausfall und Handschalter', () => {
 	for (const l of [lage(0), lage(30), lage(0, nah({zustand: {handschalter: true}}))]) {
 		assert.equal(l.ticket.zustand, 'nahverkehr');
-		assert.deepEqual(ticketAnsicht(l), {voll: false, zielErreicht: false, zeile: 'Nur Nahverkehr: keine Zugbindung'});
+		assert.deepEqual(ticketAnsicht(l), {voll: false, zielErreicht: false, zeile: 'Nur Nahverkehr: keine Zugbindung', name: 'Nur Nahverkehr: keine Zugbindung', stand: null, offen: false});
 		assert.equal(zugbindungZeilen(l), null);
 		assert.equal(meldungen(l).neu.some((m) => m.schluessel.startsWith('ticket:')), false);
 	}
