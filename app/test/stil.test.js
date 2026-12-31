@@ -96,6 +96,29 @@ test('Ticketzeile: Auf und zu gehört nach dem ersten Bild der Person, nicht der
 	assert.match(zeile, /<details className=\{className\} aria-label="Ticket" open=\{auf\} onToggle=\{\(e\) => setAuf\(e\.currentTarget\.open\)\}>/);
 });
 
+test('Fallblatt: die Ankunft der Reiseseite auf Blättern, bewegt wird nur transform', () => {
+	// Nur die laufende Reise: Im Rückblick ändert sich nichts mehr, dort bleibt die Zeit Schrift.
+	const datei = (name) => readFileSync(new URL(`../app/${name}`, import.meta.url), 'utf8');
+	assert.match(datei('reise/[id]/page.js'), /<Ankunft \{\.\.\.ankunft\} blaetter>/);
+	assert.doesNotMatch(datei('reise/[id]/rueckblick/page.js'), /blaetter/);
+	assert.match(datei('ansage.js'), /blaetter && istUhrzeit\(zeit\) \? <Fallblatt zeit=\{zeit\} \/> : zeit/);
+	const blatt = datei('fallblatt.js');
+	assert.match(blatt, /^'use client';/);
+	// VoiceOver liest die Zeit als einen Text, die Blätter sind stumm.
+	assert.match(blatt, /<span className="sr-only">\{zeit\}<\/span>/);
+	assert.match(blatt, /className="fallblatt" aria-hidden="true"/);
+	// „Bewegung reduzieren“: Es blättert nichts, im Skript und im Stylesheet.
+	assert.match(blatt, /prefers-reduced-motion: reduce/);
+	assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.fb-vorn, \.fb-runter \{ animation: none; \}\s*\}/);
+	// Das Blatt in der Farbe der Schrift, die Ziffer in der des Grunds, wie der Hauptknopf.
+	assert.match(regel('.fb-blatt'), /background:\s*var\(--text\);\s*color:\s*var\(--grund\)/);
+	const bloecke = [...css.matchAll(/@keyframes\s+(fb-[\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
+	assert.deepEqual(bloecke.map(([, name]) => name), ['fb-vorn', 'fb-runter']);
+	for (const [, name, inhalt] of bloecke) {
+		for (const [, e] of inhalt.matchAll(/([\w-]+)\s*:/g)) assert.equal(e, 'transform', name);
+	}
+});
+
 test('Kopfleiste: „Start – Ziel“ bricht nach dem Strich um und trennt keine kurzen Namen', () => {
 	// Der Strich hängt am ersten Namen: geschütztes Leerzeichen davor, gewöhnliches danach.
 	assert.equal(reiseTitel('Köln Hbf', 'Tübingen Hbf'), 'Köln Hbf\u00a0– Tübingen Hbf');
@@ -107,6 +130,11 @@ test('Kopfleiste: „Start – Ziel“ bricht nach dem Strich um und trennt kein
 	const h1 = regel('.kopf h1');
 	assert.match(h1, /hyphenate-limit-chars:\s*12 4 4/);
 	assert.match(h1, /-webkit-hyphenate-limit-before:\s*4;\s*-webkit-hyphenate-limit-after:\s*4/);
+	// Nur, wo ein Name überhaupt auf die Zeile passt. Auf dem schmalsten Bildschirm mit der größten Schrift (6 rem breit)
+	// muss „Tübingen“ brechen: dann mit Trennstrich, nicht mittendrin ohne.
+	// Als Container Query an der Kopfleiste: Nur dort zählt rem in der eingestellten Schriftgröße.
+	assert.match(css, /@container \(max-width: 7rem\) \{\s*\.kopf h1 \{ hyphenate-limit-chars: auto; -webkit-hyphenate-limit-before: auto; -webkit-hyphenate-limit-after: auto; \}\s*\}/);
+	assert.match(regel('.kopf'), /container-type:\s*inline-size/);
 });
 
 // Die Variablen aus allen :root-Regeln, hell, und mit denen aus „prefers-color-scheme: dark“ überschrieben, dunkel.
@@ -200,7 +228,8 @@ test('Gemeinsame Maße: Zeilen, Knöpfe, Felder und Blatt', () => {
 
 test('Container Queries liegen auf der Strecke, nicht auf main', () => {
 	// Auf main würde die Leiste unten (position: fixed) in manchen Safari-Versionen mitscrollen.
-	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.reiseflaeche', '.strecke', '.tabelle']);
+	// Die Kopfleiste ist selbst angeheftet und hat nichts Festes in sich.
+	assert.deepEqual(regeln.filter((r) => /container-type/.test(r.inhalt)).map((r) => r.selektor).sort(), ['.kopf', '.reiseflaeche', '.strecke', '.tabelle']);
 	const grenzen = [...css.matchAll(/@container\s*([^{]*)\{/g)].map((m) => m[1].trim());
 	assert.ok(grenzen.includes('(max-width: 19rem)'));
 	for (const g of grenzen) assert.match(g, /^\(max-width: \d+rem\)$/, 'nach Schriftgröße, nicht nach Pixeln');

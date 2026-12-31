@@ -242,7 +242,7 @@ export default async function Reise({params, searchParams}) {
 					)}
 				</section>
 			)}
-			<Ankunft {...ankunft}>
+			<Ankunft {...ankunft} blaetter>
 				<div className="leise">
 					{karte.unter && <p>{zusammen(karte.unter)}</p>}
 					{karte.fallsErreicht && <p>{zusammen(karte.fallsErreicht)}</p>}
