@@ -6,7 +6,7 @@ import {dazuFuss, dannFuss, bisHalt, fussZwischen, istStadt, ART_NAME} from './v
 import {planAnkunft} from './meile.js';
 import {gleicherHalt} from './quellen.js';
 import {fortschritt} from './halt.js';
-import {spuren, umstiegBild, stufeVon, weiterStelle, planAnzeige, auswege, stelleLeer, verbindungZeile, alternativeZeilen, sonstZeile, sonstZiel, ankunftZeilen, laufwegText} from './deutung.js';
+import {spuren, umstiegBild, stufeVon, weiterStelle, planAnzeige, auswege, stelleLeer, verbindungZeile, alternativeZeilen, sonstZeile, sonstZiel, ankunftZeilen, laufwegText, zugStoerung} from './deutung.js';
 
 // Der Link zum Halt-Blatt: Zug i, Halt j. Kennt die App den Laufweg nicht, gibt es das Blatt nicht.
 export const ersterHalt = (p, i) => p.halte?.length >= 2 ? {i, j: 0} : null;
@@ -119,14 +119,20 @@ export function strecke(lage, {ursprung, jetzt}) {
 }
 
 // Vor der Beobachtung: der Plan mit den Zeiten aus dem Ticket, ohne Ampel, denn noch weiß niemand, ob es klappt.
-export function streckeGeplant(abschnitte) {
+// probleme: was die Prüfung am Vorabend fand (vorabendGilt). Ausfall und fehlender Halt stehen am Zug, im Wortlaut der
+// Beobachtung; ein gerissener Umstieg und eine frühere Abfahrt stehen nur im Satz über der Strecke.
+export function streckeGeplant(abschnitte, probleme = []) {
 	const gerade = {spur: 0, blass: false};
+	const stoerungVon = (p) => {
+		const fund = probleme.find((x) => x.zug === p.zug && x.planAb === p.planAb && (x.art === 'ausfall' || x.art === 'halt_fehlt'));
+		return fund ? zugStoerung({...p, ausfall: true, haltFehlt: fund.art === 'halt_fehlt'}) : null;
+	};
 	const erster = abschnitte[0], letzter = abschnitte.at(-1);
 	return [
 		{art: 'start', zeit: uhr(erster.planAb), ort: erster.von.name, gleis: erster.gleisAb ?? null, halt: null, ...gerade},
 		...abschnitte.flatMap((p, i) => {
 			const naechster = abschnitte[i + 1];
-			const zug = {art: 'zug', i, p, vergangen: false, hier: null, laufweg: null, ...gerade};
+			const zug = {art: 'zug', i, p, vergangen: false, hier: null, laufweg: null, stoerung: stoerungVon(p), ...gerade};
 			if (!naechster) return [zug];
 			const fuss = fussZwischen(p, naechster), min = minuten(naechster.planAb, p.planAn) - fuss;
 			const bild = {minuten: `${min} min`, wort: 'geplant', zeichen: null, notiz: dazuFuss(fuss).replace(/^, /, '') || null, sprich: `${min} ${min === 1 ? 'Minute' : 'Minuten'}, geplant`};

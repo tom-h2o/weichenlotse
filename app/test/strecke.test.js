@@ -243,6 +243,23 @@ test('Ziel: dieselbe Zeit wie oben, in jedem Zustand', () => {
 	assert.equal(bau('nicht_erreichbar').at(-1).halt, null);
 });
 
+test('Vor der Beobachtung: Was die Prüfung am Vorabend an einem Zug fand, steht an diesem Zug', () => {
+	const {reise} = zustand('vor_beobachtung_problem');
+	const zuege = (probleme) => streckeGeplant(reise.abschnitte, probleme).filter((x) => x.art === 'zug').map((x) => [x.p.zug, x.stoerung]);
+	// Ausfall und fehlender Halt: derselbe Wortlaut wie während der Beobachtung.
+	assert.deepEqual(zuege(reise.zustand.vorabend.probleme), [['ICE 1', null], ['RE 2', 'fällt aus']]);
+	const [ice, re] = reise.abschnitte;
+	assert.deepEqual(zuege([{art: 'halt_fehlt', zug: 'ICE 1', planAb: ice.planAb, text: 'ICE 1 hält laut Bahn nicht in Stuttgart Hbf'}]),
+		[['ICE 1', 'Laut Bahn hält der Zug nicht in Stuttgart Hbf.'], ['RE 2', null]]);
+	// Ein gerissener Umstieg und eine frühere Abfahrt stehen nur im Satz darüber.
+	for (const art of ['umstieg', 'frueher']) assert.deepEqual(zuege([{art, zug: 'RE 2', planAb: re.planAb, text: 'x'}]), [['ICE 1', null], ['RE 2', null]], art);
+	// Derselbe Zugname an einem anderen Tag ist ein anderer Zug. Ohne Probleme: nichts.
+	assert.deepEqual(zuege([{art: 'ausfall', zug: 'RE 2', planAb: z(9999), text: 'RE 2 fällt aus'}]), [['ICE 1', null], ['RE 2', null]]);
+	assert.deepEqual(zuege(undefined), [['ICE 1', null], ['RE 2', null]]);
+	// Das Gleis bleibt gerade: Vor der Beobachtung gibt es keine Weiche.
+	assert.ok(streckeGeplant(reise.abschnitte, reise.zustand.vorabend.probleme).every((zeile) => zeile.spur === 0 && !zeile.weiche));
+});
+
 test('Vor der Beobachtung: Planzeiten, alle Umstiege kompakt', () => {
 	const {reise} = zustand('vor_beobachtung');
 	const zeilen = streckeGeplant(reise.abschnitte);

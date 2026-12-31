@@ -105,9 +105,10 @@ const AbAn = ({wort, plan, ist, quelle, ort, gleis, href = null}) => (
 
 // Ein Zug: Schild, Abweichung, Störung, Laufweg. link: Adresse seiner Halte. zeiten: mit Abfahrt und Ankunft, wo kein
 // Umstieg sie schon nennt. fuss: mit dem Weg vom letzten Halt zum Ziel. etikett(p): fertige Vermerke, etwa an angehängten Zügen.
-export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false}) {
+// gemeldet: was die Prüfung am Vorabend an diesem Zug fand, solange es noch keine Echtzeit gibt.
+export function Zugzeile({p, laufweg, vermerk = null, jetzt, hier = null, link = null, tendenzen = [], etikett = null, zeiten = false, fuss = false, gemeldet = null}) {
 	const haltLink = (j) => link && p.halte?.length >= 2 ? `${link}/${j}` : null;
-	const stoerung = zugStoerung(p), ohneDaten = zugOhneDaten(p);
+	const stoerung = gemeldet ?? zugStoerung(p), ohneDaten = zugOhneDaten(p);
 	return (
 		<div className="zugzeile">
 			<div className="zug-kopf">
@@ -357,7 +358,7 @@ const ZEILEN = {
 			{z.hier != null && <><Gleis spur={z.spur} art="gefahren" /><i className={`hier spur${z.spur}`} /></>}
 			{z.vergangen
 				? z.laufweg ? <Laufweg halte={z.p.halte} titel={zugVorbei(z.p)} jetzt={jetzt} link={link && `${link}/${z.i}`} /> : <p className="leise">{zugVorbei(z.p)}</p>
-				: <Zugzeile p={z.p} laufweg={z.laufweg} vermerk={z.vermerk} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
+				: <Zugzeile p={z.p} laufweg={z.laufweg} vermerk={z.vermerk} gemeldet={z.stoerung} hier={z.hier} jetzt={jetzt} link={link && `${link}/${z.i}`} tendenzen={tendenzen[z.i]} etikett={etikett} />}
 		</li>
 	),
 	umstieg: (props) => {

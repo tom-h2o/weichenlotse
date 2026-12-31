@@ -173,7 +173,7 @@ export default async function Reise({params, searchParams}) {
 					)}
 				</section>
 				{fehler && <p className="hinweis-kasten stoerung">Die Daten ließen sich gerade nicht laden: {fehler}</p>}
-				<Strecke zeilen={streckeGeplant(reise.abschnitte)} titel="Plan" jetzt={jetzt} etikett={etikett} />
+				<Strecke zeilen={streckeGeplant(reise.abschnitte, vorabend)} titel="Plan" jetzt={jetzt} etikett={etikett} />
 				<Einstiege reise={reise} />
 				<nav className="liste" aria-label="Mehr zur Reise">
 					<Link href={`/reise/${id}/ticket`}><span><strong>Ticket ändern</strong><span className="leise">Ticketart und Züge auf dem Ticket</span></span><WeiterSymbol /></Link>
