@@ -104,7 +104,7 @@ Welche Spur ein Zug hat, entscheidet eine reine Funktion in `lib/deutung.js`: Li
 | `--umstieg-leise` | `#c9d6e6` | `#d3e0ef` | Nebentext darauf |
 | `--umstieg-blass` | `#7b93b1` | `#7f9fc2` | nicht genommene Gleise darauf |
 | `--stoerung` | `#b3261e` | `#ff8f86` | Text bei Störung |
-| `--kreuz` | `#ff7a70` | `#ff7a70` | Kreuz und Prellbock auf Blau |
+| `--kreuz` | `#ff7a70` | `#ffa39b` | Kreuz, Prellbock und rote Schrift auf Blau (Nachtrag: im Dunklen heller, damit die Schrift 4,5 erreicht) |
 | Lampen | `#1fd07f` `#ffc400` `#ff4a3d` | gleich | aus: `#33424f`, Gehäuse `#0c1520` |
 
 Gerechnet: Text und Nebentext erreichen überall mindestens 4,5:1, Kreuz, Prellbock, blasse Gleise auf Blau und leuchtende Lampen mindestens 3:1. Das gefahrene Gleis (`--weg`) liegt darunter; das ist gewollt, die Aussage trägt der weiße Punkt. Blaue Flächen und das Logo dürfen sich nachts leicht unterscheiden.
@@ -159,6 +159,9 @@ Links die große Zeit, rechts daneben zwei Zeilen, darunter leise der Rest. Alle
 
 - Zugschild mit dem Namen, daneben Abweichung und Quelle („+9 min Bahn“, „pünktlich Transitous“, „ohne Echtzeit“) nach denselben Regeln wie heute. Etiketten angehängter Züge bleiben.
 - Darunter eine antippbare Zeile, die den Laufweg aufklappt. Im fahrenden Zug: „Nächster Halt Frankfurt, an 20:22“, sonst „3 Zwischenhalte, Richtung Konstanz“ oder „ohne Zwischenhalt, Richtung Konstanz“. Aufgeklappt die Halte wie heute, auch Ein- und Ausstieg, mit Quelle, Gleis, Tendenz und Link zum Halt-Blatt. Nur wenn der Laufweg unbekannt ist, fehlt die Zeile.
+- **Quelle als Schild** (Nachtrag): Die Quelle hinter einer Zeit („Bahn“, „Transitous“, „geschätzt“, „Fahrplan“) steht in einem kleinen Schild mit feinem Rand, in leiser Farbe. So ist sie als Etikett zu erkennen und nicht mit dem Text daneben zu verwechseln. Das Schild ist so schmal gehalten, dass die Zeilen der Alternativen bei 390 px einzeilig bleiben.
+- **Verspätung am Halt** (Nachtrag): Im aufgeklappten Laufweg steht hinter jeder Zeit, die vom Plan abweicht, die Abweichung dieses Halts, klein: „+12 min“ in Rot, früher („−3 min“) ohne Rot. Pünktliche Halte bleiben ohne Zusatz, entfallende auch. Gerechnet wird je Halt gegen seinen eigenen Plan, wie auf der Uhr abgelesen.
+- Bei sehr großer Schrift (Strecke höchstens 7rem breit) dürfen Schild und Zeitenpaar umbrechen, das Paar nur zwischen den beiden Zeiten.
 - Vor dem ersten Zug steht „ab 16:35 Hamburg, Gleis 7“, am Ende „00:29 Konstanz“ mit Gleisschild im Umriss. Beide öffnen das Halt-Blatt.
 - Fällt der Zug aus oder hält er nicht: der heutige Text in `--stoerung`.
 - Angekommene Züge schrumpfen auf eine leise Zeile: „ICE 73, an Karlsruhe 21:32, +9 min“. Sie bleibt aufklappbar.

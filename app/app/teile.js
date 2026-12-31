@@ -25,7 +25,13 @@ export function Zeit({plan, ist}) {
 	);
 }
 
-// Woher eine Zeit stammt, klein hinter der Zeit.
+// Abweichung an einem Halt, klein hinter seiner Zeit: Verspätung rot. Pünktlich: nichts, dann steht die Zeit allein.
+export function AmHalt({min}) {
+	if (!min) return null;
+	return <span className={`am-halt${min > 0 ? ' spaet' : ''}`}>{min > 0 ? '+' : '−'}{Math.abs(min)} min</span>;
+}
+
+// Woher eine Zeit stammt: ein kleines Schild hinter der Zeit.
 export function Quelle({q}) {
 	return QUELLEN[q] ? <span className={`quelle ${q}`}>{QUELLEN[q]}</span> : null;
 }

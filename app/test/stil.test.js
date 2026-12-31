@@ -62,6 +62,8 @@ const HELL = {
 const DUNKEL = {...HELL,
 	grund: '#0b0e0d', leiste: '#121615', text: '#eceee9', leise: '#a3aca5', linie: '#28302d', gleis: '#8a958f', weg: '#4a534f',
 	umstieg: '#1f4a7c', 'umstieg-leise': '#d3e0ef', 'umstieg-blass': '#7f9fc2', stoerung: '#ff8f86',
+	// Heller als im Hellen: Auf dem dunklen Blau ist das Kreuz-Rot auch Schrift.
+	kreuz: '#ffa39b',
 };
 // Die Variablen aus allen :root-Regeln, hell, und mit denen aus „prefers-color-scheme: dark“ überschrieben, dunkel.
 const DUNKEL_BLOCK = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/g;
@@ -84,8 +86,9 @@ test('Kontrast: Schrift mindestens 4,5, Zeichen und Lampen mindestens 3', () => 
 		const pruefen = (vorn, hinten, mindestens) => { const k = kontrast(farbe(vorn), farbe(hinten)); assert.ok(k >= mindestens, `${art}: ${vorn} auf ${hinten} hat ${k.toFixed(2)}`); };
 		for (const v of ['text', 'leise', 'stoerung']) for (const h of ['grund', 'leiste']) pruefen(v, h, 4.5);
 		pruefen('grund', 'text', 4.5);
-		for (const v of ['#ffffff', 'umstieg-leise']) pruefen(v, 'umstieg', 4.5);
-		for (const v of ['kreuz', 'umstieg-blass']) pruefen(v, 'umstieg', 3);
+		// Das Kreuz-Rot ist auf Blau auch Schrift: die Verspätung am Halt, der Halt, der entfällt.
+		for (const v of ['#ffffff', 'umstieg-leise', 'kreuz']) pruefen(v, 'umstieg', 4.5);
+		pruefen('umstieg-blass', 'umstieg', 3);
 		for (const v of ['lampe-gruen', 'lampe-gelb', 'lampe-rot']) pruefen(v, 'gehaeuse', 3);
 	}
 });
@@ -236,4 +239,26 @@ test('Bahnhofspunkt: auf der Spur des Gleises, in der Zeile des Namens, in jedem
 	// „Umsteigen in“ bleibt die leise Zeile darüber, der Name bleibt groß.
 	assert.match(regel('.umstieg-kopf h2 > span:first-child'), /color:\s*var\(--leise\)/);
 	assert.equal(regel('.umstieg-kopf h2 span'), '');
+});
+
+test('Quelle: ein kleines Schild hinter der Zeit', () => {
+	const r = regel('.quelle');
+	assert.match(r, /border:\s*1px solid/);
+	assert.match(r, /border-radius:\s*4px/);
+	assert.match(r, /white-space:\s*nowrap/);
+	// Leise bleibt es: Die Zeit ist die Nachricht, das Schild sagt nur, woher sie kommt.
+	assert.match(r, /color:\s*var\(--leise\)/);
+	// Bei sehr großer Schrift dürfen Schild und Zeitenpaar umbrechen: Sonst ragt der aufgeklappte Laufweg über den Rand.
+	// Das Paar bricht zwischen den beiden Zeiten, nie in einer Zeit.
+	assert.match(css, /@container \(max-width: 7rem\) \{\s*\.quelle \{ white-space: normal; overflow-wrap: anywhere; \}\s*\.zeit-paar \{ white-space: normal; \}\s*\.planzeit \{ display: inline-block; \}\s*\}/);
+});
+
+test('Verspätung am Halt: klein und rot hinter der Zeit, im Laufweg', () => {
+	const strecke = readFileSync(new URL('../app/strecke.js', import.meta.url), 'utf8');
+	const teile = readFileSync(new URL('../app/teile.js', import.meta.url), 'utf8');
+	assert.match(strecke, /<Zeit plan=\{h\.plan\} ist=\{h\.zeit\} \/><AmHalt min=\{verspaetungAmHalt\(h\)\} \/>/);
+	assert.match(teile, /export function AmHalt\(\{min\}\)/);
+	assert.match(regel('.am-halt'), /font-size:\s*\.\d+em/);
+	assert.match(regel('.am-halt'), /white-space:\s*nowrap/);
+	assert.match(regel('.am-halt.spaet'), /color:\s*var\(--stoerung\)/);
 });

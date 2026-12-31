@@ -813,6 +813,10 @@ export const QUELLEN_LEGENDE = 'Zeichen an den Zeiten: „Bahn“ ist die Progno
 // Jeder Zwischenhalt trägt sein eigenes Zeichen, auch wenn es mit dem des Zugs übereinstimmt. Alte Halte ohne Quelle: null.
 export const quelleAmHalt = (halt) => halt.quelle ?? null;
 
+// Die Verspätung an einem Halt in Minuten, gegen seinen eigenen Plan, wie auf der Uhr abgelesen. Negativ: früher.
+// null: pünktlich, Zeit unbekannt, oder der Halt entfällt.
+export const verspaetungAmHalt = (halt) => halt.ausfall ? null : minuten(halt.zeit, halt.plan) || null;
+
 export const zwischenhalteText = (anzahl, richtung) =>
 	`${anzahl} ${anzahl === 1 ? 'Zwischenhalt' : 'Zwischenhalte'}${richtung ? `, Richtung ${richtung}` : ''}`;
 

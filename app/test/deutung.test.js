@@ -5,7 +5,7 @@ import {uhr, ortszeit} from '../lib/zeit.js';
 import {
 	stufeVon, kopf, ankunftsKarte, zugbindungZeilen, ticketAnsicht, ZUGBINDUNG_NAH_MIN, ticketZustand, empfehlung, SCHNELLER_EMPFEHLEN_MIN,
 	ohneBeantworteteFrage, anzeigeWechsel, suchpauseText, handlung, planAnzeige, alternativenLeer, alternativeZeilen, frageAnsicht, antwortZeile,
-	GESPERRT_TITEL, nachErlaubnis, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, zwischenhalteText, HALT_FEHLT_TITEL,
+	GESPERRT_TITEL, nachErlaubnis, standZeile, STAND_ALT_MIN, QUELLEN, QUELLEN_LEGENDE, quelleAmHalt, verspaetungAmHalt, zwischenhalteText, HALT_FEHLT_TITEL,
 	HALT_FEHLT_TEXT, ZUG_FEHLT_TEXT, zugFehltZeile, WOANDERS_KNOPF, woandersTexte, woandersKeinZug, woandersFehler, woandersGeaendert, woandersWahlZeile,
 	woandersVerlauf, woandersSeite, woandersVerbindungZeilen, gebuchtAnsicht, andereOptionen, wechselZeilen, anzeigeTitel, spuren, umstiegBild,
 	weiterStelle, ankunftZeilen, laufwegText, zugStoerung, zugOhneDaten, zusammen, zugVorbei, sonstZeile, sonstZiel, stelleLeer, auswege, verbindungZeile,
@@ -895,6 +895,20 @@ test('quelleAmHalt: an jedem Halt', () => {
 	assert.equal(quelleAmHalt({quelle: 'db'}, {quelle: 'transitous'}), 'db');
 	// Alte Lagen ohne Quelle am Halt: kein Zeichen.
 	assert.equal(quelleAmHalt({}, {quelle: 'db'}), null);
+});
+
+test('verspaetungAmHalt: Minuten gegen den Plan, an jedem Halt für sich', () => {
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: z(72)}), 12);
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: z(57)}), -3);
+	// Pünktlich: nichts. Dann steht die Zeit allein, wie bisher.
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: z(60)}), null);
+	// Wie auf der Uhr abgelesen: Sekunden zählen nicht, sonst stünde „+1 min“ hinter zwei gleichen Uhrzeiten.
+	const mitSekunden = new Date(new Date(z(60)).getTime() + 40_000).toISOString();
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: mitSekunden}), null);
+	// Ohne Zeit oder ohne Plan, und am Halt, der entfällt: nichts.
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: null}), null);
+	assert.equal(verspaetungAmHalt({zeit: z(60)}), null);
+	assert.equal(verspaetungAmHalt({plan: z(60), zeit: z(72), ausfall: true}), null);
 });
 
 test('zwischenhalteText: Einzahl und Mehrzahl, mit und ohne Richtung', () => {

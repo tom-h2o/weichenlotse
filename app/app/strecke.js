@@ -2,8 +2,8 @@
 // und lib/deutung.js. Die Bausteine kennen weder Datenbank noch Sitzung, damit sie auch anderswo gehen.
 import Link from 'next/link';
 import {artText} from '../lib/verkehr.js';
-import {quelleAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
-import {Abweichung, Zeit, Quelle} from './teile.js';
+import {quelleAmHalt, verspaetungAmHalt, zwischenhalteText, zugStoerung, zugOhneDaten, zugVorbei, vorhersageBild, zusammen} from '../lib/deutung.js';
+import {Abweichung, AmHalt, Zeit, Quelle} from './teile.js';
 import {PfeilSymbol, UmstiegSymbol, WeiterSymbol} from './rahmen.js';
 import {Signal} from './signal.js';
 import Aufklapper from './aufklapper.js';
@@ -83,7 +83,7 @@ export function Laufweg({halte, titel, richtung, jetzt, link = null, tendenzen =
 					const zeile = (
 						<>
 							<span>{h.name}{h.ausfall ? ' (Halt entfällt)' : ''}{h.gleis ? <span className="leise"> · Gl. {h.gleis}</span> : null}
-								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} />{!vorbei && <Pfeil r={tendenzen[i]} />}<Quelle q={quelleAmHalt(h)} /></span></span>
+								<span className="uhr"><Zeit plan={h.plan} ist={h.zeit} /><AmHalt min={verspaetungAmHalt(h)} />{!vorbei && <Pfeil r={tendenzen[i]} />}<Quelle q={quelleAmHalt(h)} /></span></span>
 						</>
 					);
 					return (
