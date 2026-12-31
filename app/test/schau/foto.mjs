@@ -3,6 +3,7 @@
 // --nur: Namen aus zustaende.js, gefahrene.js und unten, oder die Gruppen zustaende, gefahren, start, szenen, seiten.
 // --schirm: nur, was ohne Scrollen zu sehen ist; --fein: doppelte Auflösung, für Bilder, die jemand ansieht;
 // --offen: Alles, was sich aufklappen lässt, ist aufgeklappt.
+// Bei 390 px Breite ohne --schrift misst es dazu den ersten Bildschirm der Zustände, in denen der Plan reißt.
 import {createRequire} from 'node:module';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
@@ -43,6 +44,10 @@ const unbekannt = gewollt.filter((n) => !ALLE[n]);
 if (unbekannt.length) { console.error(`Unbekannt: ${unbekannt.join(', ')}`); process.exit(2); }
 const [startseiten, auftraege] = [true, false].map((s) => gewollt.filter((n) => (n in START) === s).map((n) => [n, ALLE[n]]));
 const breite = Number(w.breite ?? 390);
+// Was auf dem iPhone (390 × 844) ohne Scrollen zu sehen sein muss, wenn der Plan reißt: am Umstieg Gleise und Minuten
+// (sie stehen in einer Reihe); schlägt die App schon vorher einen anderen Weg vor, die Überschrift des Blocks.
+const STAND = {sel: '.umstieg-stand', was: 'Gleise und Minuten des Umstiegs'}, BLOCK = {sel: 'h2', was: 'die Überschrift des Umstiegs'};
+const ERSTER_SCHIRM = {verpasst: STAND, nicht_erreichbar: STAND, gewaehlt_gerissen: STAND, vorher: BLOCK, nach_verpassen_frei: BLOCK};
 
 const browser = await chromium.launch();
 const kontext = await browser.newContext({viewport: {width: breite, height: 844}, deviceScaleFactor: w.fein ? 2 : 1, isMobile: true, hasTouch: true,
@@ -59,6 +64,16 @@ async function aufnehmen([name, pfad]) {
 	// Der Ladebildschirm steht, bis die Seite fertig gerechnet ist.
 	await seite.waitForFunction(() => !document.querySelector('.laden'), null, {timeout: 20000});
 	await seite.evaluate(() => document.fonts.ready);
+	// Der erste Bildschirm, bevor die Seite für das Bild gestreckt wird: Reißt der Plan, steht der Umstieg über der Leiste.
+	const soll = breite === 390 && !w.schrift ? ERSTER_SCHIRM[name] : null;
+	if (soll) {
+		const m = await seite.evaluate((sel) => {
+			const e = document.querySelector(`.strecke li.blau ${sel}`), leiste = document.querySelector('.leiste');
+			return e && leiste ? {unten: Math.round(e.getBoundingClientRect().bottom), leiste: Math.round(leiste.getBoundingClientRect().top)} : null;
+		}, soll.sel);
+		if (!m) fehler.push(`${name}: erster Bildschirm: ${soll.was} fehlt auf der Seite`);
+		else if (m.unten > m.leiste) fehler.push(`${name}: erster Bildschirm: ${soll.was} endet bei ${m.unten} px, Leiste bei ${m.leiste} px`);
+	}
 	await seite.addStyleTag({content: `nextjs-portal{display:none!important}${w.schrift ? `html{font-size:${w.schrift}px!important}` : ''}
 		${w.schirm ? '' : 'html,body{height:auto!important;overflow:visible!important}body{position:relative}.leiste{position:absolute!important}.schale{position:static!important;height:auto!important;overflow:visible!important}'}`});
 	for (let i = 1; i < szene; i++) await seite.locator('.sg-zone.rechts').dispatchEvent('click');
