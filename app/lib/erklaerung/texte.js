@@ -31,7 +31,7 @@ export const ERKLAERUNG_TEXTE = {
 	},
 	abschluss: {
 		kurzbefehl: {text: 'Kurzbefehl einrichten', href: '/kurzbefehl'},
-		reisen: {text: 'Zu den Reisen', href: '/'},
+		reisen: {text: 'Zu den Reisen', href: '/reisen'},
 		nochmal: {text: 'Nochmal ansehen'},
 	},
 	steuerung: {

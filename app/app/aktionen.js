@@ -38,7 +38,7 @@ export const anlegenAktion = mitZugang(async (formular) => {
 export const ticketAktion = mitZugang(async (id, formular) => {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const aufTicket = formular.getAll('zug').map(Number);
 	const art = formular.get('art');
 	// Kam währenddessen ein Fernzug dazu (angehängt), zeigt die Seite, warum es nicht geht.
@@ -61,7 +61,7 @@ const neuRechnen = async (id) => runde(await reiseLaden(id)).catch(() => null);
 export const handschalterAktion = mitZugang(async (id, an) => {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	await handschalterSetzen(id, an);
 	await vermerken(id, 'handschalter', {an});
 	await neuRechnen(id);
@@ -214,7 +214,7 @@ async function liveIm(start, reise, fn) {
 async function korrekturReise(id) {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	if (reise.status !== 'bereit' || fuerDichBeendet(reise)) redirect(`/reise/${id}`);
 	return person;
 }
@@ -367,7 +367,7 @@ export const antwortAendernAktion = mitZugang(async (id, schluessel) => {
 export const loeschenAktion = mitZugang(async (id) => {
 	const person = await verlangtAktion();
 	await reiseLoeschen(id, person);
-	redirect('/');
+	redirect('/reisen');
 });
 
 // Zeigt den neuen Code für den Kurzbefehl genau einmal an.
@@ -484,7 +484,7 @@ async function umbauen(id, reise, r, art, mehr) {
 export const anhaengenAktion = mitZugang(async (id, seite, formular) => {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	let abschnitte = null, weg = false;
 	try {
 		const roh = JSON.parse(String(formular.get('verbindung') || ''));
@@ -514,7 +514,7 @@ export const anhaengenAktion = mitZugang(async (id, seite, formular) => {
 export const entfernenAktion = mitZugang(async (id, seite) => {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const d = darf(reise);
 	const r = (seite === 'davor' ? d.entfernenDavor : d.entfernenDanach) ? entfernen(reise, seite) : null;
 	if (!r) redirect(reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`);
@@ -525,7 +525,7 @@ export const entfernenAktion = mitZugang(async (id, seite) => {
 export const ohneLetzteMeileAktion = mitZugang(async (id) => {
 	const person = await verlangtAktion();
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const r = reise.status === 'bereit' && !fuerDichBeendet(reise) ? ohneLetzteMeile(reise) : null;
 	if (!r) redirect(`/reise/${id}`);
 	await umbauen(id, reise, r, 'letzte-meile-weg', {bahnhof: r.spalten.ziel});

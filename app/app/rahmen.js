@@ -31,15 +31,15 @@ export function Kopf({titel, zurueck, gross = false, stand = null, children}) {
 }
 
 // Liegt unten: Reisen und Einstellungen links, „Neue Reise“ rechts.
-// gefuellt: nur auf der Startseite. Überall sonst steht die wichtigste Aktion im Inhalt, dann reicht ein „+“ im Umriss.
-// ohneNeu: Auf der leeren Startseite steht „Erste Reise anlegen“ schon groß im Inhalt, derselbe Knopf zweimal wäre einer zu viel.
+// gefuellt: nur in der Übersicht. Überall sonst steht die wichtigste Aktion im Inhalt, dann reicht ein „+“ im Umriss.
+// ohneNeu: In der leeren Übersicht steht „Erste Reise anlegen“ schon groß im Inhalt, derselbe Knopf zweimal wäre einer zu viel.
 export function Leiste({aktiv, gefuellt = false, ohneNeu = false}) {
 	const tab = (name, href, text) => <Link href={href} className="tab" aria-current={aktiv === name ? 'page' : undefined}>{text}<Wartet /></Link>;
 	const neu = aktiv === 'neu' ? 'page' : undefined;
 	return (
 		<nav className="leiste" aria-label="Hauptnavigation">
 			<div>
-				{tab('reisen', '/', 'Reisen')}
+				{tab('reisen', '/reisen', 'Reisen')}
 				{tab('einstellungen', '/zugang', 'Einstellungen')}
 				{ohneNeu ? null : gefuellt
 					? <Link href="/neu" className="knopf plus gefuellt" aria-current={neu}>Neue Reise<Wartet /></Link>

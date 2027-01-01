@@ -50,7 +50,7 @@ try {
 	const angekommen = () => seite.waitForFunction(() => !sessionStorage.getItem('pforte-auth:redirected'));
 	const text = seite.locator('textarea[name=text]');
 
-	const PFADE = ['/', '/neu', '/zugang', '/admin', '/status', '/kurzbefehl', '/so-gehts', '/reise/abc', '/reise/abc/ticket', '/reise/abc/anhaengen', '/reise/abc/woanders', '/reise/abc/rueckblick', '/reise/abc/halt/0/0', '/api/halte?q=Ha', '/api/stand', '/gibt-es-nicht'];
+	const PFADE = ['/', '/reisen', '/neu', '/zugang', '/admin', '/status', '/kurzbefehl', '/so-gehts', '/reise/abc', '/reise/abc/ticket', '/reise/abc/anhaengen', '/reise/abc/woanders', '/reise/abc/rueckblick', '/reise/abc/halt/0/0', '/api/halte?q=Ha', '/api/stand', '/gibt-es-nicht'];
 	const GEHEIM = /Neue Reise|Einstellungen|Angemeldet als|Verwaltung|suchenHeute/;
 	const holen = (pfad, kopf = {}) => fetch(APP + pfad, {headers: kopf, redirect: 'manual'});
 	await pruefe('Server gibt ohne Zugang nichts heraus, auch nicht als RSC oder mit next-action', async () => {

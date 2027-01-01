@@ -34,7 +34,7 @@ const gefahren = GEFAHRENE.map((g) => g.name);
 const pfade = (namen, rest) => Object.fromEntries(namen.map((n) => [n, reise(n, rest)]));
 const GRUPPEN = {
 	zustaende: pfade(Object.keys(ids).filter((n) => !gefahren.includes(n) && n !== 'entwurf')), gefahren: pfade(gefahren, '/rueckblick'), seiten: SEITEN,
-	start: Object.fromEntries(Object.keys(START).map((n) => [n, '/'])),
+	start: Object.fromEntries(Object.keys(START).map((n) => [n, '/reisen'])),
 	// Das Endbild jeder Szene von „So funktioniert’s“, wie bei „Bewegung reduzieren“.
 	szenen: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`szene${n}`, '/so-gehts'])),
 };

@@ -1,19 +1,19 @@
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
-import {nutzer} from '../lib/zugang.js';
-import {reisenVon, letzteLagen, ersteErklaerung} from '../lib/speicher.js';
-import {startseite, zuLaden} from '../lib/start.js';
-import {Logo, LogoGleis} from './logo.js';
-import {Reiseflaeche, Reisezeile} from './start.js';
-import Auffrischen from './auffrischen.js';
-import Ziehen from './ziehen.js';
-import {NameMerken} from './namemerken.js';
-import {Kopf, Leiste, PlusSymbol} from './rahmen.js';
+import {verlangt} from '../../lib/zugang.js';
+import {reisenVon, letzteLagen, ersteErklaerung} from '../../lib/speicher.js';
+import {startseite, zuLaden} from '../../lib/start.js';
+import {Logo, LogoGleis} from '../logo.js';
+import {Reiseflaeche, Reisezeile} from '../start.js';
+import Auffrischen from '../auffrischen.js';
+import Ziehen from '../ziehen.js';
+import {Kopf, Leiste, PlusSymbol} from '../rahmen.js';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Start() {
-	const {id: person, name} = await nutzer();
+// Die Übersicht. Beim Öffnen der App kommt man nur hierher, wenn keine Reise läuft oder nicht klar ist, welche (route.js).
+export default async function Uebersicht() {
+	const person = await verlangt();
 	const reisen = await reisenVon(person);
 	// Wer neu ist, sieht einmal „So funktioniert’s“. Schließen führt in die Einstellungen, wo Push eingerichtet wird.
 	if (!reisen.length && await ersteErklaerung(person).catch(() => false)) redirect(`/so-gehts?zurueck=${encodeURIComponent('/zugang')}`);
@@ -23,7 +23,6 @@ export default async function Start() {
 	return (
 		<>
 			<Ziehen />
-			<NameMerken name={name} />
 			<Kopf titel={<><Logo />Weichenlotse</>} gross />
 			{!reisen.length && (
 				<div className="start-leer">

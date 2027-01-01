@@ -7,7 +7,7 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 1. **Reise anlegen:** Den im DB Navigator geteilten Verbindungstext einfügen (`/neu`) oder per Kurzbefehl an `/api/reise` schicken. Ein fester Parser liest ihn.
 2. **Ticket zuordnen:** Welche Züge auf dem Ticket stehen, Sparpreis, Flexpreis oder „Nur Nahverkehr“ (dann gilt es für alle Züge, und die App sucht nur Regionalzüge und S-Bahnen).
 3. **Beobachten:** Ab zwei Stunden vor Abfahrt rechnet die App alle 5 Minuten eine Runde, auch wenn sie nicht geöffnet ist. Am Vorabend ab 19 Uhr prüft sie die Reise einmal und meldet sich nur bei einem Problem.
-4. **Startseite:** laufende Reisen mit Ankunft, waagerechtem Gleis und dem Umstieg, auf den es ankommt; darunter geplante und gefahrene.
+4. **Öffnen und Übersicht:** Beim Öffnen (`/`) springt die App in die laufende Reise, bei mehreren in die zuletzt geöffnete, sonst in die Übersicht (`/reisen`). Dort stehen laufende Reisen mit Ankunft und dem nächsten Umstieg oder dem, was zu tun ist, darunter geplante und gefahrene. Links in der App führen immer nach `/reisen`, nie nach `/`.
 5. **Reiseseite:** ein Satz, was zu tun ist, die erwartete Ankunft und die Strecke von oben nach unten. Umstiege sind blaue Blöcke mit Minuten, Wort und Ampel. Reißt der Plan, zweigt dort eine Weiche zu den Auswegen ab, mit „Die nehme ich“. Darüber oder darunter die Zugbindung als Zeile mit Handschalter, darunter weitere Alternativen ab den kommenden Halten.
 6. **Rückblick:** dieselbe Strecke, wie sie gefahren wurde. Weichen stehen dort, wo man die gebuchte Fahrt verlassen hat. Aufklappen lassen sich Entschädigung, die gebuchte Fahrt, die Verspätungskurve und was die App wann angezeigt hat.
 
@@ -20,7 +20,8 @@ Next.js-Projekt, auf Vercel als Projekt `weichenlotse` bereitgestellt (Region Fr
 - `lib/vorabend.js`: die Prüfung am Vorabend.
 - `lib/ticket.js`: was das Ticket angeht: Ticketarten, gebuchte Fernzüge, ab wann die Zugbindung fällt.
 - `lib/deutung.js`: aus der Lage werden die Wörter und Zahlen, die Seite und Push zeigen. Keine Seite deutet selbst.
-- `lib/strecke.js`, `lib/start.js`, `lib/gefahren.js`: Gleis, Umstiege und Weichen als Daten, für Reiseseite, Startseite und Rückblick. `app/strecke.js`, `app/start.js`, `app/ansage.js` und `app/signal.js` zeichnen sie.
+- `lib/start.js`, `app/route.js`, `app/reisen/`: wohin das Öffnen führt, und die Übersicht. Die zuletzt geöffnete Reise merkt sich das Gerät (`app/reisemerken.js`).
+- `lib/strecke.js`, `lib/gefahren.js`: Gleis, Umstiege und Weichen als Daten, für Reiseseite und Rückblick. `app/strecke.js`, `app/ansage.js` und `app/signal.js` zeichnen sie.
 - `lib/erklaerung/`, `app/so-gehts/`: „So funktioniert’s“, eine erfundene Reise in sechs Szenen aus denselben Bausteinen.
 - `lib/gebucht.js`, `lib/kurve.js`, `lib/entschaedigung.js`, `lib/vermerke.js`: der Rückblick.
 - `lib/anhaengen.js`, `lib/meile.js`: Züge vorn oder hinten anhängen, am Ende auch Bus, Straßenbahn und U-Bahn.

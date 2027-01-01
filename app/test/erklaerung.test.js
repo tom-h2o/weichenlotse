@@ -197,7 +197,7 @@ test('Untertitel und Texte wörtlich', () => {
 	assert.equal(t.seite, 'So funktioniert’s');
 	assert.deepEqual(t.abschluss, {
 		kurzbefehl: {text: 'Kurzbefehl einrichten', href: '/kurzbefehl'},
-		reisen: {text: 'Zu den Reisen', href: '/'},
+		reisen: {text: 'Zu den Reisen', href: '/reisen'},
 		nochmal: {text: 'Nochmal ansehen'},
 	});
 	assert.equal(t.steuerung.schliessen, 'Schließen');

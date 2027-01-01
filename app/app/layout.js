@@ -1,6 +1,7 @@
 import {Suspense} from 'react';
 import './stil.css';
 import {Laden} from './laden.js';
+import {NameMerken} from './namemerken.js';
 import {bekannterName} from '../lib/zugang.js';
 import Rollen from './rollen.js';
 import {FrischHalten} from './aktion.js';
@@ -15,6 +16,7 @@ export const metadata = {
 export const viewport = {width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: [{media: '(prefers-color-scheme: dark)', color: '#0b0e0d'}, {color: '#eceeea'}]};
 
 export default async function Layout({children}) {
+	const name = await bekannterName();
 	return (
 		<html lang="de">
 			<body>
@@ -23,8 +25,9 @@ export default async function Layout({children}) {
 				<div className="schale" id="schale">
 					<Rollen />
 					<FrischHalten />
+					{name && <NameMerken name={name} />}
 					{/* Nur beim ersten Laden sichtbar. Spätere Wechsel laufen als Übergang: Die alte Ansicht bleibt stehen. */}
-					<Suspense fallback={<main><Laden name={await bekannterName()} /></main>}>
+					<Suspense fallback={<main><Laden name={name} /></main>}>
 						<main>{children}</main>
 						<footer>
 							<p>Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>. Prognose je Bahnhof: Deutsche Bahn (OpenBoards). Alle Angaben ohne Gewähr.</p>

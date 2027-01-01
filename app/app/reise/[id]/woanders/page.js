@@ -14,7 +14,7 @@ export const maxDuration = 60;
 export default async function Woanders({params, searchParams}) {
 	const {id} = await params;
 	const {reise} = await woandersDaten(id);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	if (reise.status !== 'bereit') redirect(`/reise/${id}`);
 
 	return (
