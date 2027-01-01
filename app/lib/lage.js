@@ -293,6 +293,14 @@ function ticketErlaubt(opt, {ticket, ticketstand, zielHalt, hinterTicketziel, vo
 // Einstieg bzw. Ausstieg. Eine Prognose der Bahn hat Vorrang vor Transitous: Nach ihr richten sich der
 // DB Navigator und die Zugbindung. Steht auf der Tafel nur der Fahrplan, bleibt Transitous.
 // zwischen: {Index des Abschnitts: [{index: Halt im Zuglauf, eintrag}]} – Ankunft an den kommenden Halten des laufenden Zugs.
+// Das Gleis laut Tafel der Bahn gilt vor dem von Transitous: Dessen Echtzeit-Gleis kann dem Fahrplan und der Bahn
+// widersprechen (RE8 19078, Stuttgart Hbf, 1.1.2027: Transitous 10, Tafel der Bahn und DB Navigator 3). Kennt die Bahn nur ihr
+// Plangleis, gilt das. Sagt die Tafel nichts zum Gleis, bleibt der Halt, wie er ist.
+function mitGleis(h, eintrag) {
+	const gleis = eintrag && !eintrag.ausfall && !eintrag.fehlt ? eintrag.gleis ?? eintrag.gleisPlan : null;
+	return gleis && gleis !== h.gleis ? {...h, gleis} : h;
+}
+
 export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte = {}, zwischen = {}} = {}) {
 	return laeufe.map((lauf, i) => {
 		const ab = abfahrten[i], an = ankuenfte[i], zw = [].concat(zwischen[i] ?? []);
@@ -308,17 +316,19 @@ export function bahnEinarbeiten(abschnitte, laeufe, {abfahrten = {}, ankuenfte =
 			if (j === iAn && an?.ausfall) return {...h, ausfall: true, ...(h.ausfall || faehrt ? {} : {unklar: true})};
 			// Auf anderen Tafeln der Bahn steht der Zug, auf der des Ausstiegs auch nach Nachfragen nicht.
 			if (j === iAn && an?.fehlt) return {...h, ausfall: true, fehlt: true};
-			if (j === iAb && prognose(ab)) return {...h, ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
-			if (j === iAn && prognose(an)) return {...h, an: an.zeit, echtzeit: true, quelle: 'bahn'};
+			if (j === iAb && prognose(ab)) return {...mitGleis(h, ab), ab: ab.zeit, echtzeit: true, quelle: 'bahn'};
+			if (j === iAn && prognose(an)) return {...mitGleis(h, an), an: an.zeit, echtzeit: true, quelle: 'bahn'};
 			const z = zw.find((x) => x.index === j);
 			if (z && j > iAb && j < iAn) {
 				if (z.eintrag.ausfall || z.eintrag.fehlt) return {...h, ausfall: true};
 				if (prognose(z.eintrag) && h.planAn) {
 					const d = ms(z.eintrag.zeit) - ms(h.planAn);
-					return {...h, an: z.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
+					return {...mitGleis(h, z.eintrag), an: z.eintrag.zeit, ab: h.planAb ? new Date(ms(h.planAb) + d).toISOString() : h.ab, echtzeit: true, quelle: 'bahn'};
 				}
+				return mitGleis(h, z.eintrag);
 			}
-			return h;
+			// Ohne Prognose der Zeit sagt die Tafel trotzdem, an welchem Gleis.
+			return mitGleis(h, j === iAb ? ab : j === iAn ? an : null);
 		});
 		return {...lauf, halte: zwischenSchaetzen(halte, iAb, iAn, hatEchtzeit)};
 	});
@@ -419,17 +429,23 @@ export function tafelAufVerbindungen(verbindungen, eintraege) {
 		const nummern = zugnummern(a.zugLang ?? a.zug);
 		const e = eintraege.find((x) => nummern.includes(x.nummer) && x.plan && Math.abs(ms(x.plan) - ms(a.planAb)) < 60000);
 		if (!e) return v;
+		// Das Gleis der Abfahrt sagt die Tafel auch, wenn sie zur Zeit nur den Fahrplan kennt.
+		const abGleis = (halte) => halte?.length ? [mitGleis(halte[0], e), ...halte.slice(1)] : halte;
 		let neu = a;
 		if (e.ausfall) neu = {...a, ausfall: true};
-		else if (e.zeit && e.zeitArt !== 'SCHEDULE') {
+		else if (!(e.zeit && e.zeitArt !== 'SCHEDULE')) {
+			const halte = abGleis(a.halte);
+			if (halte?.[0] === a.halte?.[0]) return v;
+			neu = {...a, halte};
+		} else {
 			const d = ms(e.zeit) - ms(a.planAb);
 			// Ohne Echtzeit bei Transitous gilt die Verspätung der Bahn für den ganzen Laufweg, geschätzt.
 			const schieben = (t) => t ? new Date(ms(t) + d).toISOString() : t;
-			const halte = a.halte?.map((h, j) => j === 0 ? {...h, ab: e.zeit, quelle: 'bahn'}
+			const halte = abGleis(a.halte)?.map((h, j) => j === 0 ? {...h, ab: e.zeit, quelle: 'bahn'}
 				: a.echtzeit ? h : {...h, an: schieben(h.planAn), ab: schieben(h.planAb), geschaetzt: true});
 			neu = {...a, ab: e.zeit, quelleAb: 'bahn', an: a.echtzeit ? a.an : schieben(a.planAn),
 				...(a.echtzeit ? {} : {quelleAn: 'geschaetzt'}), ...(halte ? {halte} : {})};
-		} else return v;
+		}
 		return {...v, abschnitte: [neu, ...v.abschnitte.slice(1)]};
 	});
 }

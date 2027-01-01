@@ -354,6 +354,41 @@ test('DB meldet Halt entfällt am Einstieg des Anschlusses: Umstieg unwahrschein
 	assert.ok(!l.alternativen.some((o) => o.abschnitte[0].zug === 'RE 2'), 'der ausfallende Zug ist keine Alternative');
 });
 
+// RE8 19078, Stuttgart Hbf, 1.1.2027: Transitous meldete „Fahrplan Gleis 3, Echtzeit Gleis 10“, die Tafel der Bahn
+// in jeder Runde Gleis 3 (wie der DB Navigator). Die Tafel wurde gefragt, ihr Gleis aber nicht übernommen.
+test('Gleis: Was die Tafel der Bahn sagt, gilt vor dem Gleis von Transitous, auch ohne Prognose der Zeit', () => {
+	const r = reise();
+	const l = laeufe(0).map((lauf) => lauf && {...lauf, halte: lauf.halte.map((h) => ({...h, gleis: '10'}))});
+	const tafel = (mehr) => ({plan: r.abschnitte[1].planAb, zeit: r.abschnitte[1].planAb, zeitArt: 'SCHEDULE', ausfall: false, ...mehr});
+	const gleise = (tafeln) => bahnEinarbeiten(r.abschnitte, l, tafeln)[1].halte.map((h) => h.gleis);
+	// Abfahrt am Einstieg, Ankunft am Ausstieg.
+	assert.deepEqual(gleise({abfahrten: {1: tafel({gleis: '3', gleisPlan: '3'})}}), ['3', '10']);
+	assert.deepEqual(gleise({ankuenfte: {1: tafel({gleis: '5', gleisPlan: '4'})}}), ['10', '5']);
+	// Kennt die Bahn nur ihr Plangleis, gilt das.
+	assert.deepEqual(gleise({abfahrten: {1: tafel({gleis: null, gleisPlan: '3'})}}), ['3', '10']);
+	// Sagt die Tafel nichts zum Gleis, bleibt das von Transitous.
+	assert.deepEqual(gleise({abfahrten: {1: tafel({gleis: null, gleisPlan: null})}}), ['10', '10']);
+	// Mit Prognose: Zeit und Gleis von der Bahn.
+	const [, mit] = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: tafel({gleis: '3', zeit: z(100), zeitArt: 'PREVIEW'})}});
+	assert.deepEqual([mit.halte[0].gleis, mit.halte[0].ab, mit.halte[0].quelle], ['3', z(100), 'bahn']);
+	// Ohne Prognose bleibt die Zeit, wie sie war, und gilt nicht als Wert der Bahn.
+	const [, ohne] = bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: tafel({gleis: '3'})}});
+	assert.deepEqual([ohne.halte[0].ab, ohne.halte[0].quelle], [l[1].halte[0].ab, l[1].halte[0].quelle]);
+	// So kommt es auf dem Schild und im Satz an.
+	const lage = berechne({reise: r, laeufe: bahnEinarbeiten(r.abschnitte, l, {abfahrten: {1: tafel({gleis: '3'})}}), suchen: suchen(), bahn: {}, verlauf: [], jetzt});
+	assert.equal(lage.plan[1].gleisAb, '3');
+	assert.equal(lage.plan[0].gleisAn, '10');
+});
+
+test('Gleis an einem Zwischenhalt: von der Tafel der Bahn', () => {
+	// RE 2 von C über D nach E.
+	const r = reise(), l = [laeufe(0)[0], laufMitD()];
+	assert.equal(l[1].halte.length, 3);
+	const mit = bahnEinarbeiten(r.abschnitte, l, {zwischen: {1: [{index: 1, eintrag: {gleis: '7', gleisPlan: '2', zeitArt: 'SCHEDULE', ausfall: false}}]}});
+	assert.equal(mit[1].halte[1].gleis, '7');
+	assert.equal(mit[1].halte[1].an, l[1].halte[1].an);
+});
+
 test('bahnEinarbeiten Ausfall: ohne Meldung unverändert, ohne Zuglauf trotzdem Ausfall', () => {
 	const r = reise();
 	const l = laeufe(0);
@@ -576,6 +611,22 @@ test('tafelAufVerbindungen: Abfahrt laut Bahn, Ankunft um dieselbe Verspätung v
 	// Nur Fahrplan auf der Tafel: nichts ändern.
 	const [q] = tafelAufVerbindungen([{abschnitte: [re6()]}], [{...tafelRe6(140)[0], zeitArt: 'SCHEDULE'}]);
 	assert.equal(q.abschnitte[0].ab, z(128));
+});
+
+test('tafelAufVerbindungen: das Gleis der Alternative von der Tafel der Bahn, auch wenn sie nur den Fahrplan kennt', () => {
+	// hs: Transitous sagt Gleis 3.
+	const [v] = tafelAufVerbindungen([{abschnitte: [re6Halte(true)]}], [{...tafelRe6(128)[0], zeitArt: 'SCHEDULE', gleis: '9', gleisPlan: '3'}]);
+	assert.deepEqual(v.abschnitte[0].halte.map((h) => h.gleis), ['9', '3', '3']);
+	assert.equal(v.abschnitte[0].ab, z(128));
+	assert.equal(v.abschnitte[0].quelleAb, undefined);
+	// Mit Prognose: Zeit und Gleis.
+	const [w] = tafelAufVerbindungen([{abschnitte: [re6Halte(true)]}], [{...tafelRe6(140)[0], gleis: '9'}]);
+	assert.deepEqual([w.abschnitte[0].halte[0].gleis, w.abschnitte[0].halte[0].ab], ['9', z(140)]);
+	// Ohne Gleis auf der Tafel bleibt das von Transitous, und ohne Halte ändert sich nichts.
+	const [x] = tafelAufVerbindungen([{abschnitte: [re6Halte(true)]}], [{...tafelRe6(128)[0], zeitArt: 'SCHEDULE'}]);
+	assert.equal(x.abschnitte[0].halte[0].gleis, '3');
+	const alt = [{abschnitte: [re6()]}];
+	assert.deepEqual(tafelAufVerbindungen(alt, [{...tafelRe6(128)[0], zeitArt: 'SCHEDULE', gleis: '9'}]), alt);
 });
 
 test('tafelStarts: kurz vor dem frühesten Zug, eine zweite Tafel bei weit auseinanderliegenden Zügen', () => {
