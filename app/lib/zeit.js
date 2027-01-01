@@ -43,6 +43,9 @@ export function tagWort(iso, jetzt) {
 const uhrMinute = (iso) => Math.floor(new Date(iso).getTime() / 60000);
 export const minuten = (spaeter, frueher) => spaeter && frueher ? uhrMinute(spaeter) - uhrMinute(frueher) : null;
 
+// Eine Dauer in Minuten zum Lesen: „45 min“, „4 h 5 min“, „2 h“.
+export const dauer = (min) => min < 60 ? `${min} min` : [`${Math.floor(min / 60)} h`, min % 60 && `${min % 60} min`].filter(Boolean).join(' ');
+
 // Eine Zeit und der Fußweg danach. Ohne Fußweg dieselbe Zeit, unverändert.
 export const mitFuss = (iso, min) => iso && min > 0 ? new Date(new Date(iso).getTime() + min * 60000).toISOString() : iso;
 

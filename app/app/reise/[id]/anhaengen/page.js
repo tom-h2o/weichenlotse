@@ -75,7 +75,7 @@ export default async function Anhaengen({params, searchParams}) {
 	const person = await verlangt();
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const p = await searchParams;
 	const seite = p.seite === 'davor' ? 'davor' : 'danach';
 	const zurueck = reise.status === 'entwurf' ? `/reise/${id}/ticket` : `/reise/${id}`;

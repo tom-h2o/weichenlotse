@@ -136,7 +136,7 @@ export default async function Rueckblick({params}) {
 	const person = await verlangt();
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const [lagen, protokoll, zuege, [letzte], dticket] = await Promise.all([verlauf(id), protokollVon(id), halteVerlauf(id), letzteLagen(id, 1), hatDeutschlandticket(person)]);
 	const kurve = verspaetungsKurve({lagen, protokoll, zuege, abschnitte: reise.abschnitte, ziel: reise.ziel});
 
@@ -149,7 +149,7 @@ export default async function Rueckblick({params}) {
 	const jetzt = Date.now();
 	return (
 		<>
-			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={{text: tagWort(reise.abfahrt, jetzt), alt: false}} />
+			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/reisen', label: 'Zurück zu den Reisen'}} stand={{text: tagWort(reise.abfahrt, jetzt), alt: false}} />
 			<section className="ansage" aria-label="Rückblick">
 				<Satz text={blick.satz} />
 				{!fuerDichBeendet(reise) && <p><Link className="textknopf" href={`/reise/${id}`}>Zur laufenden Reise</Link></p>}

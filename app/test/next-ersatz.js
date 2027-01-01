@@ -17,7 +17,10 @@ const ERSATZ = {
 		export const redirect = weg; export const notFound = () => weg('404'); export const RedirectType = {push: 'push', replace: 'replace'};`,
 	'next/cache': `export const revalidatePath = () => {};`,
 	'next/headers': `export const headers = async () => new Headers(globalThis.__next.kopf);
-		export const cookies = async () => ({get: () => undefined, set: () => {}, delete: () => {}});`,
+		export const cookies = async () => ({get: (name) => {
+			const wert = (globalThis.__next.kopf.cookie ?? '').split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1);
+			return wert === undefined ? undefined : {name, value: decodeURIComponent(wert)};
+		}, set: () => {}, delete: () => {}});`,
 	'next/server': `export const after = (fn) => { globalThis.__next.danach.push(Promise.resolve().then(fn)); };`,
 };
 registerHooks({

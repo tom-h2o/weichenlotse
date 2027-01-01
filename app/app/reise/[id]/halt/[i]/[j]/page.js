@@ -11,7 +11,7 @@ export default async function Halt({params, searchParams}) {
 	const {id, i, j} = await params;
 	const {alle} = await searchParams;
 	const {reise, h} = await haltDaten(id, i, j);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	if (!h) redirect(`/reise/${id}`);
 
 	return (

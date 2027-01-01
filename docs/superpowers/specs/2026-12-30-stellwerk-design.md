@@ -253,6 +253,17 @@ Oben statt des Satzes: „Die Beobachtung beginnt um 14:35“. Hat die Prüfung 
 
 ## Die Startseite
 
+**Nachtrag 01.01.2027, ersetzt den Aufbau unten:** Wer unterwegs die App öffnet, will seine Reise sehen, keine Übersicht.
+
+- **Öffnen (`/`):** Läuft eine Reise, springt die App hinein. Laufen mehrere, in die zuletzt geöffnete, wenn sie noch läuft. Sonst kommt die Übersicht. „Läuft“ heißt: ab zwei Stunden vor der Abfahrt bis zur Ankunft.
+- **Nur beim Öffnen:** Die Übersicht hat eine eigene Adresse (`/reisen`). „Reisen“ in der Leiste und der Zurück-Pfeil führen dorthin und springen nicht.
+- **Zuletzt geöffnet** merkt sich das Gerät (Cookie, drei Tage). Ob die Reise der Person gehört und läuft, prüft der Server.
+- **Die Übersicht** zeigt je laufender Reise Start, Ziel, Ankunft und eine Zeile: den nächsten Umstieg, oder den Satz der Reiseseite, wenn etwas zu tun ist. Das waagerechte Gleis und das Schild entfallen, die Strecke steht auf der Reiseseite.
+- **Geplant und Gefahren:** erst die Route mit kurzen Namen („Hamburg – Münster“), darunter Tag und Ankunft. Ab einer Stunde „4 h 5 min später“.
+- **Fußzeile:** ohne die Erklärung der Zeichen, denn die kommen dort nicht vor. Die Quellen bleiben.
+
+Der frühere Aufbau:
+
 - **Laufende Reisen** oben, je eine Fläche zum Antippen: „ab 16:35 Hamburg“, groß das Ziel, rechts „geplant 22:45“ oder „pünktlich“ über der erwarteten Ankunft. Darunter ein waagerechtes Gleis mit Standort, dem nächsten Umstieg als blauem Schild („Karlsruhe“, „knapp, 5 min“, Ampel), dem Zug davor und danach. Weitere Umstiege sind kleine blaue Rechtecke ohne Text. Reißt der Plan, zeigt das Schild den gerissenen Anschluss mit Kreuz, und die Weiche liegt dahinter, oder davor, wenn man besser schon vorher anders fährt.
 - **Der Satz** ist derselbe wie auf der Reiseseite (`empfehlung`). Er steht darunter, wenn etwas zu tun ist, also bei jedem Anlass außer „sicher“ und „knapp“: Diese beiden sagt schon das blaue Schild. Damit steht er auch da, wenn man in den ersten Zug steigen muss, wenn sich keine Weiterfahrt findet oder eine Rückfrage offen ist. Anders als im Bild: Dort ist er gekürzt.
 - Anders als im Bild: Über der Ankunft steht „geplant 22:45“ statt „+32 min“, aus demselben Grund wie auf der Reiseseite.

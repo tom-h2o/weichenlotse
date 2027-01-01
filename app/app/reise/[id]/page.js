@@ -19,6 +19,7 @@ import {Ankunft, Satz} from '../../ansage.js';
 import {Strecke, Umstieg, Verbindung, Zugzeile} from '../../strecke.js';
 import Auffrischen from '../../auffrischen.js';
 import Ziehen from '../../ziehen.js';
+import {ReiseMerken} from '../../reisemerken.js';
 import NeuBerechnen from './neuberechnen.js';
 import {Kopf, Leiste, WeiterSymbol} from '../../rahmen.js';
 import {nehmenAktion, ohneLetzteMeileAktion, zurueckAktion, antwortAktion, antwortAendernAktion, zugEintippenAktion} from '../../aktionen.js';
@@ -120,7 +121,7 @@ export default async function Reise({params, searchParams}) {
 	// Nach einem eingetippten Zug ohne Treffer: die Eingabe, für den Satz über den Alternativen.
 	const zugParam = (await searchParams)?.zug;
 	let reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	if (reise.status === 'entwurf') redirect(`/reise/${id}/ticket`);
 	if (fuerDichBeendet(reise)) redirect(`/reise/${id}/rueckblick`);
 
@@ -134,7 +135,7 @@ export default async function Reise({params, searchParams}) {
 			if (r.verworfen) {
 				// Währenddessen wurde die Reise geändert, etwa auf einem anderen Gerät: mit dem neuen Plan noch einmal.
 				reise = await reiseLaden(id, person);
-				if (!reise) redirect('/');
+				if (!reise) redirect('/reisen');
 				r = await runde(reise);
 			}
 			if (r.beendet) redirect(`/reise/${id}/rueckblick`);
@@ -147,7 +148,7 @@ export default async function Reise({params, searchParams}) {
 	}
 	const lage = ohneBeantworteteFrage(letzte?.lage, reise.zustand?.antworten);
 	const dticket = await hatDeutschlandticket(person);
-	const kopf = (stand) => <Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} stand={stand} />;
+	const kopf = (stand) => <><ReiseMerken id={id} /><Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/reisen', label: 'Zurück zu den Reisen'}} stand={stand} /></>;
 	const etikett = (p) => <Angehaengt zug={p} dticket={dticket} />;
 
 	if (!lage) {

@@ -128,9 +128,7 @@ details[open] > summary.zeile-auf::after, details[open].verbindung > summary::af
 details[open] > summary.zeile-auf { border-bottom-color: transparent; }
 @media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after, .verbindung > summary::after { transition: none; } }
 
-/* ---------- Startseite (app/start.js) ----------
-   Eine laufende Reise ist eine Fläche mit waagerechtem Gleis. Alle Gleise liegen 32 px unter der Oberkante ihrer Zeile,
-   das Schild wächst nur nach unten. Wie breit es ist, entscheidet die Schriftgröße (rem). */
+/* ---------- Übersicht (app/start.js) ---------- */
 .reiseflaeche { container-type: inline-size; position: relative; display: block; padding: 1rem 0 .9rem; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.25; }
 .kopf + .reiseflaeche { padding-top: .5rem; }
 .reise-oben { display: grid; grid-template-columns: minmax(0, 1fr) auto min-content; column-gap: .5rem; align-items: baseline; }
@@ -140,77 +138,23 @@ details[open] > summary.zeile-auf { border-bottom-color: transparent; }
 .reise-oben strong { grid-area: 2 / 1 / auto / span 2; font-size: min(1.6rem, 46px); line-height: 1.15; }
 .reise-oben strong.reise-an { grid-area: 2 / 3; font-size: min(1.9rem, 54px); line-height: 1; white-space: nowrap; }
 .reise-an { text-align: right; }
-.reise-satz { display: block; margin-top: .5rem; font-weight: 600; overflow-wrap: anywhere; }
+.reise-umstieg, .reise-satz { display: block; margin-top: .5rem; overflow-wrap: anywhere; hyphens: auto; }
+.reise-satz { font-weight: 600; }
 .reise-stand { display: block; margin-top: .3rem; font-size: .95rem; }
 
-.quergleis { --strich: 9px; --spalten: minmax(4.4rem, 1fr) minmax(0, max-content) minmax(5.6rem, .9fr); display: grid; grid-template-columns: var(--spalten); margin-top: .7rem; }
-.quergleis i { flex: none; }
-.hin, .weiter { display: flex; align-items: center; height: 64px; min-width: 0; }
-.quergleis .stueck { flex: 1 1 4px; height: var(--strich); background: var(--gleis); }
-.ende-quer { width: 7px; height: 24px; background: var(--gleis); }
-.rechteck { width: 12px; height: 24px; background: var(--umstieg); }
-.quergleis .blass { background: var(--weg); }
-.rechteck.blass { background: var(--umstieg-blass); }
-.standort { width: 22px; height: 22px; margin-inline: -4px; z-index: 1; border-radius: 50%; border: 5px solid var(--gleis); background: var(--grund); }
-.standort.am-schild { margin-right: -11px; }
-.querschild { display: flex; align-items: center; gap: .7rem; min-height: 64px; min-width: 0; padding: .4rem .7rem; border-radius: 6px; }
-.hin:has(.am-schild) + .querschild { padding-left: 1.1rem; }
-.querschild > span { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
-.querschild strong, .querschild > span > span { display: block; line-height: 1.2; }
-.querschild strong { font-size: 1.1rem; }
-.querschild .ampel-zeichen { width: 22px; height: 48px; }
-.quer-weiche { flex: none; }
-.quer-weiche path { fill: none; stroke: var(--gleis); stroke-width: var(--strich); }
-.quer-weiche .alt { stroke: var(--weg); }
-.quer-weiche .prellbock { stroke: var(--stoerung); stroke-width: 7; }
-.weiter.ab > .weiter { flex: 1; transform: translateY(-22px); }
-i.prellbock { width: 7px; height: 22px; background: var(--stoerung); }
-.zugnamen { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 1rem; margin-top: -.4rem; }
-.zugname { min-width: 0; overflow-wrap: anywhere; font-size: .95rem; }
-.zugname.rechts { text-align: right; }
-
-/* Ohne Umstieg ein Gleis bis zum Ende, ohne Zug davor beginnt es am Schild. */
-.quergleis.ohne { grid-template-columns: 1fr auto; }
-.quergleis.ohne > .ende-quer { align-self: center; }
-.quergleis.am-anfang { grid-template-columns: minmax(0, max-content) minmax(5.6rem, 1fr); }
-
-/* Die Weiche vor dem Schild: Der Weg läuft darüber hinweg, der Name seines Zugs steht dazwischen. */
-.quergleis.vor { grid-template-columns: minmax(2.6rem, 1fr) 44px minmax(0, max-content) minmax(1.8rem, .5fr); grid-template-rows: calc(20px + 1.5rem) auto; }
-.quergleis.vor > * { grid-row: 2; }
-.quergleis.vor > .quer-weiche { grid-row: 1; grid-column: 2; width: 100%; height: calc(100% + 32px - 10px); margin-top: 10px; overflow: visible; }
-.quergleis.vor > .quer-weiche path { vector-effect: non-scaling-stroke; }
-.quergleis.vor > .oben { grid-row: 1; grid-column: 3 / -1; height: 20px; }
-.quergleis.vor > .rechts { grid-row: 1; grid-column: 3 / -1; align-self: end; padding-bottom: .15rem; }
-.quergleis.vor > .stueck { grid-column: 2; margin-top: calc(32px - var(--strich) / 2); }
-.quergleis.vor > .querschild { grid-column: 3; }
-.quergleis.vor > .stumpf { grid-column: 4; }
-.quergleis.vor > .stumpf .stueck { flex-grow: 0; flex-basis: 12px; }
-.quergleis.vor > .zugnamen { grid-row: auto; }
-
-/* Große Schrift: Das Schild steht unter seinem Gleis, über die ganze Breite. */
-@container (max-width: 19rem) {
-	.quergleis, .quergleis.am-anfang { grid-template-columns: 1fr 1fr; }
-	.quergleis > .querschild, .quergleis.vor > .querschild { grid-column: 1 / -1; grid-row: auto; order: 1; }
-	.quergleis.vor { grid-template-columns: 1fr 44px 1fr; }
-	.quergleis.vor > .stumpf { grid-column: 3; }
-	.quergleis > .zugnamen { margin-bottom: .4rem; }
-	.hin:has(.am-schild) + .querschild { padding-left: .7rem; }
-	.quergleis.am-anfang > .weiter { grid-column: 1 / -1; }
-}
+/* Große Schrift: Die Ankunft steht unter dem Ziel. */
 @container (max-width: 12rem) {
 	.reise-oben, .reise-oben > * { display: block; }
 	.reise-an { text-align: left; }
-	.querschild { flex-wrap: wrap; }
-	.querschild > span { flex-basis: min(6rem, 100%); }
 }
 
-/* Bei großer Schrift rückt die Route unter Tag und Uhrzeit. */
-.reisezeile { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; min-height: 68px; padding: .6rem 0; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.3; }
-.reisezeile > span { flex: 0 0 4.2rem; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
-.reisezeile > span:nth-child(2) { flex: 1 1 min(8rem, 100% - .8rem - 20px); }
+.reisezeile { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 68px; padding: .6rem 0; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.3; }
+.reisezeile > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .reisezeile > span > * { display: block; }
 .reisezeile strong { font-weight: 600; }
 .reisezeile > svg { flex: none; width: 20px; height: 20px; color: var(--leise); }
+/* Zeichen an den Zeiten gibt es in der Übersicht nicht, also auch keine Erklärung dazu. Nur sie hat das Logo im Kopf. */
+main:has(> .kopf .logo) + footer details { display: none; }
 .start-leer { padding: 2rem 0; }
 .start-leer h2 { margin: 1.4rem 0 .3rem; font-size: 1.6rem; font-weight: 700; color: inherit; }
 .start-leer .knopf { margin-top: .8rem; }

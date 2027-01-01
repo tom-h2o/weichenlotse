@@ -129,13 +129,14 @@ test('Ladebildschirm: Logo und Tafel mit dem Gruß, auch während die Anmeldung 
 	assert.match(laden, /<span className="sr-only">\{grussText\(name\)\}<\/span>/);
 	assert.match(laden, /className="gruss-reihe" aria-hidden="true"/);
 	// Die App kennt den Namen aus dem Zugang, bevor die Seite fertig ist.
-	assert.match(datei('layout.js'), /<Suspense fallback=\{<main><Laden name=\{await bekannterName\(\)\} \/><\/main>\}>/);
+	assert.match(datei('layout.js'), /<Suspense fallback=\{<main><Laden name=\{name\} \/><\/main>\}>/);
+	assert.match(datei('layout.js'), /const name = await bekannterName\(\);/);
 
-	// Während die Anmeldung geprüft wird, kennt ihn nur das Gerät: Die Startseite merkt ihn sich dort.
+	// Während die Anmeldung geprüft wird, kennt ihn nur das Gerät. Gemerkt wird er auf jeder Seite: Beim Öffnen springt die App an der Übersicht vorbei.
 	const tor = datei('anmelden/tor.js');
 	assert.match(tor, /<Laden name=\{name\} text=\{WARTE_TEXT\.anmelden\} \/>/);
 	assert.match(tor, /localStorage\.getItem\(NAME\)/);
-	assert.match(datei('page.js'), /<NameMerken name=\{name\} \/>/);
+	assert.match(datei('layout.js'), /\{name && <NameMerken name=\{name\} \/>\}/);
 	assert.match(datei('namemerken.js'), /^'use client';[\s\S]*localStorage\.setItem\(NAME, name\)/);
 	// Wer sich abmeldet, wird auf diesem Gerät nicht mehr mit Namen begrüßt.
 	assert.match(datei('zugang/abmelden.js'), /await abmelden\(\);\s*namenVergessen\(\);/);
@@ -306,10 +307,21 @@ test('Rinne: 76 px, zwei Spuren', () => {
 	}
 });
 
-test('Startseite: Schild und Zeilen haben ihre Maße', () => {
+test('Übersicht: Zeilen zum Antippen, das waagerechte Gleis ist weg', () => {
 	assert.match(regel('.reisezeile'), /min-height:\s*68px/);
-	assert.match(regel('.querschild'), /min-height:\s*64px/);
-	assert.deepEqual(regeln.filter((r) => r.selektor.includes('.reise-karte')).map((r) => r.selektor), []);
+	assert.deepEqual(regeln.filter((r) => /\.(reise-karte|quergleis|querschild|quer-weiche|hin\b|rechteck|zugname)/.test(r.selektor)).map((r) => r.selektor), []);
+	// Die Zeichen an den Zeiten kommen dort nicht vor, ihre Erklärung auch nicht. Der Hinweis auf die Quellen bleibt.
+	assert.match(css, /main:has\(> \.kopf \.logo\) \+ footer details \{ display: none; \}/);
+});
+
+test('Wege: „/“ ist das Öffnen der App, in der App führt jeder Weg zur Übersicht nach /reisen', () => {
+	const app = new URL('../app/', import.meta.url);
+	const dateien = readdirSync(app, {recursive: true}).filter((d) => d.endsWith('.js'));
+	assert.ok(dateien.includes('route.js') && dateien.includes('reisen/page.js') && !dateien.includes('page.js'));
+	// Ein Link nach „/“ spränge gleich wieder in die laufende Reise: Die Übersicht wäre nicht zu erreichen.
+	for (const d of dateien) assert.doesNotMatch(readFileSync(new URL(encodeURI(d), app), 'utf8'), /(href(=|: )|redirect\(|'reisen', )["']\/["']/, d);
+	assert.match(readFileSync(new URL('rahmen.js', app), 'utf8'), /tab\('reisen', '\/reisen', 'Reisen'\)/);
+	assert.match(readFileSync(new URL('manifest.js', app), 'utf8'), /start_url: '\/'/);
 });
 
 test('Rückblick: Der Block hat Zeilen zum Lesen, der alte Aufbau ist weg', () => {

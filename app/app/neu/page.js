@@ -12,7 +12,7 @@ export default async function Neu({searchParams}) {
 	const vorab = text ? ohneLink(String(text).slice(0, 4000)) : '';
 	return (
 		<>
-			<Kopf titel="Neue Reise" zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
+			<Kopf titel="Neue Reise" zurueck={{href: '/reisen', label: 'Zurück zu den Reisen'}} />
 			{vorab
 				? <p className="karte">Text aus dem Kurzbefehl übernommen. Kurz prüfen, dann anlegen.</p>
 				: <p className="leise">Im DB Navigator die Verbindung öffnen, „Teilen“ wählen, den Text kopieren und hier einfügen. Geteilt wird die Verbindung, nicht das Ticket. Schneller geht es mit dem <Link href="/kurzbefehl">Kurzbefehl im Teilen-Menü</Link>.</p>}

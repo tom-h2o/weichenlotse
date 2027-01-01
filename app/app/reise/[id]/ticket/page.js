@@ -18,7 +18,7 @@ export default async function Ticket({params}) {
 	const person = await verlangt();
 	const {id} = await params;
 	const reise = await reiseLaden(id, person);
-	if (!reise) redirect('/');
+	if (!reise) redirect('/reisen');
 	const fernzug = ersterFernzug(reise);
 	const neu = reise.status === 'entwurf';
 	const [dticket, letzte] = await Promise.all([hatDeutschlandticket(person), neu ? letzteTicketart(person, {fern: Boolean(fernzug)}) : null]);
@@ -26,7 +26,7 @@ export default async function Ticket({params}) {
 	const art = !fernzug && neu && dticket ? 'nahverkehr' : letzte ?? reise.ticket.art;
 	return (
 		<>
-			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/', label: 'Zurück zu den Reisen'}} />
+			<Kopf titel={reiseTitel(reise.start, reise.ziel)} zurueck={{href: '/reisen', label: 'Zurück zu den Reisen'}} />
 			<p className="leise">{tag(reise.abfahrt)}, {uhr(reise.abfahrt)} bis {uhr(reise.ankunft)}</p>
 			{reise.gelesenVon === 'claude' && <p className="hinweis-kasten">Automatisch gelesen, bitte prüfen: Der Text hatte ein unbekanntes Format.</p>}
 			{reise.abschnitte.some((a) => !a.tripId) && <p className="hinweis-kasten">Für mindestens einen Zug gibt es noch keine Fahrplandaten. Die App sucht ihn später erneut.</p>}
