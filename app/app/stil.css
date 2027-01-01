@@ -129,8 +129,9 @@ details[open] > summary.zeile-auf { border-bottom-color: transparent; }
 @media (prefers-reduced-motion: reduce) { summary.zeile-auf::after, button.zeile-auf::after, .verbindung > summary::after { transition: none; } }
 
 /* ---------- Übersicht (app/start.js) ---------- */
-.reiseflaeche { container-type: inline-size; position: relative; display: block; padding: 1rem 0 .9rem; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.25; }
+.reiseflaeche { container-type: inline-size; position: relative; display: flex; align-items: center; gap: .8rem; padding: 1rem 0 .9rem; border-bottom: 1px solid var(--linie); color: inherit; text-decoration: none; line-height: 1.25; }
 .kopf + .reiseflaeche { padding-top: .5rem; }
+.reise-text { flex: 1; min-width: 0; }
 .reise-oben { display: grid; grid-template-columns: minmax(0, 1fr) auto min-content; column-gap: .5rem; align-items: baseline; }
 .reise-oben > * { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .reise-oben small { font-size: .95rem; color: var(--leise); }
@@ -152,7 +153,10 @@ details[open] > summary.zeile-auf { border-bottom-color: transparent; }
 .reisezeile > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .reisezeile > span > * { display: block; }
 .reisezeile strong { font-weight: 600; }
-.reisezeile > svg { flex: none; width: 20px; height: 20px; color: var(--leise); }
+.reiseflaeche > svg, .reisezeile > svg { flex: none; width: 20px; height: 20px; color: var(--leise); }
+@container (max-width: 6rem) {
+	.reiseflaeche > svg { display: none; }
+}
 /* Zeichen an den Zeiten gibt es in der Übersicht nicht, also auch keine Erklärung dazu. Nur sie hat das Logo im Kopf. */
 main:has(> .kopf .logo) + footer details { display: none; }
 .start-leer { padding: 2rem 0; }

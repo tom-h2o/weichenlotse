@@ -314,6 +314,17 @@ test('Übersicht: Zeilen zum Antippen, das waagerechte Gleis ist weg', () => {
 	assert.match(css, /main:has\(> \.kopf \.logo\) \+ footer details \{ display: none; \}/);
 });
 
+test('Übersicht: Jede Reise zeigt mit demselben Pfeil rechts, dass man sie öffnen kann', () => {
+	const text = readFileSync(new URL('../app/start.js', import.meta.url), 'utf8');
+	const [laufend, zeile] = text.split('export function ').slice(1);
+	assert.match(laufend, /^Reiseflaeche[\s\S]*<WeiterSymbol \/>/);
+	assert.match(zeile, /^Reisezeile[\s\S]*<WeiterSymbol \/>/);
+	assert.match(regel('.reiseflaeche > svg, .reisezeile > svg'), /flex:\s*none;\s*width:\s*20px/);
+	assert.match(regel('.reiseflaeche'), /display:\s*flex/);
+	// Bei der größten Schrift auf schmalem Bildschirm braucht der Text die ganze Breite.
+	assert.match(css, /@container \(max-width: 6rem\) \{\s*\.reiseflaeche > svg \{ display: none; \}\s*\}/);
+});
+
 test('Wege: „/“ ist das Öffnen der App, in der App führt jeder Weg zur Übersicht nach /reisen', () => {
 	const app = new URL('../app/', import.meta.url);
 	const dateien = readdirSync(app, {recursive: true}).filter((d) => d.endsWith('.js'));
